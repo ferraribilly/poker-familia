@@ -141,6 +141,7 @@ def _normalizar(carteira, conta):
                 "chave_pix_mascarada": str(
                     item.get("chave_pix_mascarada", ""))[:80],
                 "saque_id": str(item.get("saque_id", ""))[:20],
+                "pagamento_id": str(item.get("pagamento_id", ""))[:30],
                 # deviceId MP da compra (interno, antifraude)
                 "device_id": "".join(
                     c for c in str(item.get("device_id") or "")
@@ -154,6 +155,28 @@ def _normalizar(carteira, conta):
                 "quando": max(0, _inteiro(item.get("quando"))),
                 "quando_br": str(item.get("quando_br", ""))[:40],
             })
+    pagamentos_mp = []
+    bruto_mp = carteira.get("pagamentos_mp", [])
+    if isinstance(bruto_mp, list):
+        for item in bruto_mp[-30:]:
+            if not isinstance(item, dict):
+                continue
+            pagamentos_mp.append({
+                "referencia": str(item.get("referencia", ""))[:80],
+                "pagamento_id": str(item.get("pagamento_id", ""))[:30],
+                "status": str(item.get("status", ""))[:30],
+                "preco_centavos": max(0, _inteiro(item.get("preco_centavos"))),
+                "saldo_centavos": max(0, _inteiro(item.get("saldo_centavos"))),
+                "itens": _itens_limpos(item.get("itens")),
+                "nome": " ".join(str(item.get("nome", "")).split())[:80],
+                "cpf_mascarado": str(item.get("cpf_mascarado", ""))[:20],
+                "telefone": re.sub(r"\D", "", str(item.get("telefone", "")))[:13],
+                "device_id": "".join(
+                    c for c in str(item.get("device_id") or "")
+                    if c.isalnum() or c in "-_")[:128],
+                "creditado": bool(item.get("creditado")),
+                "quando": max(0, _inteiro(item.get("quando"))),
+            })
     agora = int(time.time())
     criada = max(0, _inteiro(carteira.get("criada_em"), agora)) or agora
     return {
@@ -166,6 +189,7 @@ def _normalizar(carteira, conta):
         "guardado": max(0, _inteiro(perfil.get("guardado"))),
         "dados_compra": _dados_compra_limpos(carteira.get("dados_compra")),
         "dados_saque": _dados_saque_limpos(carteira.get("dados_saque")),
+        "pagamentos_mp": pagamentos_mp,
         "historico": historico,
         "criada_em": criada,
         "criada_em_br": carteira.get("criada_em_br") or _data_hora_br(criada),
@@ -299,6 +323,7 @@ def carteira_publica(conta):
     """O que pode ir para o navegador, já formatado em português."""
     carteira = garantir_carteira(conta)
     publica = dict(carteira)
+    publica.pop("pagamentos_mp", None)  # pedidos MP: só servidor
     publica["saldo_carteira_formatado"] = fmt_brl(
         carteira["saldo_carteira_centavos"])
     publica["saldo_formatado"] = publica["saldo_carteira_formatado"]
@@ -587,8 +612,85 @@ def valor_para_centavos(valor):
     return int(round(numero * 100)) if numero >= 0 else None
 
 
+def validar_dados_compra(conta, nome, cpf, telefone):
+    """Valida nome/CPF/telefone SEM creditar (compra MP teste).
+
+    Devolve (dados, erro, campo): dados tem nome, cpf (só dígitos,
+    p/ mandar ao MP nesta compra), cpf_mascara e telefone. CPF
+    mascarado salvo não serve p/ MP: tem que digitar o inteiro.
+    """
+    carteira = garantir_carteira(conta)
+    salvos = _dados_compra_limpos(carteira.get("dados_compra"))
+    nome_limpo = " ".join(str(nome or "").split())[:80] or salvos["nome"]
+    if len(nome_limpo.split()) < 2:
+        return None, "Preencha o nome completo.", "nome"
+    if not cpf_valido(cpf):
+        return None, ("Digite o CPF inteiro para o Mercado Pago "
+                      "de teste."), "cpf"
+    tel = telefone_valido(telefone) or (
+        salvos["telefone"] if not str(telefone or "").strip() else "")
+    if not tel:
+        return None, "Telefone inválido. Use DDD + número.", "telefone"
+    return {"nome": nome_limpo, "cpf": _so_digitos(cpf),
+            "cpf_mascara": mascarar_cpf(cpf), "telefone": tel}, None, ""
+
+
+def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
+                        dados, device_id=""):
+    """Guarda o pedido MP pendente (sem creditar nada)."""
+    with _LOCK:
+        carteira = garantir_carteira(conta)
+        carteira["dados_compra"] = {
+            "nome": dados["nome"], "cpf_mascarado": dados["cpf_mascara"],
+            "telefone": dados["telefone"]}
+        pedido = {
+            "referencia": str(referencia)[:80], "pagamento_id": "",
+            "status": "criado", "preco_centavos": int(preco),
+            "saldo_centavos": int(saldo), "itens": _itens_limpos(itens),
+            "nome": dados["nome"], "cpf_mascarado": dados["cpf_mascara"],
+            "telefone": dados["telefone"],
+            "device_id": "".join(c for c in str(device_id or "")
+                                 if c.isalnum() or c in "-_")[:128],
+            "creditado": False, "quando": int(time.time())}
+        carteira["pagamentos_mp"] = (
+            [p for p in carteira.get("pagamentos_mp", [])
+             if p.get("referencia") != pedido["referencia"]]
+            + [pedido])[-30:]
+        _salvar(carteira, conta)
+        return pedido
+
+
+def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
+                        creditado=None):
+    """Atualiza status/id do pedido MP; devolve o pedido ou None."""
+    with _LOCK:
+        carteira = garantir_carteira(conta)
+        achado = None
+        for pedido in carteira.get("pagamentos_mp", []):
+            if pedido.get("referencia") == referencia:
+                if pagamento_id:
+                    pedido["pagamento_id"] = str(pagamento_id)[:30]
+                if status:
+                    pedido["status"] = str(status)[:30]
+                if creditado is not None:
+                    pedido["creditado"] = bool(creditado)
+                achado = pedido
+        if achado:
+            _salvar(carteira, conta)
+        return achado
+
+
+def pedido_mp_por_pagamento(conta, pagamento_id):
+    carteira = garantir_carteira(conta)
+    for pedido in carteira.get("pagamentos_mp", []):
+        if pedido.get("pagamento_id") == str(pagamento_id):
+            return pedido
+    return None
+
+
 def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
-                         nome, cpf, telefone, chave="", device_id=""):
+                         nome, cpf, telefone, chave="", device_id="",
+                         origem="simulado", pagamento_id=""):
     """Comprar saldo direto: dados + pagamento simulado = saldo cai.
 
     Compra uma só, sem ficha nem crédito antes. Simulação, sem
@@ -635,7 +737,11 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
         carteira["historico"] = (carteira.get("historico", []) + [{
             "tipo": "compra_saldo",
             "descricao": (f"Compra de saldo: {detalhe}. Pagamento "
-                          f"simulado aprovado de {fmt_brl(preco)} "
+                          + (f"Mercado Pago de teste aprovado "
+                             f"(pagamento {pagamento_id}) "
+                             if origem == "mercadopago_teste"
+                             else "simulado aprovado ")
+                          + f"de {fmt_brl(preco)} "
                           f"({nome_limpo}, CPF {cpf_mascara}, "
                           f"tel. {mascarar_telefone(tel)}). "
                           f"Saldo agora: "
@@ -643,6 +749,7 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
             "valor_carteira_centavos": total_fichas, "fichas": total_fichas,
             "pacote": ",".join(i["id"] for i in itens)[:40], "itens": itens,
             "sala": "", "chave": chave,
+            "pagamento_id": str(pagamento_id or "")[:30],
             # deviceId Mercado Pago (security.js): guardado p/
             # antifraude quando o pagamento for real; não aparece
             # na descrição nem na tela.

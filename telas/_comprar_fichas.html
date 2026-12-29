@@ -35,8 +35,27 @@
       <label>CPF<input id="pag-cpf" type="text" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"></label>
       <label>Telefone com DDD<input id="pag-telefone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(16) 99999-9999" maxlength="15"></label>
       <p id="dados-salvos-aviso" class="texto oculto">Dados salvos na sua conta — pode editar. Pra trocar o CPF, apague a máscara e digite o novo.</p>
-      <p class="texto">Pagamento simulado, sem dinheiro real.</p>
+      {% if mp_ativo %}
+      <p class="texto"><strong>Mercado Pago em modo teste:</strong>
+        Pix ou cartão de teste, sem dinheiro real. O saldo só cai
+        quando o pagamento for aprovado.</p>
+      {% else %}
+      <p class="texto">Pagamento simulado, sem dinheiro real.
+        Mercado Pago de teste não configurado no servidor
+        (variáveis MP_ACCESS_TOKEN_TESTE e MP_PUBLIC_KEY_TESTE
+        no Render); por enquanto a compra é simulada.</p>
+      {% endif %}
     </form>
+    {% if mp_ativo %}
+    <div id="mp-brick"></div>
+    <div id="mp-pix" class="oculto">
+      <img id="mp-pix-qr" alt="QR Code Pix de teste" width="220" height="220">
+      <label>Pix copia e cola de teste
+        <textarea id="mp-pix-copia" readonly rows="3"></textarea></label>
+      <button id="mp-pix-copiar" type="button" class="btn-acao cinza">Copiar código Pix</button>
+      <p id="mp-pix-status" class="texto" role="status"></p>
+    </div>
+    {% endif %}
     <p id="modal-erro" class="erro" role="alert"></p>
     <div class="modal-botoes">
       <button id="modal-cancelar" type="button" class="btn-acao cinza">Cancelar</button>

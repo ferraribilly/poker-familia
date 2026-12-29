@@ -142,8 +142,9 @@ check("compra 6 botões compactos R$3/10/20/30/50/100 + valor digitado",
       and "saldo cai" in html_loja and "Abastecer" not in html_loja
       and "ficha" not in __import__("re").sub(r"<[^>]+>"," ",__import__("re").sub(r"<script.*?</script>","",html_loja_min,flags=__import__("re").S)))
 js_loja = anon.get("/static/js/loja.js").get_data(as_text=True)
-check("loja não recarrega sozinha (sem intervalo nem buscar catálogo)",
-      "setInterval" not in js_loja and "/api/loja/catalogo" not in js_loja
+check("loja não recarrega sozinha (só polling do Pix MP, sem catálogo)",
+      js_loja.count("setInterval") == 1 and "mpPolling = setInterval" in js_loja
+      and "/api/loja/catalogo" not in js_loja
       and "location.reload" not in js_loja
       and "chave_idempotencia" in js_loja)
 # compra de saldo: botão de R$ 100,00 direto, sem saldo antes
@@ -1657,3 +1658,118 @@ check("deviceId MP: security.js v2 checkout na página de compra",
       in _cart_html)
 check("deviceId MP: compra envia device_id do MP_DEVICE_SESSION_ID",
       "device_id: window.MP_DEVICE_SESSION_ID" in _loja_js)
+
+# ------------------------------------------------- Mercado Pago modo teste
+# Token/public key só do ambiente; sem eles, simulação (acima).
+# Com eles (mock da API, sem rede): Pix pendente NÃO credita,
+# approved consultado credita uma vez só, recusado não credita.
+from servidor import mercadopago as mp_mod
+
+check("MP teste: sem variáveis no ambiente, fica simulado",
+      not mp_mod.ativo()
+      and "MP_ACCESS_TOKEN_TESTE" in open(
+          "telas/_comprar_fichas.html", encoding="utf-8").read())
+os.environ["MP_ACCESS_TOKEN_TESTE"] = "TEST-token-de-teste"
+os.environ["MP_PUBLIC_KEY_TESTE"] = "TEST-public-key"
+check("MP teste: ativo só com token + public key do ambiente",
+      mp_mod.ativo() and mp_mod.public_key() == "TEST-public-key")
+check("MP teste: notification_url exata do servidor do William",
+      mp_mod.NOTIFICATION_URL
+      == "https://wfsvp.onrender.com/checkout_trasparente/notificacoes")
+
+_mp_criados = []
+_mp_estado = {"status": "pending"}
+
+def _mp_criar_mock(corpo, idempotencia="", device_id=""):
+    _mp_criados.append({"corpo": corpo, "idempotencia": idempotencia,
+                        "device_id": device_id})
+    return {"id": 123456788 + len(_mp_criados),
+            "status": _mp_estado["status"],
+            "external_reference": corpo["external_reference"],
+            "transaction_amount": corpo["transaction_amount"],
+            "point_of_interaction": {"transaction_data": {
+                "qr_code": "pix-copia-e-cola-teste",
+                "qr_code_base64": "iVBORw0KGgo=",
+                "ticket_url": "https://mp.test/ticket"}}}
+
+def _mp_consultar_mock(pagamento_id):
+    corpo = _mp_criados[-1]["corpo"]
+    return {"id": int(pagamento_id), "status": _mp_estado["status"],
+            "external_reference": corpo["external_reference"],
+            "transaction_amount": corpo["transaction_amount"]}
+
+mp_mod.criar_pagamento = _mp_criar_mock
+mp_mod.consultar_pagamento = _mp_consultar_mock
+
+mp_cli = app.test_client()
+mp_cli.post("/api/conta/registrar", json={
+    "nome": "MP Teste", "usuario": "mp@familia.com",
+    "senha": "segredo123", "avatar": "avatar-05"})
+html_mp = mp_cli.get("/carteira").get_data(as_text=True)
+check("MP teste: Carteira carrega SDK + public key, sem token",
+      "sdk.mercadopago.com/js/v2" in html_mp
+      and "TEST-public-key" in html_mp
+      and "TEST-token-de-teste" not in html_mp
+      and "Mercado Pago em modo teste" in html_mp)
+check("MP teste: sem Pix/cartão do Brick, compra é recusada",
+      mp_cli.post("/api/loja/comprar",
+                  json={**DADOS_COMPRA,
+                        "itens": {"saldo-10": 1}}).status_code == 400)
+resp_pix = mp_cli.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "itens": {"saldo-10": 1},
+    "device_id": "device-teste-123",
+    "pagamento_mp": {"payment_method_id": "pix",
+                     "payer": {"email": "mp@familia.com"}}})
+dados_pix = resp_pix.get_json()
+check("MP teste: Pix pendente gera QR e NÃO credita saldo",
+      resp_pix.status_code == 200 and not dados_pix["ok"]
+      and dados_pix["status_pagamento"] == "pending"
+      and dados_pix["pix"]["qr_code"] == "pix-copia-e-cola-teste"
+      and dados_pix["saldo"] == 1000
+      and mp_cli.get("/api/conta/eu").get_json()
+          ["conta"]["perfil"]["saldo"] == 1000)
+corpo_mp = _mp_criados[-1]["corpo"]
+check("MP teste: corpo leva notification_url exata, device e valor",
+      corpo_mp["notification_url"]
+      == "https://wfsvp.onrender.com/checkout_trasparente/notificacoes"
+      and corpo_mp["transaction_amount"] == 10.0
+      and corpo_mp["payment_method_id"] == "pix"
+      and _mp_criados[-1]["device_id"] == "device-teste-123"
+      and dados_pix["back_urls"]["success"].endswith(
+          "/carteira?pagamento=sucesso#comprar"))
+resp_poll = mp_cli.get("/api/loja/pagamento/123456789").get_json()
+check("MP teste: polling pendente continua sem creditar",
+      not resp_poll["ok"] and resp_poll["saldo"] == 1000)
+_mp_estado["status"] = "approved"
+resp_ok = mp_cli.get("/api/loja/pagamento/123456789").get_json()
+check("MP teste: approved consultado credita o saldo",
+      resp_ok["ok"] and resp_ok["saldo"] == 2000
+      and "Mercado Pago de teste aprovado" in resp_ok["mensagem"])
+resp_rep = mp_cli.get("/api/loja/pagamento/123456789").get_json()
+check("MP teste: approved de novo não credita duas vezes",
+      resp_rep["ok"] and resp_rep["repetida"]
+      and resp_rep["saldo"] == 2000)
+_mp_estado["status"] = "rejected"
+resp_cartao = mp_cli.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "valor_centavos": 3000,
+    "pagamento_mp": {"payment_method_id": "visa",
+                     "token": "token-cartao-teste",
+                     "installments": 1, "issuer_id": "25",
+                     "payer": {"email": "mp@familia.com"}}}).get_json()
+check("MP teste: cartão recusado não credita saldo",
+      not resp_cartao["ok"]
+      and resp_cartao["status_pagamento"] == "rejected"
+      and resp_cartao["saldo"] == 2000
+      and _mp_criados[-1]["corpo"]["token"] == "token-cartao-teste")
+_mp_estado["status"] = "approved"
+resp_cartao_ok = mp_cli.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "valor_centavos": 3000,
+    "pagamento_mp": {"payment_method_id": "visa",
+                     "token": "token-cartao-teste",
+                     "installments": 1, "issuer_id": "25",
+                     "payer": {"email": "mp@familia.com"}}}).get_json()
+check("MP teste: cartão approved credita na hora (consultando)",
+      resp_cartao_ok["ok"] and resp_cartao_ok["saldo"] == 5000)
+os.environ.pop("MP_ACCESS_TOKEN_TESTE", None)
+os.environ.pop("MP_PUBLIC_KEY_TESTE", None)
+print(f"\n{ok} verificações OK (com Mercado Pago de teste)")

@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from flask import Blueprint, redirect, render_template, request, send_from_directory
 
-from . import admin, banco, carteira, contas
+from . import admin, banco, carteira, contas, mercadopago
 from .configuracao import AVATARES, FICHAS_LOJA
 
 paginas = Blueprint("paginas", __name__)
@@ -147,7 +147,10 @@ def carteira_pagina():
         return redirect("/login?proxima=/carteira")
     return render_template(
         "carteira.html",
-        **_contexto("carteira", conta, fichas=_fichas_para_comprar(conta)))
+        **_contexto("carteira", conta, fichas=_fichas_para_comprar(conta),
+                    mp_ativo=mercadopago.ativo(),
+                    mp_public_key=mercadopago.public_key()
+                    if mercadopago.ativo() else ""))
 
 
 @paginas.route("/loja")   # link antigo: seção Comprar saldo da Carteira

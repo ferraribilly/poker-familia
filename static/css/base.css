@@ -2398,3 +2398,10 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
   html:not(.modo-computador) .admin-dados{grid-template-columns:1fr 1fr}
   html:not(.modo-computador) .admin-dados strong{font-size:.92rem}
 }
+
+/* Mercado Pago modo teste: Brick Pix/cartão + QR Pix no modal */
+#mp-brick{margin-top:12px;text-align:left}
+#mp-pix{margin-top:12px;display:grid;gap:10px;justify-items:center;text-align:center}
+#mp-pix.oculto{display:none}
+#mp-pix textarea{width:100%;box-sizing:border-box}
+#mp-pix label{width:100%;text-align:left}

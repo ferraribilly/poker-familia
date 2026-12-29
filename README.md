@@ -152,6 +152,19 @@ de ambiente.
 | `PORT` | Porta do servidor (opcional; padrão `5000`) |
 | `POKER_DATA_FILE` | Só no modo demonstração: onde fica o JSON local |
 | `POKER_SENHA_ADMIN` | Senha do painel `/admin` (só no Render; sem ela ninguém entra) |
+| `MP_ACCESS_TOKEN_TESTE` | Access token de TESTE do Mercado Pago (só no Render; compra de saldo pelo checkout transparente de teste) |
+| `MP_PUBLIC_KEY_TESTE` | Public key de TESTE do Mercado Pago (vai p/ o navegador montar o Payment Brick Pix/cartão de teste) |
+
+**Mercado Pago em modo teste:** com `MP_ACCESS_TOKEN_TESTE` e
+`MP_PUBLIC_KEY_TESTE` definidas no Render, a compra de saldo usa o
+checkout transparente do Mercado Pago (Pix e cartão de teste, sem
+dinheiro real), com `device_id` do security.js. O webhook é o
+servidor que já existe (`notification_url` =
+`https://wfsvp.onrender.com/checkout_trasparente/notificacoes`);
+neste app não há webhook — o saldo só cai depois de consultar o
+pagamento na API do MP e ver `approved` com valor e referência
+batendo. Sem as duas variáveis, a compra continua simulada e a
+tela avisa.
 
 ## Painel administrador (`/admin`)
 
@@ -210,7 +223,8 @@ poker-familia-servidor/
 │   ├── __init__.py         Monta o aplicativo Flask (criar_app)
 │   ├── configuracao.py     Constantes: aposta mínima, pacotes de saldo, avatares
 │   ├── banco.py            MongoDB (MONGO_URI) ou demonstração local (JSON)
-│   ├── carteira.py         Carteira simulada (coleção carteira_poker)
+│   ├── carteira.py         Carteira (coleção carteira_poker)
+│   ├── mercadopago.py      Mercado Pago modo teste (token só do ambiente)
 │   ├── contas.py           Registro, login, sessão, perfil e foto de perfil
 │   ├── jogo.py             Motor do Texas Hold'em: baralho, mãos, salas, robôs
 │   ├── admin.py            Painel administrador (/admin): senha, ajustes, auditoria

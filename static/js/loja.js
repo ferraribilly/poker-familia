@@ -17,6 +17,10 @@ let comprando = false;
 /* Estado da tela antes de abrir o card de confirmação, para
    restaurar exatamente ao fechar (ver preparar/restaurar). */
 let telaAntesDoModal = null;
+/* Mercado Pago modo teste (Payment Brick Pix/cartão). Sem
+   MP_ATIVO, a compra segue simulada como antes. */
+let mpBrick = null;
+let mpPolling = null;
 
 function saldoCarteiraCentavos() {
   return Number(window.CONTA?.carteira?.saldo_carteira_centavos || 0);
@@ -168,6 +172,8 @@ function restaurarTelaDepoisDaConfirmacao() {
 
 function fecharModal() {
   if (comprando) return;             // não fecha no meio da confirmação
+  if (mpPolling) { clearInterval(mpPolling); mpPolling = null; }
+  if (mpBrick) { try { mpBrick.unmount(); } catch {} mpBrick = null; }
   document.getElementById("modal-compra")?.classList.add("oculto");
   // Destrava a rolagem do fundo: a página volta exatamente
   // onde estava, sem pulo e sem zoom.
@@ -197,7 +203,7 @@ function abrirConfirmacao(escolha) {
     + `<span>saldo que entra</span></div>`).join("");
   document.getElementById("modal-resumo").innerHTML = linhas + `
     <div><small>Saldo que entra</small><strong>${fmtBRL(escolha.totalFichas)}</strong></div>
-    <div><small>Pagamento simulado</small><strong>${fmtBRL(escolha.totalCentavos)}</strong></div>
+    <div><small>${window.MP_ATIVO ? "Mercado Pago (teste)" : "Pagamento simulado"}</small><strong>${fmtBRL(escolha.totalCentavos)}</strong></div>
     <div><small>Seu saldo depois</small>
       <strong>${fmtBRL(Number(window.CONTA?.perfil?.saldo || 0) + escolha.totalFichas)}</strong></div>`;
   document.getElementById("modal-sucesso").classList.add("oculto");
@@ -205,6 +211,14 @@ function abrirConfirmacao(escolha) {
   const confirmar = document.getElementById("modal-confirmar");
   confirmar.disabled = false;
   confirmar.textContent = "Gerar pagamento e comprar";
+  document.getElementById("mp-pix-copiar")
+    ?.addEventListener("click", async () => {
+      const campo = document.getElementById("mp-pix-copia");
+      try { await navigator.clipboard.writeText(campo.value); }
+      catch { campo.select(); document.execCommand("copy"); }
+      document.getElementById("mp-pix-status").textContent =
+        "Código Pix de teste copiado. Pague e aguarde aprovar.";
+    });
   document.getElementById("modal-cancelar").textContent = "Cancelar";
   preencherDadosCompraSalvos();   // próxima compra já preenchida
   // Tira o foco do campo/botão antes de abrir: sem foco, o
@@ -214,9 +228,131 @@ function abrirConfirmacao(escolha) {
   prepararTelaParaConfirmacao();
   document.body.classList.add("modal-aberto");
   document.getElementById("modal-compra").classList.remove("oculto");
+  if (window.MP_ATIVO) montarBrickMP(escolha);
 }
 
-async function confirmarCompra() {
+/* Payment Brick: Pix e cartão de teste na mesma tela. O Brick
+   tokeniza o cartão; o servidor cria o pagamento e só credita
+   saldo depois de consultar o MP e ver approved. */
+async function montarBrickMP(escolha) {
+  const confirmar = document.getElementById("modal-confirmar");
+  confirmar.classList.add("oculto");   // quem paga é o Brick
+  document.getElementById("mp-pix")?.classList.add("oculto");
+  const caixa = document.getElementById("mp-brick");
+  if (!caixa) return;
+  caixa.innerHTML = "";
+  if (mpBrick) { try { mpBrick.unmount(); } catch {} mpBrick = null; }
+  try {
+    const mp = new MercadoPago(window.MP_PUBLIC_KEY_TESTE,
+                               { locale: "pt-BR" });
+    mpBrick = await mp.bricks().create("payment", "mp-brick", {
+      initialization: { amount: escolha.totalCentavos / 100 },
+      customization: {
+        paymentMethods: {
+          creditCard: "all", debitCard: "all",
+          bankTransfer: "all", maxInstallments: 12,
+        },
+      },
+      callbacks: {
+        onReady: () => {},
+        onSubmit: ({ formData }) => new Promise((resolve, reject) => {
+          confirmarCompra(formData)
+            .then((dados) => {
+              if (dados && dados.ok) resolve();
+              else if (dados && dados.pix) resolve();
+              else reject();
+            })
+            .catch(reject);
+        }),
+        onError: (erro) => {
+          document.getElementById("modal-erro").textContent =
+            "Mercado Pago de teste: " + (erro?.message || "erro no pagamento.");
+        },
+      },
+    });
+  } catch (err) {
+    document.getElementById("modal-erro").textContent =
+      "Não carregou o Mercado Pago de teste. Confira a public key "
+      + "de teste no servidor e tente de novo.";
+  }
+}
+
+function mostrarPixMP(dados) {
+  const caixa = document.getElementById("mp-pix");
+  if (!caixa || !dados.pix) return;
+  caixa.classList.remove("oculto");
+  const qr = document.getElementById("mp-pix-qr");
+  if (dados.pix.qr_code_base64) {
+    qr.src = "data:image/png;base64," + dados.pix.qr_code_base64;
+    qr.classList.remove("oculto");
+  } else qr.classList.add("oculto");
+  document.getElementById("mp-pix-copia").value =
+    dados.pix.qr_code || "";
+  const status = document.getElementById("mp-pix-status");
+  status.textContent = dados.mensagem || "";
+  /* Polling: consulta o servidor, que consulta o MP; saldo só
+     cai no approved. Para sozinho ao aprovar/fechar. */
+  if (mpPolling) clearInterval(mpPolling);
+  let tentativas = 0;
+  mpPolling = setInterval(async () => {
+    if (++tentativas > 60) {
+      clearInterval(mpPolling); mpPolling = null;
+      status.textContent = "Ainda aguardando o Pix de teste. "
+        + "Se já pagou, feche e abra a Carteira.";
+      return;
+    }
+    try {
+      const conf = await api("/api/loja/pagamento/"
+                             + dados.pagamento_id);
+      if (conf.ok) {
+        clearInterval(mpPolling); mpPolling = null;
+        compraConcluida(conf);
+      } else if (conf.status_pagamento
+                 && !["pending", "in_process"]
+                   .includes(conf.status_pagamento)) {
+        clearInterval(mpPolling); mpPolling = null;
+        status.textContent = conf.mensagem || "";
+      }
+    } catch { /* rede piscou: tenta de novo no próximo giro */ }
+  }, 4000);
+}
+
+function compraConcluida(dados) {
+  window.CONTA = dados.conta;
+  preencherDadosCompraSalvos(true);
+  const sucesso = document.getElementById("modal-sucesso");
+  sucesso.textContent = dados.mensagem;
+  sucesso.classList.remove("oculto");
+  const sucessoLoja = document.getElementById("sucesso-loja");
+  if (sucessoLoja) {
+    sucessoLoja.textContent = dados.mensagem;
+    sucessoLoja.classList.remove("oculto");
+  }
+  document.getElementById("erro-loja").textContent = "";
+  document.getElementById("modal-confirmar").textContent =
+    "Compra concluída";
+  document.getElementById("mp-pix-copiar")
+    ?.addEventListener("click", async () => {
+      const campo = document.getElementById("mp-pix-copia");
+      try { await navigator.clipboard.writeText(campo.value); }
+      catch { campo.select(); document.execCommand("copy"); }
+      document.getElementById("mp-pix-status").textContent =
+        "Código Pix de teste copiado. Pague e aguarde aprovar.";
+    });
+  document.getElementById("modal-cancelar").textContent = "Fechar";
+  pintarMeuAvatar();
+  if (dados.carteira && typeof pintarCarteira === "function") {
+    pintarCarteira(dados.carteira);
+  }
+  if (typeof carregarEstado === "function") {
+    carregarEstado().catch(() => {});
+  }
+  chuvaDeMoedas();
+  somCurto(1320);
+  atualizarPainelCompra();
+}
+
+async function confirmarCompra(formDataMP = null) {
   if (!compraPendente || comprando) return;   // clique duplo não compra 2x
   comprando = true;
   const confirmar = document.getElementById("modal-confirmar");
@@ -244,6 +380,7 @@ async function confirmarCompra() {
     const dados = await apiPost("/api/loja/comprar", {
       ...(compraPendente.valorCentavos
         ? { valor_centavos: compraPendente.valorCentavos } : { itens }),
+      ...(formDataMP ? { pagamento_mp: formDataMP } : {}),
       nome, cpf, telefone,
       // deviceId do Mercado Pago (security.js v2 na página):
       // vai junto na criação do pagamento, antifraude MP.
@@ -252,28 +389,18 @@ async function confirmarCompra() {
       player_id: mesa.player_id,
       chave_idempotencia: chaveConfirmacao,
     });
-    window.CONTA = dados.conta;
-    preencherDadosCompraSalvos(true);  // fica salvo p/ próxima
-    const sucesso = document.getElementById("modal-sucesso");
-    sucesso.textContent = dados.mensagem;
-    sucesso.classList.remove("oculto");
-    const sucessoLoja = document.getElementById("sucesso-loja");
-    if (sucessoLoja) {
-      sucessoLoja.textContent = dados.mensagem;
-      sucessoLoja.classList.remove("oculto");
+    if (!dados.ok) {
+      /* Pix pendente ou recusado: nenhum saldo creditado. */
+      if (dados.conta) window.CONTA = dados.conta;
+      if (dados.pix) mostrarPixMP(dados);
+      else erroModal.textContent = dados.mensagem
+        || "Pagamento de teste não aprovado.";
+      confirmar.disabled = false;
+      confirmar.textContent = "Gerar pagamento e comprar";
+      return dados;
     }
-    document.getElementById("erro-loja").textContent = "";
-    confirmar.textContent = "Compra concluída";
-    cancelar.textContent = "Fechar";
-    pintarMeuAvatar();
-    if (dados.carteira && typeof pintarCarteira === "function") {
-      pintarCarteira(dados.carteira);   // saldo e histórico da Carteira
-    }
-    if (typeof carregarEstado === "function") {
-      carregarEstado().catch(() => {}); // seção de saque conferindo
-    }
-    chuvaDeMoedas();
-    somCurto(1320);
+    compraConcluida(dados);
+    return dados;
   } catch (err) {
     // Saldo insuficiente ou outro erro: modal continua aberto, a
     // escolha não se perde e nenhum saldo foi creditado.
@@ -306,10 +433,18 @@ document.addEventListener("DOMContentLoaded", () => {
     ?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); comprarLivre(); }
     });
+  document.getElementById("mp-pix-copiar")
+    ?.addEventListener("click", async () => {
+      const campo = document.getElementById("mp-pix-copia");
+      try { await navigator.clipboard.writeText(campo.value); }
+      catch { campo.select(); document.execCommand("copy"); }
+      document.getElementById("mp-pix-status").textContent =
+        "Código Pix de teste copiado. Pague e aguarde aprovar.";
+    });
   document.getElementById("modal-cancelar")
     ?.addEventListener("click", fecharModal);
   document.getElementById("modal-confirmar")
-    ?.addEventListener("click", confirmarCompra);
+    ?.addEventListener("click", () => confirmarCompra());
   document.getElementById("modal-compra")?.addEventListener("click", (e) => {
     if (e.target.id === "modal-compra") fecharModal();
   });

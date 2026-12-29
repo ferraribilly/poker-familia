@@ -46,7 +46,12 @@
    (window.MP_DEVICE_SESSION_ID) que vai junto na compra como
    device_id, pra análise antifraude quando o pagamento for real. #}
 <script src="https://www.mercadopago.com/v2/security.js" view="checkout"></script>
+<script>
+  window.MP_ATIVO = {{ 'true' if mp_ativo else 'false' }};
+  window.MP_PUBLIC_KEY_TESTE = {{ mp_public_key | tojson }};
+</script>
+{% if mp_ativo %}<script src="https://sdk.mercadopago.com/js/v2"></script>{% endif %}
 <script src="/static/js/carteira.js?v=20261229-saque-restaurado"></script>
 <script src="/static/js/saque.js?v=20261229-push-so-valor-id"></script>
-<script src="/static/js/loja.js?v=20261229-deviceid-mp"></script>
+<script src="/static/js/loja.js?v=20261229-mp-teste"></script>
 {% endblock %}

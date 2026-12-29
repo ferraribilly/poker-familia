@@ -12,10 +12,11 @@ total diminui de verdade. Não é mover saldo da mesa pra Carteira.
 """
 import secrets
 import time
+import uuid
 
 from flask import Blueprint, jsonify, make_response, request
 
-from . import banco, carteira, contas, jogo
+from . import banco, carteira, contas, jogo, mercadopago
 from .configuracao import (BONUS_DIA_CENTAVOS, COMPRA_MAXIMA_CENTAVOS,
                            COMPRA_MINIMA_CENTAVOS, FICHA_POR_ID,
                            FICHAS_LOJA, MAX_PLAYERS, SESSION_DAYS,
@@ -486,8 +487,258 @@ def api_catalogo():
         "pacotes": [_pacote_publico(f, saldo) for f in FICHAS_LOJA],
         "carteira": carteira.carteira_publica(conta),
         "saldo_fichas": conta["perfil"].get("saldo", 0),
+        "mercadopago": {"ativo": mercadopago.ativo(), "modo": "teste",
+                        "public_key": mercadopago.public_key()
+                        if mercadopago.ativo() else ""},
     })
 
+
+
+# ------------------------------------------------- Mercado Pago (teste)
+# Checkout transparente Pix/cartão de teste. Token só do ambiente
+# (MP_ACCESS_TOKEN_TESTE/MP_PUBLIC_KEY_TESTE no Render). Webhook é
+# o servidor do William (notification_url exata); aqui NÃO tem
+# webhook: saldo só cai consultando o pagamento e vendo approved.
+def _base_url():
+    return request.host_url.rstrip("/").replace(
+        "http://", "https://", 1) if "onrender.com" in request.host \
+        else request.host_url.rstrip("/")
+
+
+def _back_urls():
+    base = _base_url()
+    return {"success": base + "/carteira?pagamento=sucesso#comprar",
+            "pending": base + "/carteira?pagamento=pendente#comprar",
+            "failure": base + "/carteira?pagamento=falha#comprar"}
+
+
+def _creditar_na_mesa(conta, dados, total, repetida):
+    """Saldo creditado entra na pilha entre mãos (ou próxima mão)."""
+    room = jogo.get_room(dados.get("code"))
+    player = jogo.find_player(room, dados.get("player_id")) if room else None
+    if not player or player.get("usuario") != conta["usuario"]:
+        room, player = _minha_mesa(conta)
+    pendente = False
+    if player and not repetida:
+        if room["street"] in ("aguardando", "showdown"):
+            player["chips"] += total
+        else:
+            player["recompra_pendente"] = \
+                player.get("recompra_pendente", 0) + total
+            pendente = True
+    return player, pendente
+
+
+def _resposta_compra(conta, itens, preco, total, repetida, player,
+                     pendente, origem="simulado", extra=None):
+    publica = contas.conta_publica(conta)
+    detalhe = ", ".join(
+        f"{i['quantidade']}× {i['cor_nome']}" for i in itens)
+    rotulo = ("Pagamento Mercado Pago de teste aprovado"
+              if origem == "mercadopago_teste"
+              else "Pagamento simulado aprovado")
+    corpo = {
+        "ok": True, "moedas": total, "fichas": total, "itens": itens,
+        "preco_centavos": preco,
+        "preco_formatado": carteira.fmt_brl(preco),
+        "saldo": conta["perfil"]["saldo"],
+        "saldo_fichas": conta["perfil"]["saldo"],
+        "carteira": publica["carteira"], "conta": publica,
+        "repetida": repetida, "origem": origem,
+        "back_urls": _back_urls(),
+        "mensagem": (
+            "Essa compra já tinha sido confirmada; nada foi "
+            "creditado de novo." if repetida else
+            f"{rotulo}: {carteira.fmt_brl(preco)}. "
+            f"{detalhe} — saldo de {carteira.fmt_brl(total)} creditado. "
+            + ("Como tem mão em andamento, o saldo entra na sua "
+               "mesa na próxima mão. " if pendente else
+               "Já caiu no seu saldo na mesa. " if player else "")),
+    }
+    if extra:
+        corpo.update(extra)
+    return jsonify(corpo)
+
+
+def _confirmar_pedido_mp(conta, pedido, dados_req):
+    """Consulta o MP e credita SÓ se approved batendo valor/ref.
+
+    Devolve (resposta_json, status_http, creditou). Pagamento
+    pendente/recusado não credita nada.
+    """
+    pagamento = mercadopago.consultar_pagamento(pedido["pagamento_id"])
+    status = str(pagamento.get("status") or "")
+    carteira.atualizar_pedido_mp(
+        conta, pedido["referencia"], status=status)
+    valor_mp = round(float(pagamento.get("transaction_amount") or 0) * 100)
+    if (str(pagamento.get("external_reference") or "")
+            != pedido["referencia"]
+            or valor_mp != int(pedido["preco_centavos"])):
+        return jsonify({
+            "error": "Pagamento não confere com esta compra; "
+                     "nenhum saldo foi creditado.",
+            "status_pagamento": status}), 409, False
+    if status != "approved":
+        return jsonify({
+            "ok": False, "status_pagamento": status,
+            "pagamento_id": pedido["pagamento_id"],
+            "mensagem": ("Pagamento Pix de teste aguardando: pague "
+                         "o QR Code/copia e cola que o saldo cai "
+                         "assim que aprovar."
+                         if status in ("pending", "in_process")
+                         else "Pagamento de teste não aprovado "
+                              f"({status}); nenhum saldo creditado."),
+            "saldo": conta["perfil"].get("saldo", 0),
+            "conta": contas.conta_publica(conta),
+            "back_urls": _back_urls()}), 200, False
+    with jogo.LOCK:
+        atual, erro, http, campo, repetida = \
+            carteira.comprar_saldo_direto(
+                conta, pedido["itens"], pedido["preco_centavos"],
+                pedido["saldo_centavos"], pedido["nome"],
+                pedido["cpf_mascarado"], pedido["telefone"],
+                chave="mp-" + str(pedido["pagamento_id"]),
+                device_id=pedido.get("device_id", ""),
+                origem="mercadopago_teste",
+                pagamento_id=pedido["pagamento_id"])
+        if erro:
+            return jsonify({"error": erro, "campo": campo}), http, False
+        player, pendente = _creditar_na_mesa(
+            conta, dados_req, int(pedido["saldo_centavos"]), repetida)
+    carteira.atualizar_pedido_mp(
+        conta, pedido["referencia"], status="approved", creditado=True)
+    return _resposta_compra(
+        conta, pedido["itens"], int(pedido["preco_centavos"]),
+        int(pedido["saldo_centavos"]), repetida, player, pendente,
+        origem="mercadopago_teste",
+        extra={"status_pagamento": "approved",
+               "pagamento_id": pedido["pagamento_id"]}), 200, True
+
+
+def _comprar_mercadopago(conta, dados, itens, preco, total):
+    """Cria pagamento de teste (Pix/cartão do Brick) e confirma."""
+    form = dados.get("pagamento_mp")
+    if not isinstance(form, dict) or not form.get("payment_method_id"):
+        return _erro("Escolha Pix ou cartão de teste no Mercado Pago "
+                     "para gerar o pagamento.", 400)
+    comprador, erro, campo = carteira.validar_dados_compra(
+        conta, dados.get("nome"), dados.get("cpf"),
+        dados.get("telefone"))
+    if erro:
+        return jsonify({"error": erro, "campo": campo}), 400
+    metodo = str(form.get("payment_method_id"))[:40]
+    token = str(form.get("token") or "")[:200]
+    if metodo != "pix" and not token:
+        return _erro("Cartão de teste não foi tokenizado pelo "
+                     "Mercado Pago; confira os dados do cartão.", 400)
+    referencia = "poker-" + uuid.uuid4().hex
+    pedido = carteira.registrar_pedido_mp(
+        conta, referencia, itens, preco, total, comprador,
+        device_id=dados.get("device_id", ""))
+    nome_partes = comprador["nome"].split()
+    payer_form = form.get("payer") if isinstance(
+        form.get("payer"), dict) else {}
+    email = str(payer_form.get("email") or "").strip()
+    if "@" not in email:
+        email = conta["usuario"] if "@" in conta["usuario"] \
+            else conta["usuario"] + "@teste.com"
+    corpo = {
+        "transaction_amount": round(preco / 100, 2),
+        "description": f"Saldo Poker (teste) {carteira.fmt_brl(total)}",
+        "payment_method_id": metodo,
+        "external_reference": referencia,
+        # Webhook do servidor do William, URL exata que ele passou.
+        "notification_url": mercadopago.NOTIFICATION_URL,
+        "payer": {
+            "email": email[:120],
+            "first_name": nome_partes[0][:40],
+            "last_name": " ".join(nome_partes[1:])[:60],
+            "identification": {"type": "CPF",
+                               "number": comprador["cpf"]},
+        },
+        "additional_info": {
+            "items": [{
+                "id": str(i["id"])[:40], "title": str(i["nome"])[:60],
+                "quantity": int(i["quantidade"]),
+                "unit_price": round(
+                    int(i["preco_unitario_centavos"]) / 100, 2),
+            } for i in itens],
+            "payer": {
+                "first_name": nome_partes[0][:40],
+                "last_name": " ".join(nome_partes[1:])[:60],
+                "phone": {"area_code": comprador["telefone"][:2],
+                          "number": comprador["telefone"][2:]},
+            },
+        },
+        "metadata": {"origem": "poker_modo_teste",
+                     "back_url_success": _back_urls()["success"],
+                     "back_url_pending": _back_urls()["pending"],
+                     "back_url_failure": _back_urls()["failure"]},
+    }
+    if token:
+        corpo["token"] = token
+        corpo["installments"] = max(
+            1, min(12, int(form.get("installments") or 1)))
+        if form.get("issuer_id"):
+            corpo["issuer_id"] = str(form["issuer_id"])[:30]
+    try:
+        pagamento = mercadopago.criar_pagamento(
+            corpo, idempotencia=referencia,
+            device_id=dados.get("device_id", ""))
+    except mercadopago.ErroMercadoPago as exc:
+        carteira.atualizar_pedido_mp(conta, referencia, status="erro")
+        return _erro(str(exc), 502)
+    pagamento_id = str(pagamento.get("id") or "")
+    status = str(pagamento.get("status") or "")
+    pedido = carteira.atualizar_pedido_mp(
+        conta, referencia, pagamento_id=pagamento_id, status=status) \
+        or pedido
+    if status == "approved":
+        # Mesmo aprovado na criação, confirma CONSULTANDO o MP.
+        try:
+            resposta, http, _ = _confirmar_pedido_mp(conta, pedido, dados)
+            return resposta, http
+        except mercadopago.ErroMercadoPago as exc:
+            return _erro(str(exc), 502)
+    transacao = ((pagamento.get("point_of_interaction") or {})
+                 .get("transaction_data") or {})
+    return jsonify({
+        "ok": False, "status_pagamento": status,
+        "pagamento_id": pagamento_id, "referencia": referencia,
+        "metodo": metodo,
+        "pix": {
+            "qr_code": transacao.get("qr_code", ""),
+            "qr_code_base64": transacao.get("qr_code_base64", ""),
+            "ticket_url": transacao.get("ticket_url", ""),
+        } if metodo == "pix" else None,
+        "mensagem": (
+            "Pix de teste gerado: pague o QR Code/copia e cola. "
+            "O saldo só cai quando o Mercado Pago aprovar."
+            if metodo == "pix" and status in ("pending", "in_process")
+            else f"Pagamento de teste {status or 'não aprovado'}; "
+                 "nenhum saldo foi creditado."),
+        "saldo": conta["perfil"].get("saldo", 0),
+        "conta": contas.conta_publica(conta),
+        "back_urls": _back_urls(),
+    }), 200
+
+
+@api.route("/api/loja/pagamento/<pagamento_id>")
+def api_consultar_pagamento(pagamento_id):
+    """Polling do Pix: consulta o MP e credita só no approved."""
+    conta = _exigir_login()
+    if not conta:
+        return _erro("Entre na sua conta para comprar saldo.", 401)
+    if not mercadopago.ativo():
+        return _erro("Mercado Pago de teste não configurado.", 400)
+    pedido = carteira.pedido_mp_por_pagamento(conta, pagamento_id)
+    if not pedido:
+        return _erro("Pagamento não encontrado nesta conta.", 404)
+    try:
+        resposta, http, _ = _confirmar_pedido_mp(conta, pedido, {})
+        return resposta, http
+    except mercadopago.ErroMercadoPago as exc:
+        return _erro(str(exc), 502)
 
 @api.route("/api/loja/comprar", methods=["POST"])
 def api_comprar_saldo():
@@ -504,6 +755,10 @@ def api_comprar_saldo():
     itens, preco, total, erro_itens = _itens_da_compra(dados)
     if erro_itens:
         return _erro(erro_itens, 400)
+    if mercadopago.ativo():
+        # Com MP teste configurado, compra é pelo checkout
+        # transparente; sem token/public key, simulação atual.
+        return _comprar_mercadopago(conta, dados, itens, preco, total)
     with jogo.LOCK:
         atual, erro, status, campo, repetida = carteira.comprar_saldo_direto(
             conta, itens, preco, total, dados.get("nome"),
@@ -512,44 +767,9 @@ def api_comprar_saldo():
             device_id=dados.get("device_id", ""))
         if erro:
             return jsonify({"error": erro, "campo": campo}), status
-        room = jogo.get_room(dados.get("code"))
-        player = jogo.find_player(room, dados.get("player_id")) if room else None
-        if not player or player.get("usuario") != conta["usuario"]:
-            # sem código válido (ex.: comprou pelo lobby), credita na
-            # mesa mais recente onde a conta está sentada
-            room, player = _minha_mesa(conta)
-        pendente = False
-        if player and not repetida:
-            if room["street"] in ("aguardando", "showdown"):
-                player["chips"] += total   # entre mãos: entra na pilha já
-            else:
-                # recompra só entre mãos, como no poker real
-                player["recompra_pendente"] = \
-                    player.get("recompra_pendente", 0) + total
-                pendente = True
-    publica = contas.conta_publica(conta)
-    detalhe = ", ".join(
-        f"{i['quantidade']}× {i['cor_nome']}" for i in itens)
-    return jsonify({
-        "ok": True, "moedas": total, "fichas": total, "itens": itens,
-        "preco_centavos": preco,
-        "preco_formatado": carteira.fmt_brl(preco),
-        "saldo": conta["perfil"]["saldo"],
-        "saldo_fichas": conta["perfil"]["saldo"],
-        "carteira": publica["carteira"],
-        "conta": publica,
-        "repetida": repetida,
-        "mensagem": (
-            "Essa compra já tinha sido confirmada; nada foi "
-            "creditado de novo." if repetida else
-            f"Pagamento simulado aprovado: {carteira.fmt_brl(preco)}. "
-            f"{detalhe} — saldo de {carteira.fmt_brl(total)} creditado. "
-            + ("Como tem mão em andamento, o saldo entra na sua "
-               "mesa na próxima mão. " if pendente else
-               "Já caiu no seu saldo na mesa. " if player else "")
-           
-        ),
-    })
+        player, pendente = _creditar_na_mesa(conta, dados, total, repetida)
+    return _resposta_compra(conta, itens, preco, total, repetida,
+                            player, pendente)
 
 
 # ------------------------------------------------------------------ saque
