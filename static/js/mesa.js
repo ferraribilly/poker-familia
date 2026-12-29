@@ -585,7 +585,7 @@ function desenhar(estado) {
       <span class="chat-avatar">${avatarHtml({ nome: m.name, avatar: m.avatar, foto: m.foto })}</span>
       <span class="chat-texto"><strong>${escapar(m.name)}</strong>
       <time>${horaDe(m.hora)}</time><br>${m.audio_url
-        ? `<audio class="chat-audio-player" controls preload="none" src="${escapar(m.audio_url)}"></audio><small>Áudio ${Number(m.duracao) || 1}s</small>`
+        ? `<button type="button" class="chat-audio-ouvir" data-audio-url="${escapar(m.audio_url)}" aria-label="Ouvir áudio de ${escapar(m.name)}"><span class="chat-audio-play" aria-hidden="true">▶</span> Áudio ${Number(m.duracao) || 1}s</button>`
         : escapar(m.text)}</span>
     </div>`).join("")
     || `<p class="chat-vazio">Nenhuma mensagem ainda. Escreva sua mensagem.</p>`);
@@ -811,8 +811,37 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (err) { erro.textContent = err.message; }
   });
 
-  // Áudio no chat: grava no aparelho e sobe pro Cloudinary pelo
-  // servidor. Sem Cloudinary, aviso discreto e chat segue texto.
+  // Áudio recebido: botãozinho no chat pra todo mundo; apertou,
+  // escuta; apertou de novo, pausa. Um áudio por vez.
+  let audioTocando = null, botaoTocando = null;
+  document.getElementById("chat-mensagens")?.addEventListener("click", (e) => {
+    const botao = e.target.closest("[data-audio-url]");
+    if (!botao) return;
+    const marcar = (tocando) => {
+      botao.classList.toggle("tocando", tocando);
+      botao.querySelector(".chat-audio-play").textContent = tocando ? "⏸" : "▶";
+    };
+    if (audioTocando && botaoTocando === botao && !audioTocando.paused) {
+      audioTocando.pause(); marcar(false); return;
+    }
+    if (audioTocando) {
+      audioTocando.pause();
+      botaoTocando?.classList.remove("tocando");
+      const icone = botaoTocando?.querySelector(".chat-audio-play");
+      if (icone) icone.textContent = "▶";
+    }
+    audioTocando = new Audio(botao.dataset.audioUrl);
+    botaoTocando = botao;
+    audioTocando.addEventListener("ended", () => marcar(false));
+    audioTocando.play().then(() => marcar(true)).catch(() => {
+      marcar(false);
+      const status = document.getElementById("chat-audio-status");
+      if (status) status.textContent = "Não consegui tocar este áudio.";
+    });
+  });
+
+  // Áudio flutuante ao lado do Live: grava no aparelho e sobe pro
+  // Cloudinary pelo servidor. Sem Cloudinary, aviso discreto.
   const btnAudio = document.getElementById("btn-chat-audio");
   const statusAudio = document.getElementById("chat-audio-status");
   let gravador = null, pedacos = [], inicioGravacao = 0, timerAudio = null;
@@ -847,16 +876,19 @@ document.addEventListener("DOMContentLoaded", async () => {
           const resp = await fetch("/api/chat/audio", { method: "POST", body: form });
           const dados = await resp.json().catch(() => ({}));
           if (!resp.ok) throw new Error(dados.error || "Não consegui enviar o áudio.");
-          desenhar(dados); statusAudio.textContent = "";
-          const lista = document.getElementById("chat-mensagens");
-          lista.scrollTop = lista.scrollHeight;
+          desenhar(dados);
+          statusAudio.textContent = "Áudio enviado pra mesa.";
+          setTimeout(() => {
+            if (statusAudio.textContent === "Áudio enviado pra mesa.")
+              statusAudio.textContent = "";
+          }, 3500);
         } catch (err) { statusAudio.textContent = err.message; }
       });
       gravador.start();
       btnAudio.classList.add("gravando");
       btnAudio.setAttribute("aria-pressed", "true");
       btnAudio.setAttribute("aria-label", "Parar e enviar áudio");
-      statusAudio.textContent = "Gravando… toque no microfone pra enviar (máx. 60s).";
+      statusAudio.textContent = "Gravando… toque no microfone ao lado do Live pra enviar (máx. 60s).";
       timerAudio = setTimeout(pararGravacao, 60000);
     } catch {
       statusAudio.textContent = "Microfone não liberado neste aparelho.";
