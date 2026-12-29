@@ -2405,3 +2405,18 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
 #mp-pix.oculto{display:none}
 #mp-pix textarea{width:100%;box-sizing:border-box}
 #mp-pix label{width:100%;text-align:left}
+
+/* Admin: Configuração (Mercado Pago teste/simulação, sem valores). */
+.admin-configuracao{margin:18px 0}
+.admin-configuracao h2{margin:0 0 10px}
+.admin-configuracao-caixa{display:grid;gap:10px;background:#070b16;
+  border:1px solid #ffffff26;border-radius:18px;padding:16px}
+.admin-config-linha{display:flex;justify-content:space-between;
+  align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.admin-config-linha code{overflow-wrap:anywhere;font-size:.92rem}
+.admin-config-webhook code{text-align:right}
+.admin-configuracao-caixa .texto{margin:0}
+@media(max-width:760px){
+  html:not(.modo-computador) .admin-config-webhook{align-items:flex-start}
+  html:not(.modo-computador) .admin-config-webhook code{text-align:left}
+}
