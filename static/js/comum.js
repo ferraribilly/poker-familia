@@ -279,39 +279,49 @@ function pintarNivel(prefixo) {
 /* ---------- preferências deste aparelho ---------- */
 const Prefs = {
   ler() {
-    try { return { musica: false, volume: 35, som: true, animacao: true,
+    try { return { musica: true, volume: 35, som: true, animacao: true,
                    chat: true, ...JSON.parse(localStorage.getItem("poker-prefs") || "{}") }; }
-    catch { return { musica: false, volume: 35, som: true, animacao: true, chat: true }; }
+    catch { return { musica: true, volume: 35, som: true, animacao: true, chat: true }; }
   },
   salvar(p) { localStorage.setItem("poker-prefs", JSON.stringify(p)); },
 };
 
-/* ---------- musiquinha de fundo (WebAudio, sem arquivo e sem voz) ---------- */
-let audioCtx = null, musicaTimer = null, ganhoMusica = null;
-const NOTAS = [261.6, 329.6, 392, 523.3, 392, 329.6, 293.7, 349.2, 440, 349.2];
-let notaAtual = 0;
+/* ---------- som ambiente da mesa (MP3 do Ferrari, em loop baixo) ----------
+   Toca ao entrar na mesa (mesa.js chama iniciarMusica) e respeita
+   os interruptores de Configurações: música E som ligados.
+   Navegador costuma bloquear som sem toque: se o play for barrado,
+   fica armado para começar no primeiro toque/tecla na mesa. */
+let audioCtx = null, musicaMesa = null, musicaArmada = false;
 
-function tocarNota() {
-  if (!audioCtx) return;
-  const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
-  osc.type = "sine";
-  osc.frequency.value = NOTAS[notaAtual++ % NOTAS.length];
-  g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.5, audioCtx.currentTime + 0.08);
-  g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.9);
-  osc.connect(g).connect(ganhoMusica);
-  osc.start(); osc.stop(audioCtx.currentTime + 1);
-}
 function iniciarMusica() {
   const prefs = Prefs.ler();
-  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-  if (!ganhoMusica) { ganhoMusica = audioCtx.createGain(); ganhoMusica.connect(audioCtx.destination); }
-  ganhoMusica.gain.value = (prefs.volume / 100) * 0.12;  // bem discreta
-  audioCtx.resume();
-  if (!musicaTimer) { tocarNota(); musicaTimer = setInterval(tocarNota, 950); }
+  if (!prefs.musica || !prefs.som) { pararMusica(); return; }
+  if (!musicaMesa) {
+    musicaMesa = new Audio("/static/audio/poker-game-night.mp3");
+    musicaMesa.loop = true;
+    musicaMesa.preload = "auto";
+  }
+  // Volume das Configurações, sempre baixo pra não cobrir o jogo.
+  musicaMesa.volume = Math.min(1, Math.max(0, prefs.volume / 100)) * 0.45;
+  if (!musicaMesa.paused) return;
+  const tentativa = musicaMesa.play();
+  if (tentativa && tentativa.catch) {
+    tentativa.catch(() => {
+      if (musicaArmada) return;
+      musicaArmada = true;
+      const destravar = () => {
+        musicaArmada = false;
+        document.removeEventListener("pointerdown", destravar);
+        document.removeEventListener("keydown", destravar);
+        iniciarMusica();
+      };
+      document.addEventListener("pointerdown", destravar);
+      document.addEventListener("keydown", destravar);
+    });
+  }
 }
 function pararMusica() {
-  clearInterval(musicaTimer); musicaTimer = null;
+  if (musicaMesa && !musicaMesa.paused) musicaMesa.pause();
 }
 /* Sons curtinhos do jogo (saldo/carta), também sem voz. */
 function somCurto(freq = 880) {
@@ -480,8 +490,5 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("#btn-sair-conta")?.addEventListener("click", sairDaConta);
   if (!Prefs.ler().animacao) document.body.classList.add("sem-animacao");
-  // Música só começa depois de um toque (regra dos navegadores).
-  if (Prefs.ler().musica) {
-    document.addEventListener("pointerdown", () => iniciarMusica(), { once: true });
-  }
+  // Som ambiente é só da mesa: mesa.js chama iniciarMusica ao entrar.
 });
