@@ -1,0 +1,279 @@
+/* ============================================================
+   live.js — Câmera ao vivo (Live) na mesa do Poker.
+   - Botão Live flutuante igual ao de mensagem: ligou, pede
+     permissão e a câmera entra no lugar da minha foto.
+   - Quem está na mesa e também ligou o Live vê e é visto
+     (WebRTC direto aparelho a aparelho; o servidor só passa
+     a sinalização em /api/live). Só vídeo, sem microfone.
+   - Clicar num vídeo aumenta o rosto; clicar de novo volta.
+   - Desligar volta a foto e fecha as conexões.
+   Câmera só funciona em https (ou localhost).
+   ============================================================ */
+"use strict";
+
+(() => {
+  const wrap = document.getElementById("mesa-wrap");
+  const botao = document.getElementById("btn-live-flutuante");
+  if (!wrap || !botao) return;
+  const codigo = wrap.dataset.codigo;
+  let ICE = { iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+  ] };
+
+  let meuStream = null;          // minha câmera (null = desligado)
+  const streams = new Map();     // player_id -> MediaStream (meu + outros)
+  const conexoes = new Map();    // player_id -> RTCPeerConnection
+  const icePendentes = new Map(); // ICE que chegou antes da descrição
+  let presenca = new Set();      // quem está Live na mesa agora
+  let timerSinais = null;
+  let timerPresenca = null;
+  let ligando = false;
+
+  const erroMesa = (msg) => {
+    const el = document.getElementById("erro-mesa");
+    if (el) el.textContent = msg;
+    if (typeof toast === "function") toast(msg);
+  };
+
+  /* Gruda cada stream no vídeo do assento certo. A mesa redesenha
+     os assentos a cada atualização; por isso reaplica sempre que
+     o HTML dos assentos muda (MutationObserver abaixo). */
+  function aplicarVideos() {
+    document.querySelectorAll("[data-live-video]").forEach((video) => {
+      const stream = streams.get(video.dataset.liveVideo);
+      const selo = document.querySelector(
+        `[data-live-selo="${CSS.escape(video.dataset.liveVideo)}"]`);
+      if (stream) {
+        if (video.srcObject !== stream) video.srcObject = stream;
+        video.classList.remove("oculto");
+        video.muted = true;
+        video.play().catch(() => {});
+        selo?.classList.remove("oculto");
+      } else {
+        if (video.srcObject) video.srcObject = null;
+        video.classList.add("oculto");
+        selo?.classList.add("oculto");
+      }
+    });
+  }
+  new MutationObserver(aplicarVideos).observe(
+    document.getElementById("assentos"),
+    { childList: true, subtree: false });
+
+  /* Clicar no vídeo aumenta o rosto; clicar de novo volta. */
+  const ampliado = document.getElementById("live-ampliado");
+  const videoAmpliado = document.getElementById("live-ampliado-video");
+  document.getElementById("assentos").addEventListener("click", (e) => {
+    const video = e.target.closest("[data-live-video]");
+    if (!video || video.classList.contains("oculto")) return;
+    const stream = streams.get(video.dataset.liveVideo);
+    if (!stream) return;
+    videoAmpliado.srcObject = stream;
+    document.getElementById("live-ampliado-nome").textContent =
+      video.dataset.liveNome || "";
+    ampliado.classList.remove("oculto");
+    videoAmpliado.play().catch(() => {});
+  });
+  ampliado.addEventListener("click", () => {
+    ampliado.classList.add("oculto");
+    videoAmpliado.srcObject = null;
+  });
+
+  async function sinalizar(para, tipo, dados) {
+    try {
+      await apiPost("/api/live/sinal",
+        { code: codigo, player_id: meuId, para, tipo, dados });
+    } catch { /* o outro lado desligou no meio: ignora */ }
+  }
+
+  function fecharConexao(playerId, manterIce = false) {
+    const pc = conexoes.get(playerId);
+    if (pc) { pc.close(); conexoes.delete(playerId); }
+    if (!manterIce) icePendentes.delete(playerId);
+    if (playerId !== meuId) streams.delete(playerId);
+    aplicarVideos();
+  }
+
+  function novaConexao(playerId) {
+    fecharConexao(playerId, true);
+    const pc = new RTCPeerConnection(ICE);
+    conexoes.set(playerId, pc);
+    meuStream.getTracks().forEach((t) => pc.addTrack(t, meuStream));
+    pc.ontrack = (e) => {
+      streams.set(playerId, e.streams[0]);
+      aplicarVideos();
+    };
+    pc.onicecandidate = (e) => {
+      if (e.candidate) sinalizar(playerId, "ice", e.candidate.toJSON());
+    };
+    pc.onconnectionstatechange = () => {
+      if (["failed", "closed"].includes(pc.connectionState)) {
+        fecharConexao(playerId);
+      }
+    };
+    return pc;
+  }
+
+  async function oferecer(playerId) {
+    const pc = novaConexao(playerId);
+    const oferta = await pc.createOffer();
+    await pc.setLocalDescription(oferta);
+    sinalizar(playerId, "offer", pc.localDescription.toJSON());
+  }
+
+  async function aplicarIcePendentes(playerId, pc) {
+    const fila = icePendentes.get(playerId) || [];
+    icePendentes.delete(playerId);
+    for (const candidato of fila) {
+      await pc.addIceCandidate(candidato).catch(() => {});
+    }
+  }
+
+  async function tratarSinal(sinal) {
+    if (!meuStream) return;
+    const de = sinal.de;
+    try {
+      if (sinal.tipo === "offer") {
+        const pc = novaConexao(de);
+        await pc.setRemoteDescription(sinal.dados);
+        await aplicarIcePendentes(de, pc);
+        const resposta = await pc.createAnswer();
+        await pc.setLocalDescription(resposta);
+        sinalizar(de, "answer", pc.localDescription.toJSON());
+      } else if (sinal.tipo === "answer") {
+        const pc = conexoes.get(de);
+        if (pc && pc.signalingState === "have-local-offer") {
+          await pc.setRemoteDescription(sinal.dados);
+          await aplicarIcePendentes(de, pc);
+        }
+      } else if (sinal.tipo === "ice") {
+        const pc = conexoes.get(de);
+        if (pc && pc.remoteDescription) {
+          await pc.addIceCandidate(sinal.dados).catch(() => {});
+        } else {
+          // ICE chegou antes da offer/answer: guarda pra aplicar
+          // assim que a descrição remota entrar, senão a conexão
+          // fica só de um lado.
+          const fila = icePendentes.get(de) || [];
+          fila.push(sinal.dados);
+          icePendentes.set(de, fila);
+        }
+      }
+    } catch (e) { console.warn("Live: sinal ignorado", sinal.tipo, e); }
+  }
+
+  /* Presença: quem ligou o Live na mesa. Eu ofereço conexão pra
+     quem tem id maior que o meu (um lado só oferece, sem choque);
+     quem tem id menor oferece pra mim. */
+  function sincronizarPresenca(lista) {
+    presenca = new Set(lista);
+    if (!meuStream) return;
+    for (const playerId of [...conexoes.keys()]) {
+      if (!presenca.has(playerId)) fecharConexao(playerId);
+    }
+    for (const playerId of presenca) {
+      if (playerId === meuId || conexoes.has(playerId)) continue;
+      if (String(meuId) < String(playerId)) oferecer(playerId);
+    }
+  }
+
+  async function consultarSinais() {
+    if (!meuId) return;
+    try {
+      const dados = await api(
+        `/api/live/sinais?code=${codigo}&player_id=${meuId}`);
+      sincronizarPresenca(dados.live || []);
+      for (const sinal of dados.sinais || []) await tratarSinal(sinal);
+    } catch { /* sem rede um instante: tenta no próximo ciclo */ }
+  }
+
+  async function anunciarPresenca() {
+    if (!meuId) return;
+    try {
+      const dados = await apiPost("/api/live",
+        { code: codigo, player_id: meuId, ativo: !!meuStream });
+      sincronizarPresenca(dados.live || []);
+    } catch { /* idem */ }
+  }
+
+  function atualizarBotao() {
+    const ativo = !!meuStream;
+    botao.classList.toggle("ativo", ativo);
+    botao.setAttribute("aria-pressed", String(ativo));
+    botao.setAttribute("aria-label",
+      ativo ? "Desligar câmera ao vivo" : "Ligar câmera ao vivo");
+    botao.innerHTML =
+      `<span class="live-ponto" aria-hidden="true"></span> `
+      + (ativo ? "Live ligado" : "Live");
+  }
+
+  async function ligar() {
+    if (ligando || meuStream) return;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      erroMesa("A câmera só funciona no link https do Poker.");
+      return;
+    }
+    ligando = true;
+    try {
+      meuStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user",
+                 width: { ideal: 320 }, height: { ideal: 320 } },
+        audio: false,
+      });
+    } catch {
+      erroMesa("Permissão da câmera negada. Libere a câmera "
+        + "nas permissões do navegador e toque em Live de novo.");
+      ligando = false;
+      return;
+    }
+    ligando = false;
+    try {
+      const cfg = await api("/api/live/config");
+      if (cfg.iceServers?.length) ICE = { iceServers: cfg.iceServers };
+    } catch { /* fica o STUN padrão */ }
+    streams.set(meuId, meuStream);
+    atualizarBotao();
+    aplicarVideos();
+    await anunciarPresenca();
+    consultarSinais();
+    timerPresenca = setInterval(anunciarPresenca, 4000);
+    timerSinais = setInterval(consultarSinais, 1000);
+  }
+
+  function desligar(avisarServidor = true) {
+    if (!meuStream) return;
+    meuStream.getTracks().forEach((t) => t.stop());
+    meuStream = null;
+    streams.delete(meuId);
+    for (const playerId of [...conexoes.keys()]) fecharConexao(playerId);
+    clearInterval(timerPresenca);
+    clearInterval(timerSinais);
+    timerPresenca = timerSinais = null;
+    atualizarBotao();
+    aplicarVideos();
+    ampliado.classList.add("oculto");
+    videoAmpliado.srcObject = null;
+    if (avisarServidor && meuId) {
+      apiPost("/api/live",
+        { code: codigo, player_id: meuId, ativo: false }).catch(() => {});
+    }
+  }
+
+  botao.addEventListener("click", () => {
+    if (!meuId) { erroMesa("Entrando na mesa… tente de novo."); return; }
+    if (meuStream) desligar(); else ligar();
+  });
+  window.addEventListener("pagehide", () => {
+    if (meuStream && meuId) {
+      fetch("/api/live", {
+        method: "POST", keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          { code: codigo, player_id: meuId, ativo: false }),
+      }).catch(() => {});
+    }
+  });
+  atualizarBotao();
+  window.__liveConexoes = conexoes;  // diagnóstico no console
+})();
