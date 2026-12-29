@@ -75,6 +75,29 @@ def _itens_limpos(itens):
     return limpos
 
 
+def _dados_compra_limpos(bruto):
+    """Dados da última compra p/ próxima vir preenchida.
+
+    Nome e telefone ficam na conta do jogador. CPF inteiro NUNCA
+    fica guardado: só a máscara (***.***.***-XX), suficiente pra
+    mostrar preenchido e reaproveitar; trocar = digitar um novo.
+    """
+    bruto = bruto if isinstance(bruto, dict) else {}
+    mascara = str(bruto.get("cpf_mascarado", ""))[:20]
+    if not re.fullmatch(r"\*\*\*\.\*\*\*\.\*\*\*-\d{2}", mascara):
+        mascara = ""
+    telefone = re.sub(r"\D", "", str(bruto.get("telefone", "")))[:13]
+    if len(telefone) in (12, 13) and telefone.startswith("55"):
+        telefone = telefone[2:]
+    if len(telefone) not in (10, 11):
+        telefone = ""
+    return {
+        "nome": " ".join(str(bruto.get("nome", "")).split())[:80],
+        "cpf_mascarado": mascara,
+        "telefone": telefone,
+    }
+
+
 def _normalizar(carteira, conta):
     """Deixa a carteira só com campos conhecidos e valores sãos."""
     perfil = conta.get("perfil", {}) if isinstance(conta, dict) else {}
@@ -119,6 +142,7 @@ def _normalizar(carteira, conta):
         "modelo": "saldo_reais",
         "saldo_fichas": centavos,
         "guardado": max(0, _inteiro(perfil.get("guardado"))),
+        "dados_compra": _dados_compra_limpos(carteira.get("dados_compra")),
         "historico": historico,
         "criada_em": criada,
         "criada_em_br": carteira.get("criada_em_br") or _data_hora_br(criada),
@@ -174,6 +198,8 @@ def garantir_carteira(conta, registrar_cadastro=False):
                     or carteira["saldo_carteira_centavos"]
                     != existente.get("saldo_carteira_centavos")
                     or carteira["guardado"] != existente.get("guardado")
+                    or carteira["dados_compra"]
+                    != existente.get("dados_compra")
                     or carteira["nome"] != existente.get("nome")):
                 return _salvar(carteira, conta)
             return carteira
@@ -232,6 +258,15 @@ def sincronizar(conta, movimento=None):
         return _salvar(carteira, conta)
 
 
+def formatar_telefone(telefone):
+    """16999998888 -> (16) 99999-8888; fixo -> (16) 3333-4444."""
+    digitos = telefone_valido(telefone)
+    if not digitos:
+        return ""
+    corte = 7 if len(digitos) == 11 else 6
+    return f"({digitos[:2]}) {digitos[2:corte]}-{digitos[corte:]}"
+
+
 def carteira_publica(conta):
     """O que pode ir para o navegador, já formatado em português."""
     carteira = garantir_carteira(conta)
@@ -241,6 +276,17 @@ def carteira_publica(conta):
     publica["saldo_formatado"] = publica["saldo_carteira_formatado"]
     publica["guardado_formatado"] = fmt_brl(carteira.get("guardado", 0))
     publica["historico"] = list(reversed(carteira.get("historico", [])))[:30]
+    # P/ próxima compra vir preenchida (só p/ dono da conta, logado).
+    # CPF vai só mascarado; o inteiro não existe guardado.
+    dados = _dados_compra_limpos(carteira.get("dados_compra"))
+    publica["dados_compra"] = {
+        "nome": dados["nome"],
+        "cpf_mascarado": dados["cpf_mascarado"],
+        "telefone": formatar_telefone(dados["telefone"]),
+        "telefone_mascarado": mascarar_telefone(dados["telefone"]),
+        "salvo": bool(dados["nome"] and dados["cpf_mascarado"]
+                      and dados["telefone"]),
+    }
     return publica
 
 
@@ -315,8 +361,9 @@ def ajustar_saldo_carteira(conta, delta_centavos, descricao):
 # ---------------------------------------------------------------- compra
 # Comprar saldo: nome completo, CPF e telefone, pagamento simulado.
 # Simulação da família, sem dinheiro real, sem Pix, sem cartão e sem
-# cobrança: aprovou, o saldo cai na conta e joga. O CPF inteiro NÃO
-# é guardado nem mostrado depois: só mascarado. Telefone idem.
+# cobrança: aprovou, o saldo cai na conta e joga. Nome/telefone
+# ficam salvos na conta p/ próxima compra vir preenchida. O CPF
+# inteiro NÃO é guardado nem mostrado depois: só mascarado.
 
 
 def _so_digitos(texto):
@@ -415,13 +462,29 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
         chave = str(chave or "")[:80]
         if chave and any(i.get("chave") == chave for i in carteira.get("historico", [])):
             return carteira, None, 200, "", True
+        salvos = _dados_compra_limpos(carteira.get("dados_compra"))
+        # Próxima compra preenchida: campo vazio (ou CPF ainda na
+        # máscara salva) reaproveita o que está na conta. Digitou
+        # dado novo, vale o novo e ele passa a ser o salvo.
+        if not nome_limpo:
+            nome_limpo = salvos["nome"]
         if len(nome_limpo.split()) < 2:
             return carteira, "Preencha o nome completo.", 400, "nome", False
-        if not cpf_valido(cpf):
+        if cpf_valido(cpf):
+            cpf_mascara = mascarar_cpf(cpf)
+        elif (not str(cpf or "").strip() or "*" in str(cpf)) \
+                and salvos["cpf_mascarado"]:
+            cpf_mascara = salvos["cpf_mascarado"]
+        else:
             return carteira, "CPF inválido. Confira os números.", 400, "cpf", False
-        tel = telefone_valido(telefone)
+        tel = telefone_valido(telefone) or (
+            salvos["telefone"] if not str(telefone or "").strip() else "")
         if not tel:
             return carteira, "Telefone inválido. Use DDD + número.", 400, "telefone", False
+        carteira["dados_compra"] = {
+            "nome": nome_limpo, "cpf_mascarado": cpf_mascara,
+            "telefone": tel,
+        }
         conta["perfil"]["saldo"] = max(0, _inteiro(conta["perfil"].get("saldo"))) + total_fichas
         conta["perfil"]["stats"]["compras"] = _inteiro(conta["perfil"].get("stats", {}).get("compras")) + 1
         banco.get_banco().salvar_conta(conta)
@@ -431,14 +494,14 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
             "tipo": "compra_saldo",
             "descricao": (f"Compra de saldo: {detalhe}. Pagamento "
                           f"simulado aprovado de {fmt_brl(preco)} "
-                          f"({nome_limpo}, CPF {mascarar_cpf(cpf)}, "
+                          f"({nome_limpo}, CPF {cpf_mascara}, "
                           f"tel. {mascarar_telefone(tel)}). "
                           f"Saldo agora: "
                           f"{fmt_brl(conta['perfil']['saldo'])}."),
             "valor_carteira_centavos": total_fichas, "fichas": total_fichas,
             "pacote": ",".join(i["id"] for i in itens)[:40], "itens": itens,
             "sala": "", "chave": chave,
-            "cpf_mascarado": mascarar_cpf(cpf),
+            "cpf_mascarado": cpf_mascara,
             "telefone_mascarado": mascarar_telefone(tel),
             "saldo_carteira_centavos_depois": carteira["saldo_carteira_centavos"],
             "saldo_fichas_depois": conta["perfil"]["saldo"],
