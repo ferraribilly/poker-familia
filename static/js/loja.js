@@ -1,6 +1,7 @@
 /* ============================================================
    loja.js — Comprar SALDO dentro da Carteira, painel ESTÁVEL.
-   Só 5 botões compactos: R$ 3, R$ 10, R$ 20, R$ 50 e R$ 100.
+   6 botões compactos: R$ 3, R$ 10, R$ 20, R$ 30, R$ 50 e
+   R$ 100, mais valor digitado (mínimo R$ 3,00).
    Tocou no valor, abre dados/pagamento simulado compacto.
    Os cards já vêm desenhados do servidor: este arquivo NÃO
    busca catálogo, NÃO usa intervalo e NÃO redesenha a grade —
@@ -43,6 +44,42 @@ function escolhaDoBotao(btn) {
   return { itens: [{ id: btn.dataset.comprarValor, nome: btn.dataset.nome,
                      quantidade: 1, precoCentavos: preco, fichasUnitarias: preco }],
            totalCentavos: preco, totalFichas: preco };
+}
+/* Valor digitado: aceita 35, 35,50, 35.50 e 1.234,56.
+   Abaixo de R$ 3,00 recusa com aviso, sem abrir pagamento. */
+function centavosDoValorDigitado(texto) {
+  let t = String(texto || "").trim().replace(/R\$/gi, "").replace(/\s/g, "");
+  if (!t || !/^[\d.,]+$/.test(t)) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  const valor = Number(t);
+  if (!Number.isFinite(valor)) return null;
+  return Math.round(valor * 100);
+}
+function escolhaDoValorLivre() {
+  const campo = document.getElementById("valor-livre");
+  const erro = document.getElementById("erro-loja");
+  const centavos = centavosDoValorDigitado(campo?.value);
+  if (centavos === null) {
+    if (erro) erro.textContent = "Digite um valor válido. Exemplo: 35,00.";
+    campo?.focus();
+    return null;
+  }
+  if (centavos < 300) {
+    if (erro) erro.textContent = "Valor mínimo de compra: R$ 3,00.";
+    campo?.focus();
+    campo?.select?.();
+    return null;
+  }
+  if (centavos > 10000000) {
+    if (erro) erro.textContent = "Valor máximo de compra: R$ 100.000,00.";
+    campo?.focus();
+    return null;
+  }
+  return { itens: [{ id: "saldo-livre", nome: `Saldo ${fmtBRL(centavos)}`,
+                     quantidade: 1, precoCentavos: centavos,
+                     fichasUnitarias: centavos }],
+           totalCentavos: centavos, totalFichas: centavos,
+           valorCentavos: centavos };
 }
 /* Dados da última compra salvos na conta: próxima já vem
    preenchida (CPF só mascarado). Editável: digitou por cima,
@@ -143,7 +180,7 @@ function abrirConfirmacao(escolha) {
   const saldo = saldoCarteiraCentavos();
   const erro = document.getElementById("erro-loja");
   if (escolha.totalFichas <= 0) {
-    if (erro) erro.textContent = "Toque num valor: R$ 3, R$ 10, R$ 20, R$ 50 ou R$ 100.";
+    if (erro) erro.textContent = "Toque num valor ou digite outro, a partir de R$ 3,00.";
     return;
   }
   if (erro) erro.textContent = "";
@@ -205,7 +242,9 @@ async function confirmarCompra() {
       throw new Error("Preencha nome completo, CPF e telefone com DDD pra gerar o pagamento.");
     }
     const dados = await apiPost("/api/loja/comprar", {
-      itens, nome, cpf, telefone,
+      ...(compraPendente.valorCentavos
+        ? { valor_centavos: compraPendente.valorCentavos } : { itens }),
+      nome, cpf, telefone,
       code: mesa.code,
       player_id: mesa.player_id,
       chave_idempotencia: chaveConfirmacao,
@@ -254,6 +293,16 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   document.querySelectorAll("[data-comprar-valor]").forEach((btn) =>
     btn.addEventListener("click", () => abrirConfirmacao(escolhaDoBotao(btn))));
+  const comprarLivre = () => {
+    const escolha = escolhaDoValorLivre();
+    if (escolha) abrirConfirmacao(escolha);
+  };
+  document.getElementById("comprar-valor-livre")
+    ?.addEventListener("click", comprarLivre);
+  document.getElementById("valor-livre")
+    ?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); comprarLivre(); }
+    });
   document.getElementById("modal-cancelar")
     ?.addEventListener("click", fecharModal);
   document.getElementById("modal-confirmar")
