@@ -603,3 +603,81 @@ def api_admin_redefinir_senha():
                     "Anote e passe para a pessoa: ela só aparece "
                     "agora, uma única vez.",
         "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
+# ------------------------------------------------------- acompanhar ao vivo
+def _mesa_ao_vivo(room):
+    """Mesa inteira p/ o admin acompanhar: jogadores, cartas, pote,
+    chat e eventos. Dados reais da sala em memória, nada inventado."""
+    jogo.process_bot(room)
+    jogadores = []
+    for i, p in enumerate(room["players"]):
+        jogadores.append({
+            "nome": p["name"], "is_bot": p["is_bot"],
+            "usuario": p.get("usuario", ""),
+            "avatar": p.get("avatar", ""), "foto": p.get("foto", ""),
+            "pilha": p["chips"], "aposta": p["bet"],
+            "total_apostado": p["total_bet"],
+            "cartas": list(p["cards"]), "folded": p["folded"],
+            "sentado_fora": p["sitting_out"],
+            "allin": p["chips"] == 0 and not p["folded"] and bool(p["cards"]),
+            "dealer": i == room["dealer"], "vez": i == room["turn"],
+            "ultima_acao": p["last_action"],
+            "mao": p.get("hand_name", ""), "ganhou": p.get("won", 0),
+        })
+    return {
+        "codigo": room["code"], "numero": room.get("numero", 1),
+        "nome": room.get("nome", ""), "com_casa": bool(room.get("com_casa", True)),
+        "rua": room["street"], "mao_no": room["hand_no"],
+        "pote": jogo.pot(room), "aposta_atual": room["current_bet"],
+        "comunitarias": list(room["community"]),
+        "mensagem": room["message"], "vencedores": room["winners"],
+        "jogadores": jogadores,
+        "chat": room.get("chat", [])[-30:],
+        "eventos": room.get("eventos", [])[:20],
+        "criada_em": room.get("created_at", 0),
+    }
+
+
+@admin_api.route("/api/admin/ao-vivo")
+def api_admin_ao_vivo():
+    """Mesas ao vivo + apostas recentes (eventos reais das mesas)."""
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    with jogo.LOCK:
+        mesas = [_mesa_ao_vivo(r) for r in jogo.ROOMS.values()]
+    mesas.sort(key=lambda m: m["numero"])
+    apostas = []
+    for mesa in mesas:
+        for ev in mesa["eventos"]:
+            apostas.append({
+                "mesa": mesa["nome"], "codigo": mesa["codigo"],
+                "jogador": ev.get("nome", ""), "tipo": ev.get("tipo", ""),
+                "texto": ev.get("texto", ""), "hora": ev.get("hora", 0),
+                "avatar": ev.get("avatar", ""), "foto": ev.get("foto", ""),
+            })
+    apostas.sort(key=lambda a: -a["hora"])
+    return jsonify({"ok": True, "mesas": mesas,
+                    "apostas": apostas[:30],
+                    "online": sum(1 for m in mesas for j in m["jogadores"]
+                                  if not j["is_bot"])})
+
+
+@admin_api.route("/api/admin/chat", methods=["POST"])
+def api_admin_chat():
+    """Admin fala no chat da mesa como Administrador."""
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    texto = str(dados.get("texto") or "").strip()[:200]
+    if not texto:
+        return _erro("Escreva a mensagem.", 400)
+    with jogo.LOCK:
+        room = jogo.get_room(str(dados.get("codigo") or ""))
+        if not room:
+            return _erro("Mesa não encontrada.", 404)
+        room.setdefault("chat", []).append({
+            "name": "Administrador", "text": texto,
+            "hora": time.time(), "avatar": "", "foto": ""})
+        room["chat"] = room["chat"][-30:]
+    return jsonify({"ok": True})
