@@ -871,7 +871,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v29-push-saque" in sw.data
+      sw.status_code == 200 and b"poker-v30-icone-pix-push" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -975,7 +975,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v29-push-saque" in sw.get_data(as_text=True))
+      and "poker-v30-icone-pix-push" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1569,3 +1569,8 @@ check("push saque: permissão negada mantém aviso na tela",
 check("push saque: service worker mostra push e clique abre Carteira",
       'addEventListener("push"' in _sw_js
       and 'addEventListener("notificationclick"' in _sw_js)
+
+check("push saque: ícone da notificação é o símbolo do Pix, não a logo",
+      _comum_js.count('"/static/icons/pix-192.png"') == 2
+      and _sw_js.count('"/static/icons/pix-192.png"') >= 2
+      and anon.get("/static/icons/pix-192.png").status_code == 200)
