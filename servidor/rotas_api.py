@@ -688,7 +688,14 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
         },
         "additional_info": {
             "items": [{
-                "id": str(i["id"])[:40],
+                # Id seguindo a descrição: saldo-30 vira
+                # cartao-passaporte-30 (valor conforme a compra).
+                "id": ("cartao-passaporte-" + (
+                    str(int(i["preco_unitario_centavos"]) // 100)
+                    if int(i["preco_unitario_centavos"]) % 100 == 0
+                    else "%d-%02d" % (
+                        int(i["preco_unitario_centavos"]) // 100,
+                        int(i["preco_unitario_centavos"]) % 100)))[:40],
                 "title": ("Cartão Passaporte " + carteira.fmt_brl(
                     int(i["preco_unitario_centavos"])))[:60],
                 "quantity": int(i["quantidade"]),
