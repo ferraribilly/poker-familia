@@ -17,7 +17,7 @@ import uuid
 
 from flask import Blueprint, jsonify, make_response, request
 
-from . import banco, carteira, contas, jogo, mercadopago
+from . import banco, carteira, cloudinary_audio, contas, jogo, mercadopago
 from .configuracao import (BONUS_DIA_CENTAVOS, COMPRA_MAXIMA_CENTAVOS,
                            COMPRA_MINIMA_CENTAVOS, FICHA_POR_ID,
                            FICHAS_LOJA, MAX_PLAYERS, SESSION_DAYS,
@@ -1351,6 +1351,57 @@ def api_chat():
         room["chat"] = room["chat"][-30:]
         return jsonify(_estado(room, player["id"]))
 
+
+
+@api.route("/api/chat/audio", methods=["POST"])
+def api_chat_audio():
+    """Mensagem de áudio da mesa: grava no aparelho, sobe pro
+    Cloudinary (se configurado) e entra no chat pra tocar.
+    Sem Cloudinary: 409 discreto, chat segue só texto."""
+    conta = _exigir_login()
+    if not conta:
+        return _erro("Entre na sua conta para conversar na mesa.", 401)
+    if not cloudinary_audio.ativo():
+        return _erro("Áudio indisponível: Cloudinary não configurado. "
+                     "O chat continua em texto.", 409)
+    arquivo = request.files.get("audio")
+    if not arquivo or not arquivo.filename:
+        return _erro("Nenhum áudio recebido.", 400)
+    mime = str(arquivo.mimetype or "")
+    if not mime.startswith("audio/"):
+        return _erro("Arquivo não é áudio.", 400)
+    dados = arquivo.read(cloudinary_audio.AUDIO_MAX_BYTES + 1)
+    if not dados or len(dados) > cloudinary_audio.AUDIO_MAX_BYTES:
+        return _erro("Áudio vazio ou grande demais (máx. 5 MB).", 400)
+    try:
+        duracao = max(1, min(60, int(float(
+            request.form.get("duracao") or 1))))
+    except Exception:
+        duracao = 1
+    with jogo.LOCK:
+        room = jogo.get_room(request.form.get("code"))
+        player = (jogo.find_player(room, request.form.get("player_id"))
+                  if room else None)
+        if not room or not player or player.get("usuario") != conta["usuario"]:
+            return _erro("Sala ou jogador não encontrado.", 404)
+    try:
+        url = cloudinary_audio.upload_audio(
+            dados, arquivo.filename, mime)
+    except cloudinary_audio.ErroCloudinary as exc:
+        return _erro(str(exc), 502)
+    with jogo.LOCK:
+        room = jogo.get_room(request.form.get("code"))
+        player = (jogo.find_player(room, request.form.get("player_id"))
+                  if room else None)
+        if not room or not player or player.get("usuario") != conta["usuario"]:
+            return _erro("Sala ou jogador não encontrado.", 404)
+        room.setdefault("chat", []).append({
+            "name": player["name"], "text": "", "audio_url": url,
+            "duracao": duracao, "hora": time.time(),
+            "avatar": player.get("avatar", ""),
+            "foto": player.get("foto", "")})
+        room["chat"] = room["chat"][-30:]
+        return jsonify(_estado(room, player["id"]))
 
 # ------------------------------------------------------------- Live (câmera)
 # Vídeo ao vivo na mesa via WebRTC: o vídeo vai direto de um
