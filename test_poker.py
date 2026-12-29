@@ -871,7 +871,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v28-saque-sem-duplicar" in sw.data
+      sw.status_code == 200 and b"poker-v29-push-saque" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -975,7 +975,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v28-saque-sem-duplicar" in sw.get_data(as_text=True))
+      and "poker-v29-push-saque" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1548,3 +1548,24 @@ print(f"\n{ok} verificações OK")
 _comum_js = open("static/js/comum.js", encoding="utf-8").read()
 check("card acabou saldo: ação Comprar fecha o card de verdade",
       'acao.addEventListener("click", fecharAlertaFlutuante)' in _comum_js)
+
+# notificações push no saque: botão único em Configurações,
+# saque dispara com valor+saldo, negado cai no aviso na tela
+_comum_js = open("static/js/comum.js", encoding="utf-8").read()
+_saque_js = open("static/js/saque.js", encoding="utf-8").read()
+_cfg_html = open("telas/configuracoes.html", encoding="utf-8").read()
+_sw_js = open("static/sw.js", encoding="utf-8").read()
+check("push saque: botão ativar só em Configurações, sem duplicar",
+      _cfg_html.count("btn-notificacoes-config") == 1
+      and "btn-notificacoes-config" not in open("telas/carteira.html", encoding="utf-8").read())
+check("push saque: pede permissão só no botão e respeita negado",
+      "Notification.requestPermission" in _comum_js
+      and "estadoNotificacoes" in _comum_js)
+check("push saque: saque confirmado dispara valor + saldo depois",
+      "notificarSaque(valorSacado, estado.total)" in _saque_js
+      and "Saldo depois:" in _comum_js)
+check("push saque: permissão negada mantém aviso na tela",
+      "Notificações bloqueadas" in _saque_js)
+check("push saque: service worker mostra push e clique abre Carteira",
+      'addEventListener("push"' in _sw_js
+      and 'addEventListener("notificationclick"' in _sw_js)
