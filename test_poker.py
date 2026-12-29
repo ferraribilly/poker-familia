@@ -541,7 +541,7 @@ jogo.fill_bots = _fill_original
 
 
 # ---------------------------------------------------------- saque de saldo
-# Sacar = saldo da mesa para a Carteira, só entre mãos. Um saldo só.
+# Sacar = retirar saldo via Pix. Sacou, saiu: total diminui.
 sacador = app.test_client()
 resp = sacador.post("/api/conta/registrar", json={
     "nome": "Sacador", "usuario": "saque@familia.com", "senha": "segredo123"})
@@ -593,59 +593,96 @@ check("saque sem login retorna 401",
       and anon.get("/api/saque/estado").status_code == 401)
 sala_saque = sala_sem_fichas
 code_saque, host_saque = sala_saque["code"], sala_saque["player_id"]
-check("saque restaurado na Carteira, sem texto fora da mesa",
+check("saque Pix na Carteira, sem saque interno da mesa",
       sacador.get("/saque").status_code == 302
       and sacador.get("/saque").headers["Location"].endswith("/carteira#saque")
-      and "Sacar saldo da mesa" in sacador.get("/carteira").get_data(as_text=True)
-      and "Fora da mesa" not in sacador.get("/carteira").get_data(as_text=True)
-      and "fora da mesa" not in sacador.get("/carteira").get_data(as_text=True))
+      and "Sacar via Pix" in sacador.get("/carteira").get_data(as_text=True)
+      and 'id="saque-chave-pix"' in sacador.get("/carteira").get_data(as_text=True)
+      and "Sacar saldo da mesa" not in sacador.get("/carteira").get_data(as_text=True)
+      and "Levar o saldo sacado" not in sacador.get("/carteira").get_data(as_text=True))
 est = sacador.get(f"/api/saque/estado?code={code_saque}").get_json()
-check("estado do saque: R$ 10,00 na mesa, R$ 0 sacado, total R$ 10,00",
-      est["na_mesa"] == 1000 and est["guardado_na_conta"] == 0
-      and est["total"] == 1000 and est["pode_sacar"])
-resp = sacador.post("/api/saque", json={"code": code_saque, "valor": 400})
-est = resp.get_json()
-check("sacar R$ 4,00 deixa sacado sem mudar o total (um saldo só)",
-      resp.status_code == 200 and est["na_mesa"] == 600
-      and est["guardado_na_conta"] == 400 and est["total"] == 1000
-      and est["na_mesa"] + est["guardado_na_conta"] == est["total"])
-check("histórico do saque registrado com data",
-      len(est["historico"]) == 1 and est["historico"][0]["valor"] == 400
-      and est["historico"][0]["quando"] > 0
-      and est["historico"][0]["sala"] == code_saque)
-check("sacar mais do que tem na mesa é recusado",
+check("estado do saque Pix: saldo R$ 10,00 disponível, sem chave salva",
+      est["total"] == 1000 and est["disponivel_saque"] == 1000
+      and est["pode_sacar"] and not est["chave_pix"]["salva"])
+check("sacar sem chave Pix é recusado sem baixar saldo",
       sacador.post("/api/saque", json={"code": code_saque,
-                                       "valor": 999999}).status_code == 400)
+                                       "valor": 400}).status_code == 400
+      and sacador.get(f"/api/saque/estado?code={code_saque}"
+                      ).get_json()["total"] == 1000)
+check("chave Pix inválida é recusada sem baixar saldo",
+      sacador.post("/api/saque", json={"code": code_saque, "valor": 400,
+                                       "chave_pix": "nao-e-chave"}
+                   ).status_code == 400
+      and sacador.get(f"/api/saque/estado?code={code_saque}"
+                      ).get_json()["total"] == 1000)
+resp = sacador.post("/api/saque", json={
+    "code": code_saque, "valor": 400, "chave_pix": "529.982.247-25"})
+est = resp.get_json()
+check("sacar R$ 4,00 via Pix: sacou, saiu — saldo R$ 10,00 vira R$ 6,00",
+      resp.status_code == 200 and est["total"] == 600
+      and est["disponivel_saque"] == 600 and est["na_mesa"] == 600
+      and est["conta"]["perfil"]["saldo"] == 600
+      and est["carteira"]["saldo_carteira_centavos"] == 600
+      and "Sacou, saiu" in est["mensagem"])
+check("chave Pix cadastrada só mascarada e editável",
+      est["chave_pix"]["salva"]
+      and est["chave_pix"]["chave_pix_mascarada"] == "***.***.***-25"
+      and est["chave_pix"]["chave_pix_tipo"] == "cpf"
+      and "529.982.247-25" not in str(est))
+check("histórico do saque Pix com saída, chave mascarada e saldo depois",
+      len(est["historico"]) == 1
+      and est["historico"][0]["tipo"] == "saque_pix"
+      and est["historico"][0]["valor"] == 400
+      and est["historico"][0]["saldo_depois"] == 600
+      and est["historico"][0]["chave_pix_mascarada"] == "***.***.***-25"
+      and est["historico"][0]["quando"] > 0
+      and any(i["tipo"] == "saque_pix"
+              and i["valor_carteira_centavos"] == -400
+              and i["saldo_carteira_centavos_depois"] == 600
+              for i in est["carteira"]["historico"]))
+check("sacar mais do que o saldo é recusado",
+      sacador.post("/api/saque", json={"code": code_saque,
+                                       "valor": 999999,
+                                       "chave_pix": "***.***.***-25"}
+                   ).status_code == 400)
 check("valor inválido é recusado",
       sacador.post("/api/saque", json={"code": code_saque,
-                                       "valor": "abc"}).status_code == 400)
+                                       "valor": "abc",
+                                       "chave_pix": "***.***.***-25"}
+                   ).status_code == 400)
+# segunda vez reaproveita a chave mascarada salva; trocar = chave nova
+est = sacador.post("/api/saque", json={
+    "code": code_saque, "valor": 100,
+    "chave_pix": "***.***.***-25"}).get_json()
+check("segundo saque com chave salva mascarada baixa de novo (R$ 5,00)",
+      est["total"] == 500 and len(est["historico"]) == 2)
+est = sacador.post("/api/saque", json={
+    "code": code_saque, "valor": 100,
+    "chave_pix": "jogador@exemplo.com"}).get_json()
+check("trocar chave Pix: nova fica cadastrada mascarada, saldo R$ 4,00",
+      est["total"] == 400
+      and est["chave_pix"]["chave_pix_mascarada"] == "j***@exemplo.com"
+      and est["chave_pix"]["chave_pix_tipo"] == "email")
 est = sacador.post("/api/saque", json={"code": code_saque,
                                        "tudo": True}).get_json()
-check("sacar tudo: mesa zera, sacado vira o total",
-      est["na_mesa"] == 0 and est["guardado_na_conta"] == 1000
-      and est["total"] == 1000 and not est["pode_sacar"]
-      and est["pode_levar_de_volta"])
-estado_sacado = sacador.get(
-    f"/api/estado?code={code_saque}&player_id={host_saque}").get_json()
-check("saldo sacado NÃO volta sozinho pra mesa entre mãos",
-      estado_sacado["minhas_fichas"]["pilha"] == 0
-      and estado_sacado["minhas_fichas"]["guardado_na_conta"] == 1000
-      and estado_sacado["minhas_fichas"]["total"] == 1000
-      and estado_sacado["saldo_topo"] == 1000)
-est = sacador.post("/api/saque", json={"code": code_saque, "tudo": True,
-                                       "levar_de_volta": True}).get_json()
-check("levar de volta para a mesa sem criar nem sumir saldo",
-      est["na_mesa"] == 1000 and est["guardado_na_conta"] == 0
-      and est["total"] == 1000 and len(est["historico"]) == 3)
-# no meio da mão o saque é bloqueado (regra real)
+check("sacar tudo via Pix: saldo zera de verdade",
+      est["total"] == 0 and est["disponivel_saque"] == 0
+      and est["na_mesa"] == 0 and not est["pode_sacar"]
+      and est["conta"]["perfil"]["saldo"] == 0)
+# recompõe saldo p/ testar bloqueio no meio da mão
+sacador.post("/api/loja/comprar", json={**DADOS_COMPRA,
+                                        "itens": {"saldo-10": 1},
+                                        "code": code_saque,
+                                        "player_id": host_saque})
 sacador.post("/api/iniciar", json={"code": code_saque,
                                    "player_id": host_saque})
 resp = sacador.post("/api/saque", json={"code": code_saque, "valor": 100})
-check("saque no meio da mão é bloqueado",
+check("saque Pix no meio da mão é bloqueado",
       resp.status_code == 409 and "entre uma mão" in resp.get_json()["error"])
 est = sacador.get(f"/api/saque/estado?code={code_saque}").get_json()
 check("estado no meio da mão avisa que não pode sacar",
-      not est["pode_sacar"] and "Mão em andamento" in est["motivo"])
+      not est["pode_sacar"] and est["disponivel_saque"] == 0
+      and "Mão em andamento" in est["motivo"])
 
 # ---------------------------------------------------------- saldo ao vivo
 fichas_cli = app.test_client()
@@ -719,24 +756,21 @@ estado_f = fichas_cli.get(
     f"/api/estado?code={code_f}&player_id={host_f}").get_json()
 check("comprar R$ 20,00 entre mãos aumenta saldo na mesa",
       compra_f["saldo"] == mf["total"] + 2000 + 200
-      and estado_f["minhas_fichas"]["pilha"] == pilha_antes_compra + 2000
+      # bônus de R$ 2,00 junta na pilha entre mãos: nada fica fora
+      and estado_f["minhas_fichas"]["pilha"] == pilha_antes_compra + 2200
       and estado_f["saldo_topo"] == mf["total"] + 2200)
+total_antes_saque_f = mf["total"] + 2200
 est_f = fichas_cli.post("/api/saque", json={
-    "code": code_f, "valor": 1000}).get_json()
-check("sacar R$ 10,00: mesa desce, sacado sobe, total igual",
-      est_f["na_mesa"] == pilha_antes_compra + 1000
-      and est_f["guardado_na_conta"] == 1200
-      and est_f["total"] == mf["total"] + 2200)
-est_f = fichas_cli.post("/api/saque", json={
-    "code": code_f, "tudo": True, "levar_de_volta": True}).get_json()
-check("levar de volta: mesa sobe, sacado zera, total igual",
-      est_f["na_mesa"] == pilha_antes_compra + 2200
-      and est_f["guardado_na_conta"] == 0
-      and est_f["total"] == mf["total"] + 2200)
+    "code": code_f, "valor": 1000,
+    "chave_pix": "(16) 99999-8888"}).get_json()
+check("sacar R$ 10,00 via Pix: total desce R$ 10,00 de verdade",
+      est_f["total"] == total_antes_saque_f - 1000
+      and est_f["conta"]["perfil"]["saldo"] == total_antes_saque_f - 1000
+      and est_f["chave_pix"]["chave_pix_mascarada"] == "(16) *****-8888")
 sala_f2 = fichas_cli.post("/api/criar-sala", json={}).get_json()
-check("sala nova entre mãos não duplica saldo",
+check("sala nova entre mãos não duplica nem ressuscita saldo sacado",
       next(p for p in sala_f2["state"]["players"] if p["mine"])["chips"]
-      == mf["total"] + 2200
+      == total_antes_saque_f - 1000
       and code_f not in jogo.ROOMS)
 
 # ---------------------------------------------------------- compra direta
@@ -823,7 +857,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v26-saque-restaurado" in sw.data
+      sw.status_code == 200 and b"poker-v27-saque-pix" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -927,7 +961,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v26-saque-restaurado" in sw.get_data(as_text=True))
+      and "poker-v27-saque-pix" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -946,7 +980,7 @@ check("carteira completa sem abas: um saldo só, comprar, sacar e histórico",
       and html_carteira.count('id="saque"') == 1
       and "Histórico da carteira" in html_carteira
       and "Comprar saldo" in html_carteira
-      and "Sacar saldo da mesa" in html_carteira
+      and "Sacar via Pix" in html_carteira
       and "Fora da mesa" not in html_carteira
       and "fora da mesa" not in html_carteira)
 check("link antigo cai na seção certa da carteira",
