@@ -15,6 +15,9 @@ Dois modos, escolhidos automaticamente:
      - auditoria_admin (registro de cada ajuste feito no painel)
      - configuracao_poker (credenciais MP de teste CIFRADAS, salvas
        pelo admin colando texto ou enviando txt; nunca em claro)
+     - salas_poker   (foto de cada mesa/sala: código, jogadores,
+       pilhas, mão em andamento e chat — restaurada na subida do
+       servidor, p/ deploy/reinício não apagar as salas)
    Variável opcional: MONGO_DB = nome do banco (padrão: poker_familia).
 
 2. Local no aparelho: sem MONGO_URI, o servidor guarda num arquivo
@@ -60,12 +63,14 @@ class BancoDemonstracao:
                 dados.setdefault("sessoes_admin", {})
                 dados.setdefault("auditoria_admin", [])
                 dados.setdefault("configuracao_poker", None)
+                dados.setdefault("salas_poker", {})
                 return dados
         except (OSError, ValueError):
             pass
         return {"contas": {}, "sessoes": {}, "carteira_poker": {},
                 "admin_poker": None, "sessoes_admin": {},
-                "auditoria_admin": [], "configuracao_poker": None}
+                "auditoria_admin": [], "configuracao_poker": None,
+                "salas_poker": {}}
 
     def _gravar(self, dados):
         pasta = os.path.dirname(self.arquivo)
@@ -190,6 +195,23 @@ class BancoDemonstracao:
             dados["configuracao_poker"] = None
             self._gravar(dados)
 
+    # -- salas/mesas salvas (não se perdem no reinício) --
+    def salvar_sala(self, sala):
+        with _LOCK:
+            dados = self._ler()
+            dados.setdefault("salas_poker", {})[sala["code"]] = sala
+            self._gravar(dados)
+
+    def apagar_sala(self, code):
+        with _LOCK:
+            dados = self._ler()
+            if dados.get("salas_poker", {}).pop(code, None) is not None:
+                self._gravar(dados)
+
+    def listar_salas(self):
+        with _LOCK:
+            return list(self._ler().get("salas_poker", {}).values())
+
     @staticmethod
     def _limpar_vencidas(dados):
         agora = time.time()
@@ -214,11 +236,13 @@ class BancoMongo:
         self.sessoes_admin = banco["sessoes_admin"]
         self.auditoria_admin = banco["auditoria_admin"]
         self.configuracao_poker = banco["configuracao_poker"]
+        self.salas_poker = banco["salas_poker"]
         self.contas.create_index("usuario", unique=True)
         self.carteira_poker.create_index("usuario", unique=True)
         self.sessoes.create_index("expira")
         self.sessoes_admin.create_index("expira")
         self.auditoria_admin.create_index("quando")
+        self.salas_poker.create_index("code", unique=True)
 
     def buscar_conta(self, usuario):
         conta = self.contas.find_one({"usuario": usuario}, {"_id": 0})
@@ -299,6 +323,17 @@ class BancoMongo:
 
     def apagar_configuracao(self):
         self.configuracao_poker.delete_one({"_id": "mercadopago"})
+
+    # -- salas/mesas salvas (não se perdem no reinício) --
+    def salvar_sala(self, sala):
+        self.salas_poker.replace_one({"code": sala["code"]},
+                                     dict(sala), upsert=True)
+
+    def apagar_sala(self, code):
+        self.salas_poker.delete_one({"code": code})
+
+    def listar_salas(self):
+        return list(self.salas_poker.find({}, {"_id": 0}))
 
 
 def get_banco():
