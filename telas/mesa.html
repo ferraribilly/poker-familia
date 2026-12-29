@@ -162,9 +162,12 @@
     <div id="chat-mensagens" class="chat-mensagens" aria-live="polite"></div>
     <form id="chat-form" class="chat-form">
       <input id="chat-texto" maxlength="80" placeholder="Escreva sua mensagem…" autocomplete="off" aria-label="Sua mensagem">
+      <button type="button" id="btn-chat-audio" class="btn-mini chat-audio-btn"
+              aria-label="Gravar áudio" aria-pressed="false" title="Gravar áudio"><svg class="icone" aria-hidden="true"><use href="#i-mic"></use></svg></button>
       <button type="submit" class="btn-mini dourado" aria-label="Enviar mensagem"><svg class="icone" aria-hidden="true"><use href="#i-send"></use></svg> Enviar</button>
     </form>
+    <p id="chat-audio-status" class="chat-audio-status" role="status"></p>
   </section>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/mesa.js?v=20261229-live-clique-pull"></script><script src="/static/js/live.js?v=20261229-live-clique-pull"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/mesa.js?v=20261229-audio-cloudinary-pull"></script><script src="/static/js/live.js?v=20261229-audio-cloudinary-pull"></script>{% endblock %}
