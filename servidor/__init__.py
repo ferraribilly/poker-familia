@@ -22,10 +22,14 @@ def criar_app():
     # Limite de upload (foto de perfil pequena); acima disso, erro 413.
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
+    from . import salas_salvas
     from .admin import admin_api
     from .rotas_api import api
     from .rotas_paginas import paginas
     app.register_blueprint(paginas)
     app.register_blueprint(api)
     app.register_blueprint(admin_api)
+    # Salas/mesas salvas no banco voltam na subida e são salvas a
+    # cada mudança: deploy/reinício não apaga mais as salas.
+    salas_salvas.registrar(app)
     return app
