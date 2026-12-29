@@ -8,10 +8,12 @@ Modelo do William: SALDO em reais brasileiros, um saldo só.
   Não existe ficha, crédito separado nem conversão.
 - Compra uma só: comprar saldo direto (dados + pagamento
   simulado); aprovou, o saldo cai na conta e joga.
-- "Guardado" é só a parte sacada do saldo; o total é um só.
+- Saque é retirar saldo via chave Pix cadastrada (confirmação
+  simulada): sacou, saiu — o saldo total diminui de verdade.
+  A chave inteira nunca fica guardada, só mascarada e editável.
 
-Simulação de família, sem dinheiro real: sem Pix, cartão, depósito
-real, saque para banco nem prêmio. Valores guardados em centavos
+Simulação de família, sem dinheiro real nem transferência Pix de
+verdade. Valores guardados em centavos
 (inteiro); saldo_carteira_centavos espelha o saldo total do perfil.
 """
 import re
@@ -98,6 +100,19 @@ def _dados_compra_limpos(bruto):
     }
 
 
+_TIPOS_CHAVE_PIX = ("cpf", "cnpj", "email", "telefone", "aleatoria")
+
+
+def _dados_saque_limpos(bruto):
+    """Chave Pix cadastrada p/ saque: só máscara + tipo, nunca inteira."""
+    bruto = bruto if isinstance(bruto, dict) else {}
+    mascara = " ".join(str(bruto.get("chave_pix_mascarada", "")).split())[:80]
+    tipo = str(bruto.get("chave_pix_tipo", "")).strip().lower()
+    if "*" not in mascara or tipo not in _TIPOS_CHAVE_PIX:
+        return {"chave_pix_mascarada": "", "chave_pix_tipo": ""}
+    return {"chave_pix_mascarada": mascara, "chave_pix_tipo": tipo}
+
+
 def _normalizar(carteira, conta):
     """Deixa a carteira só com campos conhecidos e valores sãos."""
     perfil = conta.get("perfil", {}) if isinstance(conta, dict) else {}
@@ -123,6 +138,8 @@ def _normalizar(carteira, conta):
                 "cpf_mascarado": str(item.get("cpf_mascarado", ""))[:20],
                 "telefone_mascarado": str(
                     item.get("telefone_mascarado", ""))[:20],
+                "chave_pix_mascarada": str(
+                    item.get("chave_pix_mascarada", ""))[:80],
                 "saldo_carteira_centavos_depois": max(
                     0, _inteiro(item.get("saldo_carteira_centavos_depois"))),
                 "saldo_fichas_depois": max(
@@ -143,6 +160,7 @@ def _normalizar(carteira, conta):
         "saldo_fichas": centavos,
         "guardado": max(0, _inteiro(perfil.get("guardado"))),
         "dados_compra": _dados_compra_limpos(carteira.get("dados_compra")),
+        "dados_saque": _dados_saque_limpos(carteira.get("dados_saque")),
         "historico": historico,
         "criada_em": criada,
         "criada_em_br": carteira.get("criada_em_br") or _data_hora_br(criada),
@@ -200,6 +218,8 @@ def garantir_carteira(conta, registrar_cadastro=False):
                     or carteira["guardado"] != existente.get("guardado")
                     or carteira["dados_compra"]
                     != existente.get("dados_compra")
+                    or carteira["dados_saque"]
+                    != existente.get("dados_saque")
                     or carteira["nome"] != existente.get("nome")):
                 return _salvar(carteira, conta)
             return carteira
@@ -244,6 +264,8 @@ def sincronizar(conta, movimento=None):
                 "cpf_mascarado": str(movimento.get("cpf_mascarado", ""))[:20],
                 "telefone_mascarado": str(
                     movimento.get("telefone_mascarado", ""))[:20],
+                "chave_pix_mascarada": str(
+                    movimento.get("chave_pix_mascarada", ""))[:80],
                 "saldo_carteira_centavos_depois":
                     carteira["saldo_carteira_centavos"],
                 "saldo_fichas_depois": max(
@@ -287,11 +309,16 @@ def carteira_publica(conta):
         "salvo": bool(dados["nome"] and dados["cpf_mascarado"]
                       and dados["telefone"]),
     }
+    saque = _dados_saque_limpos(carteira.get("dados_saque"))
+    publica["dados_saque"] = {
+        **saque,
+        "salva": bool(saque["chave_pix_mascarada"]),
+    }
     return publica
 
 
 def creditar_bonus_carteira(conta, centavos):
-    """Bônus do dia entra direto no saldo sacado."""
+    """Bônus do dia entra direto no saldo."""
     with _LOCK:
         carteira = garantir_carteira(conta)
         perfil = conta.setdefault("perfil", {})
@@ -360,8 +387,7 @@ def ajustar_saldo_carteira(conta, delta_centavos, descricao):
 
 # ---------------------------------------------------------------- compra
 # Comprar saldo: nome completo, CPF e telefone, pagamento simulado.
-# Simulação da família, sem dinheiro real, sem Pix, sem cartão e sem
-# cobrança: aprovou, o saldo cai na conta e joga. Nome/telefone
+# Simulação da família, sem dinheiro real e sem cobrança: aprovou, o saldo cai na conta e joga. Nome/telefone
 # ficam salvos na conta p/ próxima compra vir preenchida. O CPF
 # inteiro NÃO é guardado nem mostrado depois: só mascarado.
 
@@ -419,6 +445,107 @@ def mascarar_telefone(telefone):
     if not digitos:
         return ""
     return f"({digitos[:2]}) *****-{digitos[-4:]}"
+
+
+def _cnpj_valido(cnpj):
+    digitos = _so_digitos(cnpj)
+    if len(digitos) != 14 or len(set(digitos)) == 1:
+        return False
+    for tamanho, pesos in ((12, [5,4,3,2,9,8,7,6,5,4,3,2]),
+                           (13, [6,5,4,3,2,9,8,7,6,5,4,3,2])):
+        soma = sum(int(digitos[i]) * pesos[i] for i in range(tamanho))
+        resto = soma % 11
+        esperado = 0 if resto < 2 else 11 - resto
+        if esperado != int(digitos[tamanho]):
+            return False
+    return True
+
+
+def chave_pix_valida(chave):
+    """Valida chave Pix e devolve (tipo, máscara) ou (None, '').
+
+    Aceita CPF, CNPJ, e-mail, telefone com DDD e chave aleatória
+    (UUID). A chave inteira é usada só nesta conferência: o que
+    fica salvo na conta é a máscara, editável trocando a chave.
+    """
+    texto = " ".join(str(chave or "").split()).strip()
+    if not texto or "*" in texto:
+        return None, ""
+    if re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+                    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", texto):
+        return "aleatoria", f"****-****-{texto[-4:].lower()}"
+    if "@" in texto:
+        email = texto.lower()
+        if len(email) <= 77 and re.fullmatch(
+                r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}", email):
+            local, dominio = email.split("@", 1)
+            return "email", f"{local[:1]}***@{dominio}"
+        return None, ""
+    digitos = _so_digitos(texto)
+    if len(digitos) == 11 and cpf_valido(digitos):
+        return "cpf", mascarar_cpf(digitos)
+    if len(digitos) == 14 and _cnpj_valido(digitos):
+        return "cnpj", f"**.***.***/****-{digitos[-2:]}"
+    telefone = telefone_valido(texto)
+    if telefone:
+        return "telefone", mascarar_telefone(telefone)
+    return None, ""
+
+
+def resolver_chave_pix(conta, chave):
+    """Chave digitada ou a cadastrada (mascarada) -> (tipo, máscara, erro).
+
+    Campo vazio ou com a máscara salva reaproveita a chave cadastrada.
+    Digitou chave nova válida, ela vira a cadastrada. Máscara diferente
+    da salva não vale: tem que digitar a chave nova inteira.
+    """
+    carteira = garantir_carteira(conta)
+    salva = _dados_saque_limpos(carteira.get("dados_saque"))
+    texto = " ".join(str(chave or "").split()).strip()
+    if (not texto or texto == salva["chave_pix_mascarada"]) \
+            and salva["chave_pix_mascarada"]:
+        return salva["chave_pix_tipo"], salva["chave_pix_mascarada"], None
+    tipo, mascara = chave_pix_valida(texto)
+    if not tipo:
+        return None, "", (
+            "Cadastre uma chave Pix válida (CPF, CNPJ, e-mail, "
+            "telefone com DDD ou chave aleatória) para sacar.")
+    return tipo, mascara, None
+
+
+def registrar_saque_pix(conta, valor_centavos, tipo, mascara, sala=""):
+    """Grava chave Pix mascarada + saída no histórico da carteira.
+
+    Quem chama já baixou o saldo do perfil: sacou, saiu. Aqui o
+    movimento entra negativo e o saldo espelhado é o de depois.
+    """
+    valor = max(0, _inteiro(valor_centavos))
+    with _LOCK:
+        carteira = garantir_carteira(conta)
+        carteira["dados_saque"] = {
+            "chave_pix_mascarada": str(mascara or "")[:80],
+            "chave_pix_tipo": str(tipo or "")[:20],
+        }
+        agora = int(time.time())
+        saldo_depois = max(0, _inteiro(conta["perfil"].get("saldo")))
+        carteira["historico"] = (carteira.get("historico", []) + [{
+            "tipo": "saque_pix",
+            "descricao": (
+                f"Saque via Pix (simulado): -{fmt_brl(valor)} "
+                f"para a chave {mascara}. "
+                f"Saldo agora: {fmt_brl(saldo_depois)}."),
+            "valor_carteira_centavos": -valor,
+            "fichas": -valor,
+            "pacote": "", "itens": [], "sala": str(sala or "")[:12],
+            "chave": "", "cpf_mascarado": "", "telefone_mascarado": "",
+            "chave_pix_mascarada": str(mascara or "")[:80],
+            "saldo_carteira_centavos_depois": saldo_depois,
+            "saldo_fichas_depois": saldo_depois,
+            "guardado_depois": max(
+                0, _inteiro(conta["perfil"].get("guardado"))),
+            "quando": agora, "quando_br": _data_hora_br(agora),
+        }])[-100:]
+        return _salvar(carteira, conta)
 
 
 def valor_para_centavos(valor):
