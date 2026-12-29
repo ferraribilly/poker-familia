@@ -2236,3 +2236,27 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
   html:not(.modo-computador) .topo .marca{order:1;margin-right:auto}
   html:not(.modo-computador) .topo-acoes{order:2}
 }
+
+/* Header foto + saldo retangular (29/12/2026): sem logo no topo,
+   foto/avatar do jogador no lugar dela; saldo é card retangular
+   profissional, cantos discretos, nada de pílula redonda. */
+.topo .marca .avatar-topo{width:46px;height:46px;flex:none}
+.topo .saldo-topo{border-radius:8px;border:1px solid #d4af3788;
+  background:linear-gradient(180deg,#101a30,#070b16);
+  padding:7px 14px 7px 12px;min-width:150px;justify-content:flex-start;
+  box-shadow:0 6px 18px #0009,inset 0 1px 0 #ffffff14;cursor:default}
+.topo .saldo-topo::after{display:none}
+.topo .saldo-texto{display:flex;flex-direction:column;line-height:1.12}
+.topo .saldo-rotulo{display:block;font-size:.64rem;font-weight:900;
+  letter-spacing:.14em;text-transform:uppercase;color:#f2c14e;opacity:.9}
+.topo .saldo-topo strong{font-size:1.08rem;letter-spacing:.01em}
+.topo .saldo-topo .icone{color:#f2c14e;flex:none}
+@media(max-width:760px){
+  html:not(.modo-computador) .topo .marca .avatar-topo{width:42px;height:42px}
+  html:not(.modo-computador) .topo .saldo-topo{min-width:132px;
+    padding:6px 12px 6px 10px;font-size:.98rem}
+  html:not(.modo-computador) .topo .saldo-rotulo{display:block}
+}
+.topo .marca .avatar-topo{order:0!important}
+.topo .marca>span:last-child{order:1}
+.topo .avatar-topo .avatar-img{object-position:center top}
