@@ -3,47 +3,130 @@
 mercadopago.py — Mercado Pago em MODO TESTE na compra de saldo.
 
 Checkout transparente (Pix e cartão de teste) pela API de
-pagamentos. Credenciais SÓ do ambiente (Render), nunca do código:
-  MP_ACCESS_TOKEN_TESTE  access token de TESTE (servidor)
-  MP_PUBLIC_KEY_TESTE    public key de TESTE (vai p/ o navegador)
-Sem as duas, o Poker mantém a compra simulada atual e avisa na tela.
+pagamentos. Credenciais de TESTE, nesta ordem:
+  1. ambiente (Render): MP_ACCESS_TOKEN_TESTE / MP_PUBLIC_KEY_TESTE
+  2. salvas pelo admin na Configuração (colar o retorno do MP ou
+     enviar o .txt): ficam CIFRADAS na coleção configuracao_poker
+     do Mongo (chave derivada de segredo do ambiente, nunca do
+     código) e nunca voltam para a tela — só "Configurada".
+Sem token + public key, o Poker mantém a compra simulada e avisa.
 
 O webhook NÃO mora aqui: notification_url aponta para o servidor
 que o William já tem. Aqui o saldo só cai depois de CONSULTAR o
 pagamento na API e ver status "approved" com valor/referência
 batendo — nunca pela palavra do navegador nem pelo webhook.
 """
+import base64
+import hashlib
+import hmac
 import json
 import os
+import re
+import secrets
+import time
 import urllib.error
 import urllib.request
 
 API = "https://api.mercadopago.com"
 NOTIFICATION_URL = (
     "https://wfsvp.onrender.com/checkout_trasparente/notificacoes")
+TXT_MAX_BYTES = 64 * 1024  # txt de credenciais é pequeno; acima, recusa
 
 
 class ErroMercadoPago(Exception):
     """Erro da API do MP com mensagem pronta p/ mostrar na tela."""
 
 
+# ------------------------------------------- credenciais salvas (Mongo)
+def _chave_cifra():
+    """Chave p/ cifrar as credenciais salvas, derivada de segredo do
+    ambiente (POKER_CHAVE_CONFIG, senão MONGO_URI, senão a senha do
+    admin). Nunca fica no código nem no banco."""
+    segredo = (os.environ.get("POKER_CHAVE_CONFIG", "")
+               or os.environ.get("MONGO_URI", "")
+               or os.environ.get("POKER_SENHA_ADMIN", ""))
+    if not segredo:
+        return None
+    return hashlib.sha256(
+        ("poker-config-mp:" + segredo).encode()).digest()
+
+
+def _cifrar(texto):
+    chave = _chave_cifra()
+    if chave is None:
+        raise ErroMercadoPago(
+            "Sem segredo no ambiente para cifrar as credenciais. "
+            "Defina POKER_SENHA_ADMIN (ou MONGO_URI) no Render.")
+    nonce = secrets.token_bytes(16)
+    dados = texto.encode()
+    fluxo = b""
+    contador = 0
+    while len(fluxo) < len(dados):
+        fluxo += hmac.new(chave, nonce + contador.to_bytes(4, "big"),
+                          hashlib.sha256).digest()
+        contador += 1
+    cifrado = bytes(a ^ b for a, b in zip(dados, fluxo))
+    etiqueta = hmac.new(chave, b"tag" + nonce + cifrado,
+                        hashlib.sha256).digest()
+    return base64.b64encode(nonce + etiqueta + cifrado).decode()
+
+
+def _decifrar(pacote):
+    chave = _chave_cifra()
+    if chave is None or not pacote:
+        return ""
+    try:
+        bruto = base64.b64decode(str(pacote).encode())
+        nonce, etiqueta, cifrado = bruto[:16], bruto[16:48], bruto[48:]
+        esperada = hmac.new(chave, b"tag" + nonce + cifrado,
+                            hashlib.sha256).digest()
+        if not hmac.compare_digest(etiqueta, esperada):
+            return ""  # adulterado ou segredo do ambiente trocou
+        fluxo = b""
+        contador = 0
+        while len(fluxo) < len(cifrado):
+            fluxo += hmac.new(
+                chave, nonce + contador.to_bytes(4, "big"),
+                hashlib.sha256).digest()
+            contador += 1
+        return bytes(a ^ b for a, b in zip(cifrado, fluxo)).decode()
+    except Exception:
+        return ""
+
+
+def _salvas():
+    """Credenciais salvas pelo admin, já decifradas (só servidor)."""
+    try:
+        from . import banco
+        doc = banco.get_banco().buscar_configuracao() or {}
+    except Exception:
+        return "", "", {}
+    return (_decifrar(doc.get("access_token_cifrado")),
+            _decifrar(doc.get("public_key_cifrada")), doc)
+
+
 def access_token():
-    return os.environ.get("MP_ACCESS_TOKEN_TESTE", "").strip()
+    return (os.environ.get("MP_ACCESS_TOKEN_TESTE", "").strip()
+            or _salvas()[0])
 
 
 def public_key():
-    return os.environ.get("MP_PUBLIC_KEY_TESTE", "").strip()
+    return (os.environ.get("MP_PUBLIC_KEY_TESTE", "").strip()
+            or _salvas()[1])
 
 
 def ativo():
-    """MP teste só liga com token E public key no ambiente."""
+    """MP teste só liga com token E public key (ambiente ou salvas)."""
     return bool(access_token() and public_key())
 
 
 def status_configuracao():
-    """Foto da configuração p/ o admin: só sim/não, nunca valores."""
-    token = bool(access_token())
-    chave = bool(public_key())
+    """Foto da configuração p/ o admin: só sim/não e fonte, nunca valores."""
+    token_env = bool(os.environ.get("MP_ACCESS_TOKEN_TESTE", "").strip())
+    chave_env = bool(os.environ.get("MP_PUBLIC_KEY_TESTE", "").strip())
+    token_salvo, chave_salva, doc = _salvas()
+    token = token_env or bool(token_salvo)
+    chave = chave_env or bool(chave_salva)
     ligado = token and chave
     return {
         "modo": "teste" if ligado else "simulacao",
@@ -51,11 +134,99 @@ def status_configuracao():
                         else "Simulação (sem Mercado Pago)"),
         "ativo": ligado,
         "variaveis": [
-            {"nome": "MP_ACCESS_TOKEN_TESTE", "configurada": token},
-            {"nome": "MP_PUBLIC_KEY_TESTE", "configurada": chave},
+            {"nome": "MP_ACCESS_TOKEN_TESTE", "configurada": token,
+             "fonte": ("ambiente" if token_env else
+                       "salva no banco" if token_salvo else "")},
+            {"nome": "MP_PUBLIC_KEY_TESTE", "configurada": chave,
+             "fonte": ("ambiente" if chave_env else
+                       "salva no banco" if chave_salva else "")},
         ],
+        "salvas_no_banco": bool(token_salvo or chave_salva),
+        "salvas_em_br": str(doc.get("salvas_em_br", ""))[:40],
         "webhook_url": NOTIFICATION_URL,
     }
+
+
+# ------------------------------------------- ler o retorno/txt do MP
+_ROTULOS_TOKEN = (
+    r"MP_ACCESS_TOKEN_TESTE|access[_\s-]*token|acess[_\s-]*token|"
+    r"token\s+de\s+acesso")
+_ROTULOS_CHAVE = (
+    r"MP_PUBLIC_KEY_TESTE|public[_\s-]*key|chave\s+p[uú]blica")
+_VALOR = r"([A-Za-z0-9][A-Za-z0-9._\-]{7,199})"
+
+
+def _buscar_rotulo(texto, rotulos):
+    padrao = re.compile(
+        r"(?:%s)[\"']?\s*[:=]\s*[\"']?%s" % (rotulos, _VALOR),
+        re.IGNORECASE)
+    achado = padrao.search(texto)
+    return achado.group(1).strip(".,;") if achado else ""
+
+
+def extrair_credenciais(texto):
+    """Acha access_token e public_key num texto colado ou txt do MP.
+
+    Aceita retorno JSON ({"access_token": "...", "public_key": ...}),
+    linhas NOME=valor / NOME: valor e os nomes em português. Sem
+    rótulo, só aceita se houver exatamente um token TEST-/APP_USR-
+    para cada papel pelo formato conhecido do MP.
+    """
+    texto = str(texto or "")
+    if len(texto.encode()) > TXT_MAX_BYTES:
+        raise ErroMercadoPago(
+            "Texto grande demais (máximo 64 KB). Cole só o retorno "
+            "com as credenciais do Mercado Pago.")
+    token = _buscar_rotulo(texto, _ROTULOS_TOKEN)
+    chave = _buscar_rotulo(texto, _ROTULOS_CHAVE)
+    if not token or not chave:
+        # Formatos conhecidos: access token TEST-...-... / APP_USR-...
+        # com vários trechos; public key TEST-/APP_USR- curta (uuid).
+        candidatos = re.findall(
+            r"\b(?:TEST|APP_USR)-[A-Za-z0-9][A-Za-z0-9._\-]{7,199}",
+            texto)
+        for cand in candidatos:
+            if not token and cand.count("-") >= 3 and len(cand) > 40:
+                token = cand
+            elif not chave and cand != token:
+                chave = cand
+    faltando = []
+    if not token:
+        faltando.append("access_token")
+    if not chave:
+        faltando.append("public_key")
+    if faltando:
+        raise ErroMercadoPago(
+            "Não achei " + " e ".join(faltando) + " no texto. Cole o "
+            "retorno completo do Mercado Pago (com access_token e "
+            "public_key) ou envie o .txt das credenciais.")
+    if token == chave:
+        raise ErroMercadoPago(
+            "Access token e public key vieram iguais; confira o "
+            "retorno do Mercado Pago e tente de novo.")
+    return token, chave
+
+
+def salvar_credenciais(texto, origem="texto colado"):
+    """Extrai, cifra e salva no banco (Mongo). Nunca devolve valores."""
+    token, chave = extrair_credenciais(texto)
+    from . import banco
+    agora = int(time.time())
+    banco.get_banco().salvar_configuracao({
+        "access_token_cifrado": _cifrar(token),
+        "public_key_cifrada": _cifrar(chave),
+        "origem": str(origem)[:40],
+        "salvas_em": agora,
+        "salvas_em_br": time.strftime(
+            "%d/%m/%Y às %H:%M:%S", time.localtime(agora)),
+    })
+    return status_configuracao()
+
+
+def apagar_credenciais_salvas():
+    from . import banco
+    banco.get_banco().apagar_configuracao()
+    return status_configuracao()
 
 
 def _chamar(metodo, caminho, corpo=None, idempotencia="",
