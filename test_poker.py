@@ -926,7 +926,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v32-push-confiavel" in sw.data
+      sw.status_code == 200 and b"poker-v33-live-mesa" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -1030,7 +1030,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v32-push-confiavel" in sw.get_data(as_text=True))
+      and "poker-v33-live-mesa" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1909,5 +1909,63 @@ check("MP txt admin: tela tem colar, enviar txt e apagar salvas",
       "admin-mp-texto" in _admin_js
       and "admin-mp-arquivo" in _admin_js
       and "btn-admin-mp-apagar" in _admin_js)
+
+# Live na mesa: presença + sinalização WebRTC só entre humanos
+# da mesma mesa; vídeo nunca passa pelo servidor.
+live_a = app.test_client()
+live_b = app.test_client()
+live_a.post("/api/conta/registrar", json={
+    "nome": "Live Um", "usuario": "live1@teste.com",
+    "senha": "senha-teste-1"})
+live_b.post("/api/conta/registrar", json={
+    "nome": "Live Dois", "usuario": "live2@teste.com",
+    "senha": "senha-teste-2"})
+_sala_live = live_a.post("/api/criar-sala", json={}).get_json()
+_code_live = _sala_live["code"]
+_id_a = _sala_live["player_id"]
+_id_b = live_b.post("/api/entrar",
+                    json={"code": _code_live}).get_json()["player_id"]
+check("Live: sem login não anuncia presença",
+      app.test_client().post("/api/live", json={
+          "code": _code_live, "player_id": _id_a,
+          "ativo": True}).status_code == 401)
+check("Live: sinal com Live desligado é recusado",
+      live_a.post("/api/live/sinal", json={
+          "code": _code_live, "player_id": _id_a, "para": _id_b,
+          "tipo": "offer", "dados": {"sdp": "x"}}).status_code == 409)
+live_a.post("/api/live", json={"code": _code_live,
+                               "player_id": _id_a, "ativo": True})
+_pres = live_b.post("/api/live", json={
+    "code": _code_live, "player_id": _id_b, "ativo": True}).get_json()
+check("Live: presença mostra os dois da mesa",
+      sorted(_pres["live"]) == sorted([_id_a, _id_b]))
+check("Live: offer chega só pro destinatário e consome",
+      live_a.post("/api/live/sinal", json={
+          "code": _code_live, "player_id": _id_a, "para": _id_b,
+          "tipo": "offer",
+          "dados": {"type": "offer", "sdp": "sdp-teste"}}).status_code == 200
+      and live_b.get(f"/api/live/sinais?code={_code_live}"
+                     f"&player_id={_id_b}").get_json()["sinais"]
+          == [{"de": _id_a, "tipo": "offer",
+               "dados": {"type": "offer", "sdp": "sdp-teste"}}]
+      and live_b.get(f"/api/live/sinais?code={_code_live}"
+                     f"&player_id={_id_b}").get_json()["sinais"] == [])
+check("Live: sinal pra fora da mesa/robô é recusado",
+      live_a.post("/api/live/sinal", json={
+          "code": _code_live, "player_id": _id_a, "para": "ninguem",
+          "tipo": "ice", "dados": {}}).status_code == 404)
+live_b.post("/api/live", json={"code": _code_live,
+                               "player_id": _id_b, "ativo": False})
+check("Live: desligar sai da presença",
+      live_a.get(f"/api/live/sinais?code={_code_live}"
+                 f"&player_id={_id_a}").get_json()["live"] == [_id_a])
+_mesa_html = open("telas/mesa.html", encoding="utf-8").read()
+_live_js = open("static/js/live.js", encoding="utf-8").read()
+check("Live: botão flutuante, câmera e ampliar na tela da mesa",
+      'id="btn-live-flutuante"' in _mesa_html
+      and 'id="live-ampliado"' in _mesa_html
+      and "getUserMedia" in _live_js
+      and "RTCPeerConnection" in _live_js
+      and "audio: false" in _live_js)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
