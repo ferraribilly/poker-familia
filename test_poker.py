@@ -404,6 +404,39 @@ check("pote lateral: curto ganha o principal, outro ganha o lateral",
 check("all-in no showdown mostra todas as mãos",
       len(room["revelados"]) == 3)
 
+# saldo curto não iguala acima do que tem: comprou R$ 3,00, perdeu
+# R$ 1,00 antes e restam R$ 2,00 diante de aposta de R$ 5,00 —
+# "igualar" vira all-in de R$ 2,00, saldo nunca fica negativo e ele
+# só concorre à parte do pote que cobriu (pote lateral).
+room = nova_mesa([300, 1000, 1000])
+for p in room["players"]:
+    p.update(cards=["2s", "3d"], folded=False, sitting_out=False,
+             participou=True)
+room["street"] = "flop"
+room["community"] = ["2c", "7d", "9h"]
+room["deck"] = jogo.new_deck()
+room["dealer"] = 0
+room["players"][0].update(chips=200, bet=0, total_bet=100, acted=False)
+room["players"][1].update(chips=500, bet=500, total_bet=500, acted=True)
+room["players"][2].update(chips=500, bet=500, total_bet=500, acted=True)
+room["current_bet"] = 500
+jogo.set_turn(room, 0)
+check("curto: igualar R$ 5 com R$ 2 vira all-in de R$ 2, sem negativo",
+      jogo.apply_action(room, room["players"][0], "call") is None
+      and room["players"][0]["chips"] == 0
+      and room["players"][0]["total_bet"] == 300
+      and "ALL-IN" in room["players"][0]["last_action"])
+room["players"][0]["cards"] = ["As", "Ah"]
+room["players"][1]["cards"] = ["2s", "3s"]
+room["players"][2]["cards"] = ["4s", "5s"]
+room["community"] = ["Ad", "7c", "9h", "Jd", "Qc"]
+jogo.showdown(room)
+check("curto ganhando só leva a parte que cobriu, lateral vai aos outros",
+      room["players"][0]["won"] == 900
+      and room["players"][1]["won"] == 200
+      and room["players"][2]["won"] == 200
+      and all(p["chips"] >= 0 for p in room["players"]))
+
 # pote dividido: centavo ímpar para o vencedor à esquerda do dealer
 room = nova_mesa([1000, 1000, 1000])
 room["dealer"] = 0
