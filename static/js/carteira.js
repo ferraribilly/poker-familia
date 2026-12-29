@@ -2,8 +2,9 @@
    carteira.js — Carteira completa: um saldo só, compra, saque
    e histórico.
    A tela já abre desenhada pelo servidor; aqui só conferimos o
-   saldo uma única vez ao abrir (sem intervalo, sem recarregar
-   sozinho) e atualizamos os números no lugar se algo mudou.
+   saldo ao abrir e, se o admin ajustar com a tela aberta, o
+   tempo real do comum.js avisa e recarregamos os números e o
+   histórico no lugar, sem recarregar a página.
    ============================================================ */
 "use strict";
 
@@ -53,9 +54,22 @@ function rolarParaSecaoInicial() {
   }));
 }
 
+let recarregandoCarteira = false;
+async function recarregarCarteira() {
+  if (recarregandoCarteira) return;
+  recarregandoCarteira = true;
+  try {
+    const dados = await api("/api/carteira");
+    window.CONTA = dados.conta;
+    pintarCarteira(dados.carteira);
+  } catch { /* mantém o que está na tela */ }
+  finally { recarregandoCarteira = false; }
+}
+document.addEventListener("saldo-atualizado", recarregarCarteira);
+
 document.addEventListener("DOMContentLoaded", async () => {
   try {
-    const dados = await api("/api/carteira");   // uma vez só, sem polling
+    const dados = await api("/api/carteira");
     window.CONTA = dados.conta;
     pintarCarteira(dados.carteira);
     pintarMeuAvatar();
