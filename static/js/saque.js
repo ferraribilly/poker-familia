@@ -189,9 +189,11 @@ async function confirmarSaque() {
     if (valorSacado != null && saque.id
         && typeof notificarSaque === "function") {
       const notificou = await notificarSaque(valorSacado, saque.id);
-      if (!notificou && typeof estadoNotificacoes === "function"
-          && estadoNotificacoes() === "denied") {
-        toast("Saque confirmado. Notificações bloqueadas: ative em Perfil → Configurações.");
+      if (!notificou && typeof estadoNotificacoes === "function") {
+        const est = estadoNotificacoes();
+        toast(est === "granted"
+          ? "Saque confirmado, mas a notificação não saiu. Teste em Perfil → Configurações."
+          : "Saque confirmado. Notificações bloqueadas: ative em Perfil → Configurações.");
       }
     }
     sucesso.textContent = estado.mensagem || "Saque Pix confirmado.";
