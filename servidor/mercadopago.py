@@ -212,7 +212,9 @@ def salvar_credenciais(texto, origem="texto colado"):
     token, chave = extrair_credenciais(texto)
     from . import banco
     agora = int(time.time())
-    banco.get_banco().salvar_configuracao({
+    db = banco.get_banco()
+    doc = dict(db.buscar_configuracao() or {})
+    doc.update({
         "access_token_cifrado": _cifrar(token),
         "public_key_cifrada": _cifrar(chave),
         "origem": str(origem)[:40],
@@ -220,12 +222,21 @@ def salvar_credenciais(texto, origem="texto colado"):
         "salvas_em_br": time.strftime(
             "%d/%m/%Y às %H:%M:%S", time.localtime(agora)),
     })
+    db.salvar_configuracao(doc)
     return status_configuracao()
 
 
 def apagar_credenciais_salvas():
     from . import banco
-    banco.get_banco().apagar_configuracao()
+    db = banco.get_banco()
+    doc = dict(db.buscar_configuracao() or {})
+    for chave in ("access_token_cifrado", "public_key_cifrada",
+                  "origem", "salvas_em", "salvas_em_br"):
+        doc.pop(chave, None)
+    if doc:
+        db.salvar_configuracao(doc)
+    else:
+        db.apagar_configuracao()
     return status_configuracao()
 
 
