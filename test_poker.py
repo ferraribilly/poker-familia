@@ -101,8 +101,17 @@ for rota in ("/lobby", "/mesas", "/carteira", "/perfil", "/ranking",
              "/regras", "/configuracoes"):
     check(f"tela separada abre logado: {rota}",
           william.get(rota).status_code == 200)
+html_abertura = william.get("/").get_data(as_text=True)
 check("abertura logado aponta para o lobby",
-      'data-destino="/lobby"' in william.get("/").get_data(as_text=True))
+      'data-destino="/lobby"' in html_abertura)
+check("loading só tem logo e barra, sem monte de coisas",
+      'class="abertura-logo"' in html_abertura
+      and 'id="abertura-progresso"' in html_abertura
+      and "abertura-luzes" not in html_abertura
+      and "abertura-cartas" not in html_abertura
+      and "btn-pular-abertura" not in html_abertura
+      and "Preparando a mesa" not in html_abertura
+      and "Texas Hold'em em tempo real • só diversão" not in html_abertura)
 check("foto aparece no lobby (window.CONTA)",
       "data:image/jpeg" in william.get("/lobby").get_data(as_text=True))
 
@@ -770,7 +779,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v22-compra-botoes" in sw.data
+      sw.status_code == 200 and b"poker-v23-loading-simples" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -859,7 +868,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v22-compra-botoes" in sw.get_data(as_text=True))
+      and "poker-v23-loading-simples" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]

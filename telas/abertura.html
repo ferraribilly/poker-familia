@@ -1,27 +1,14 @@
 {% extends "base.html" %}
-{# abertura.html — Tela de abertura (splash) animada com luzes premium.
-   Depois de alguns segundos (ou no botão Pular) vai para o lobby se
-   já estiver logado, ou para o login se não estiver. #}
-{% block titulo %}Abertura — Poker{% endblock %}
+{# abertura.html — Loading simples: só a logo e a barra de carregar. #}
+{% block titulo %}Poker{% endblock %}
 {% block conteudo %}
 <div id="abertura" class="abertura" data-destino="{{ destino }}"
-     role="dialog" aria-label="Abertura do Poker">
-  <div class="abertura-luzes" aria-hidden="true"><span></span><span></span><span></span></div>
-  <div class="abertura-cartas" aria-hidden="true">
-    <div class="carta-abertura vermelha">A<span>♥</span></div>
-    <div class="carta-abertura">K<span>♠</span></div>
-    <div class="ficha-abertura">♠</div>
+     role="dialog" aria-label="Carregando o Poker">
+  <img class="abertura-logo" src="/static/icons/icon-512.png" alt="Poker">
+  <div class="abertura-barra" role="progressbar" aria-label="Carregando"
+       aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div id="abertura-progresso"></div>
   </div>
-  <div class="abertura-logo"><span class="ficha-logo grande">♠</span></div>
-  <h1>Poker</h1>
-  <p>Texas Hold'em em tempo real • só diversão</p>
-  <div class="abertura-barra" aria-hidden="true"><div id="abertura-progresso"></div></div>
-  <small id="abertura-status">Preparando a mesa…</small>
-  <button id="btn-pular-abertura" type="button" class="btn-pular">Pular abertura ›</button>
-  <p class="texto" style="margin-top:18px">
-    <a href="/login" style="color:#ffe9a8;font-weight:800">Entrar</a> •
-    <a href="/registro" style="color:#ffe9a8;font-weight:800">Criar conta grátis</a>
-  </p>
 </div>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/abertura.js?v=20261228-3reais-casa"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/abertura.js?v=20261228-loading-simples"></script>{% endblock %}
