@@ -609,6 +609,19 @@ check("sacar sem chave Pix é recusado sem baixar saldo",
                                        "valor": 400}).status_code == 400
       and sacador.get(f"/api/saque/estado?code={code_saque}"
                       ).get_json()["total"] == 1000)
+check("IP 127.0.0.1 não é chave Pix e é recusado sem baixar saldo",
+      sacador.post("/api/saque", json={"code": code_saque, "valor": 400,
+                                       "chave_pix": "127.0.0.1"}
+                   ).status_code == 400
+      and sacador.get(f"/api/saque/estado?code={code_saque}"
+                      ).get_json()["total"] == 1000)
+_html_saque = sacador.get("/carteira").get_data(as_text=True)
+check("saque sem caixas de saldo duplicadas, campo chave vazio",
+      "Disponível para saque" not in _html_saque
+      and 'id="saque-total"' not in _html_saque
+      and 'id="saque-disponivel"' not in _html_saque
+      and 'placeholder="Digite sua chave Pix' in _html_saque
+      and 'value=""' in _html_saque and "readonly" in _html_saque)
 check("chave Pix inválida é recusada sem baixar saldo",
       sacador.post("/api/saque", json={"code": code_saque, "valor": 400,
                                        "chave_pix": "nao-e-chave"}
@@ -623,7 +636,8 @@ check("sacar R$ 4,00 via Pix: sacou, saiu — saldo R$ 10,00 vira R$ 6,00",
       and est["disponivel_saque"] == 600 and est["na_mesa"] == 600
       and est["conta"]["perfil"]["saldo"] == 600
       and est["carteira"]["saldo_carteira_centavos"] == 600
-      and "Sacou, saiu" in est["mensagem"])
+      and "Você sacou R$ 4,00" in est["mensagem"]
+      and "Seu saldo agora é R$ 6,00" in est["mensagem"])
 check("chave Pix cadastrada só mascarada e editável",
       est["chave_pix"]["salva"]
       and est["chave_pix"]["chave_pix_mascarada"] == "***.***.***-25"
@@ -857,7 +871,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v27-saque-pix" in sw.data
+      sw.status_code == 200 and b"poker-v28-saque-sem-duplicar" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -961,7 +975,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v27-saque-pix" in sw.get_data(as_text=True))
+      and "poker-v28-saque-sem-duplicar" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
