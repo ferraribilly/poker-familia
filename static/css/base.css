@@ -2289,3 +2289,9 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
 .baixar-card .baixar-card-fechar:hover{background:#ffffff1a;color:#fff;filter:none}
 .baixar-card .baixar-card-fechar .icone{width:15px;height:15px}
 @media(min-width:761px){.instalar-flutuante.baixar-card{bottom:24px;right:24px}}
+/* Aviso discreto: sem Mongo, conta/saldo guardados neste aparelho. */
+.aviso-modo-local{position:fixed;left:10px;bottom:calc(78px + env(safe-area-inset-bottom));
+  z-index:40;padding:4px 9px;border-radius:999px;font-size:11px;line-height:1.3;
+  color:#ffffffb8;background:#0b1220b8;border:1px solid #ffffff2a;
+  pointer-events:none;max-width:62vw}
+@media(min-width:761px){.aviso-modo-local{bottom:14px}}
