@@ -508,7 +508,8 @@ def api_comprar_saldo():
         atual, erro, status, campo, repetida = carteira.comprar_saldo_direto(
             conta, itens, preco, total, dados.get("nome"),
             dados.get("cpf"), dados.get("telefone"),
-            chave=dados.get("chave_idempotencia", ""))
+            chave=dados.get("chave_idempotencia", ""),
+            device_id=dados.get("device_id", ""))
         if erro:
             return jsonify({"error": erro, "campo": campo}), status
         room = jogo.get_room(dados.get("code"))
