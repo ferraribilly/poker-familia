@@ -2163,13 +2163,21 @@ body.sem-animacao #animacoes-mesa{display:none}
 .equiv-brl{display:block;font-size:.78em;opacity:.82;font-weight:700}
 @media(max-width:430px){.alerta-flutuante{bottom:88px;padding:20px 16px 14px}}
 
-/* Compra compacta: só os 4 botões de valor, sem ocupar a tela */
+/* Compra compacta: 6 botões de valor + valor digitado */
 .compra-compacta{padding:14px}
 .compra-compacta h2{margin:0 0 10px;font-size:1.15rem}
-.compra-botoes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.compra-botoes{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
 .compra-valor{background:linear-gradient(180deg,#1fae5c,#128a46);color:#fff;border:2px solid #f2c14e;border-radius:12px;padding:14px 4px;font-size:1.02rem;font-weight:900;cursor:pointer;white-space:nowrap}
 .compra-valor:active{transform:scale(.97)}
 @media(max-width:420px){.compra-botoes{grid-template-columns:repeat(3,1fr)}.compra-valor{padding:16px 4px;font-size:1.1rem}}
+.compra-livre{margin-top:12px}
+.compra-livre label{display:block;font-weight:800;margin-bottom:6px}
+.compra-livre label small{font-weight:600;opacity:.8}
+.compra-livre-linha{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px}
+.compra-livre-linha>span{font-weight:900;color:#f2c14e}
+.compra-livre-linha input{min-width:0;width:100%;box-sizing:border-box;padding:14px 12px;border-radius:12px;border:2px solid rgba(242,193,78,.55);background:rgba(0,0,0,.35);color:#fff;font-size:1.05rem;font-weight:800}
+.compra-livre-linha input:focus{outline:2px solid #f2c14e;outline-offset:1px}
+.compra-livre-linha .compra-valor{padding:14px 18px}
 .modal-compra-caixa{max-height:92dvh;overflow-y:auto}
 .instalar-inseguro{background:#5a1414;border:1px solid #e05252;border-radius:10px;padding:10px}
 
