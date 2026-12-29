@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-{# base.html — Molde comum de todas as telas: topo compacto, menu,
-   rodapé e scripts. Sem anúncio e sem botão repetido: o topo é só
-   logo, saldos (mostrador, sem clique), instalar (com X) e o
-   botão visível Versão para Computador/Celular, cada um num
-   lugar só. Música mora em Configurações, sair
+{# base.html — Molde comum: header fixo bonito só com logo,
+   avatar e saldo; menu e rodapé. Sem botão repetido: Versão
+   para Computador mora em Configurações e Baixar app é botão
+   flutuante fora do fluxo (não empurra o conteúdo). Música
+   mora em Configurações, sair
    mora no Perfil, comprar/saque moram dentro da Carteira.
    Cada tela (lobby.html, carteira.html...) só preenche o
    bloco "conteudo". Sem conta, o menu nem aparece: deslogado só vê
@@ -36,7 +36,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Poker">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="/static/css/base.css?v=20261228-loading-simples">
+<link rel="stylesheet" href="/static/css/base.css?v=20261229-header-fixo">
 {% block css_extra %}{% endblock %}
 </head>
 <body>
@@ -88,16 +88,14 @@
     <span class="saldo-topo"><svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg>
        <span class="saldo-rotulo">Saldo</span>
        <strong id="saldo-topo">{{ conta.carteira.saldo_carteira_formatado }}</strong></span>
-    <button class="btn-modo-tela btn-modo-tela-topo" type="button" data-modo-tela
-            aria-pressed="false"
-            title="Alternar entre a versão para computador e a versão celular"><svg class="icone" aria-hidden="true"><use href="#i-monitor"></use></svg> Versão para Computador</button>
-    <span class="instalar-wrap" id="instalar-wrap">
+  </div>
+</header>
+<span class="instalar-wrap instalar-flutuante" id="instalar-wrap">
       <button id="btn-instalar" class="btn-instalar" type="button"><svg class="icone" aria-hidden="true"><use href="#i-phone"></use></svg> Baixar app</button>
       <button id="btn-fechar-instalar" class="btn-fechar-instalar" type="button"
               aria-label="Esconder o botão Baixar app" title="Esconder este botão"><svg class="icone" aria-hidden="true"><use href="#i-x"></use></svg></button>
     </span>
-  </div>
-</header>
+
 
 
 {# Menu enxuto (pedido do William: muito botão repetido). Comprar
@@ -156,7 +154,7 @@
   window.CONTA = {{ conta | tojson if conta else 'null' }};
   window.AVATARES = {{ avatares | tojson }};
 </script>
-<script src="/static/js/comum.js?v=20261229-som-mesa"></script>
+<script src="/static/js/comum.js?v=20261229-header-fixo"></script>
 {% block js_extra %}{% endblock %}
 </body>
 </html>
