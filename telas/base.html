@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-{# base.html — Molde comum: header fixo bonito só com logo,
-   avatar e saldo; menu e rodapé. Sem botão repetido: Versão
+{# base.html — Molde comum: header fixo com a foto/avatar do
+   jogador no lugar da logo e saldo em card retangular; menu e
+   rodapé. Sem botão repetido: Versão
    para Computador mora em Configurações e Baixar app é botão
    flutuante fora do fluxo (não empurra o conteúdo). Música
    mora em Configurações, sair
@@ -36,7 +37,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Poker">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="/static/css/base.css?v=20261229-header-fixo">
+<link rel="stylesheet" href="/static/css/base.css?v=20261229-header-foto">
 {% block css_extra %}{% endblock %}
 </head>
 <body>
@@ -79,15 +80,14 @@
 {% if conta %}
 <header class="topo">
   <a class="marca" href="/lobby" style="color:inherit;text-decoration:none">
-    <span class="ficha-logo">♠</span>
+    <span class="avatar-topo" data-meu-avatar title="{{ conta.nome }}"></span>
     <span><strong>Poker</strong><small>Texas Hold'em</small></span>
   </a>
   <div class="topo-acoes">
-    <span class="avatar-topo" data-meu-avatar title="{{ conta.nome }}"></span>
     {# Um saldo só em R$, só mostrador: quem leva à carteira é o menu. #}
     <span class="saldo-topo"><svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg>
-       <span class="saldo-rotulo">Saldo</span>
-       <strong id="saldo-topo">{{ conta.carteira.saldo_carteira_formatado }}</strong></span>
+       <span class="saldo-texto"><span class="saldo-rotulo">Saldo</span>
+       <strong id="saldo-topo">{{ conta.carteira.saldo_carteira_formatado }}</strong></span></span>
   </div>
 </header>
 <span class="instalar-wrap instalar-flutuante" id="instalar-wrap">
