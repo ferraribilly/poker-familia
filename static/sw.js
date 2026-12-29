@@ -3,14 +3,15 @@
    da Família como aplicativo instalável. Guarda só a "casca" pública
    (abertura, login, registro, CSS, JS e ícones); o jogo em tempo real
    (/api/) sempre vem da rede, nunca do cache. */
-const CACHE = "poker-v29-push-saque";
+const CACHE = "poker-v30-icone-pix-push";
 const CASCA = ["/", "/login", "/registro", "/manifest.json",
   "/static/css/base.css?v=20261228-loading-simples",
-  "/static/js/comum.js?v=20261229-push-saque",
+  "/static/js/comum.js?v=20261229-icone-pix-push",
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
   "/static/icons/icon-maskable-192.png",
   "/static/icons/icon-maskable-512.png",
-  "/static/icons/apple-touch-icon.png"];
+  "/static/icons/apple-touch-icon.png",
+  "/static/icons/pix-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CASCA))
@@ -34,15 +35,15 @@ self.addEventListener("fetch", (e) => {
 });
 
 /* Notificação push (ex.: saque Pix confirmado): mostra com
-   ícone do Poker e, ao tocar, abre a Carteira. */
+   ícone do Pix e, ao tocar, abre a Carteira. */
 self.addEventListener("push", (e) => {
   let dados = {};
   try { dados = e.data ? e.data.json() : {}; } catch { dados = {}; }
   const titulo = dados.titulo || "Poker";
   e.waitUntil(self.registration.showNotification(titulo, {
     body: dados.texto || "",
-    icon: "/static/icons/icon-192.png",
-    badge: "/static/icons/icon-192.png",
+    icon: "/static/icons/pix-192.png",
+    badge: "/static/icons/pix-192.png",
     tag: dados.tag || "poker",
     data: { url: dados.url || "/carteira" },
   }));
