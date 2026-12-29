@@ -3,10 +3,10 @@
    da Família como aplicativo instalável. Guarda só a "casca" pública
    (abertura, login, registro, CSS, JS e ícones); o jogo em tempo real
    (/api/) sempre vem da rede, nunca do cache. */
-const CACHE = "poker-v28-saque-sem-duplicar";
+const CACHE = "poker-v29-push-saque";
 const CASCA = ["/", "/login", "/registro", "/manifest.json",
   "/static/css/base.css?v=20261228-loading-simples",
-  "/static/js/comum.js?v=20261229-card-fecha",
+  "/static/js/comum.js?v=20261229-push-saque",
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
   "/static/icons/icon-maskable-192.png",
   "/static/icons/icon-maskable-512.png",
@@ -31,4 +31,33 @@ self.addEventListener("fetch", (e) => {
       return resp;
     }).catch(() => caches.match(e.request).then((r) => r || caches.match("/")))
   );
+});
+
+/* Notificação push (ex.: saque Pix confirmado): mostra com
+   ícone do Poker e, ao tocar, abre a Carteira. */
+self.addEventListener("push", (e) => {
+  let dados = {};
+  try { dados = e.data ? e.data.json() : {}; } catch { dados = {}; }
+  const titulo = dados.titulo || "Poker";
+  e.waitUntil(self.registration.showNotification(titulo, {
+    body: dados.texto || "",
+    icon: "/static/icons/icon-192.png",
+    badge: "/static/icons/icon-192.png",
+    tag: dados.tag || "poker",
+    data: { url: dados.url || "/carteira" },
+  }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const destino = (e.notification.data && e.notification.data.url) || "/carteira";
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true })
+    .then((janelas) => {
+      for (const janela of janelas) {
+        if ("focus" in janela) {
+          if ("navigate" in janela) janela.navigate(destino).catch(() => {});
+          return janela.focus();
+        }
+      }
+      return clients.openWindow(destino);
+    }));
 });
