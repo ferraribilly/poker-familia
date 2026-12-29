@@ -688,46 +688,246 @@ def apply_action(room, player, action, amount=0):
     advance(room)
     return None
 
+def _score7(cards):
+    """Pontuação comparável de 7 cartas (rápida, p/ simulação do robô).
+    Mesma ordem de best_hand(): categoria + desempates."""
+    values = [RANK_VALUE[c[0]] for c in cards]
+    counts = {}
+    naipes = {}
+    for c, v in zip(cards, values):
+        counts[v] = counts.get(v, 0) + 1
+        naipes[c[1]] = naipes.get(c[1], 0) + 1
+    grupos = sorted(counts.items(), key=lambda kv: (kv[1], kv[0]),
+                    reverse=True)
+    naipe_flush = next((s for s, n in naipes.items() if n >= 5), None)
+    if naipe_flush:
+        do_flush = sorted((RANK_VALUE[c[0]] for c in cards
+                           if c[1] == naipe_flush), reverse=True)
+        presentes = set(do_flush)
+        for topo in range(14, 4, -1):
+            janela = {topo, topo - 1, topo - 2, topo - 3, topo - 4} \
+                if topo > 5 else {14, 5, 4, 3, 2}
+            if janela <= presentes:
+                return (8, topo)
+    else:
+        do_flush = []
+    if grupos[0][1] == 4:
+        quadra = grupos[0][0]
+        kicker = max(v for v in values if v != quadra)
+        return (7, quadra, kicker)
+    trincas = [v for v, n in grupos if n >= 3]
+    pares = [v for v, n in grupos if n >= 2]
+    if trincas and len(pares) >= 2:
+        trinca = max(trincas)
+        par = max(v for v in pares if v != trinca)
+        return (6, trinca, par)
+    if naipe_flush:
+        return (5, *do_flush[:5])
+    presentes = set(values)
+    for topo in range(14, 4, -1):
+        janela = {topo, topo - 1, topo - 2, topo - 3, topo - 4} \
+            if topo > 5 else {14, 5, 4, 3, 2}
+        if janela <= presentes:
+            return (4, topo)
+    if trincas:
+        trinca = max(trincas)
+        kickers = sorted((v for v in values if v != trinca),
+                         reverse=True)[:2]
+        return (3, trinca, *kickers)
+    if len(pares) >= 2:
+        p1, p2 = sorted(pares, reverse=True)[:2]
+        kicker = max(v for v in values if v not in (p1, p2))
+        return (2, p1, p2, kicker)
+    if pares:
+        par = pares[0]
+        kickers = sorted((v for v in values if v != par),
+                         reverse=True)[:3]
+        return (1, par, *kickers)
+    return (0, *sorted(values, reverse=True)[:5])
+
+
 def bot_strength(room, bot):
-    values = [RANK_VALUE[c[0]] for c in bot["cards"]]
-    if len(room["community"]) >= 3:
-        score, _ = best_hand(bot["cards"] + room["community"])
-        return score[0] / 8.0
-    if values[0] == values[1]:
-        return 0.55 + values[0] / 40.0
-    return max(values) / 30.0 + (0.08 if bot["cards"][0][1] == bot["cards"][1][1] else 0)
+    """Equidade estimada da mão do robô (0 a 1) por simulação Monte
+    Carlo: sorteia cartas DESCONHECIDAS para os adversários ainda na
+    mão e completa a mesa. Usa SÓ as cartas do robô e as comunitárias
+    — nunca as cartas dos outros jogadores (nem as que eles têm).
+    Semente fixa derivada das próprias cartas: mesma situação, mesma
+    força (a variação de decisão entra depois, no bot_act)."""
+    comunidade = list(room["community"])
+    adversarios = max(1, sum(
+        1 for p in room["players"]
+        if p is not bot and not p["folded"] and p["cards"]))
+    conhecidas = set(bot["cards"]) | set(comunidade)
+    baralho = [r + s for r in RANKS for s in SUITS if r + s not in conhecidas]
+    faltam_mesa = 5 - len(comunidade)
+    iteracoes = {0: 90, 3: 120, 4: 150, 5: 170}.get(len(comunidade), 120)
+    rng = random.Random(
+        "|".join(sorted(bot["cards"])) + "#" + ",".join(comunidade)
+        + f"#{adversarios}")
+    pontos = 0.0
+    for _ in range(iteracoes):
+        sorteio = rng.sample(baralho, faltam_mesa + 2 * adversarios)
+        mesa = comunidade + sorteio[:faltam_mesa]
+        meu = _score7(bot["cards"] + mesa)
+        melhor_outro = None
+        empatados = 0
+        for i in range(adversarios):
+            mao = sorteio[faltam_mesa + 2 * i: faltam_mesa + 2 * i + 2]
+            score = _score7(mao + mesa)
+            if melhor_outro is None or score > melhor_outro:
+                melhor_outro, empatados = score, 1
+            elif score == melhor_outro:
+                empatados += 1
+        if meu > melhor_outro:
+            pontos += 1.0
+        elif meu == melhor_outro:
+            pontos += 1.0 / (empatados + 1)
+    return pontos / iteracoes
+
+
+def _perfil_robo(bot):
+    """Personalidade estável por nome: uns mais agressivos/soltos,
+    outros mais fechados. Variação pequena, ninguém vira maluco."""
+    semente = sum(ord(c) * (i + 7) for i, c in enumerate(bot["name"]))
+    rng = random.Random(semente)
+    return {
+        "agressao": rng.uniform(0.85, 1.2),    # frequência/tamanho aposta
+        "solto": rng.uniform(-0.03, 0.04),     # folga no limiar de pagar
+        "blefe": rng.uniform(0.04, 0.11),      # blefe ocasional
+    }
+
+
+def _posicao_robo(room, bot):
+    """0 = falando cedo (ruim), 1 = último a falar (bom). Conta só
+    quem ainda está na mão atrás dele — informação pública da mesa."""
+    jogadores = room["players"]
+    idx = jogadores.index(bot)
+    atras = 0
+    total = 0
+    for passo in range(1, len(jogadores)):
+        p = jogadores[(idx + passo) % len(jogadores)]
+        if not p["folded"] and p["cards"]:
+            total += 1
+            atras += 1
+    if total == 0:
+        return 1.0
+    # quantos já falaram nesta rua antes dele aproxima a posição
+    falaram = sum(1 for p in jogadores
+                  if p is not bot and not p["folded"] and p["cards"]
+                  and p["acted"])
+    return min(1.0, falaram / max(1, total))
+
+
+def _tem_draw(room, bot):
+    """Flush draw ou straight draw (4 cartas p/ sequência) usando só
+    as cartas do robô + mesa: base do semi-blefe."""
+    cartas = bot["cards"] + room["community"]
+    if len(room["community"]) >= 5:
+        return False
+    naipes = Counter(c[1] for c in cartas)
+    if any(n == 4 for n in naipes.values()):
+        return True
+    valores = {RANK_VALUE[c[0]] for c in cartas}
+    if 14 in valores:
+        valores.add(1)
+    for topo in range(14, 4, -1):
+        janela = {topo, topo - 1, topo - 2, topo - 3, topo - 4}
+        if len(janela & valores) == 4:
+            return True
+    return False
 
 
 def bot_act(room):
-    """Decisão do robô usando SÓ as cartas dele e as da mesa."""
+    """Decisão do robô: equidade da mão (Monte Carlo sem ver carta de
+    ninguém) x pot odds, posição, tamanho da aposta enfrentada,
+    aposta por valor, semi-blefe com draw e blefe ocasional."""
     bot = room["players"][room["turn"]]
+    perfil = _perfil_robo(bot)
     to_call = room["current_bet"] - bot["bet"]
-    strength = bot_strength(room, bot) + random.uniform(-0.12, 0.12)
+    pote = pot(room)
+    equidade = bot_strength(room, bot)
+    posicao = _posicao_robo(room, bot)
+    adversarios = max(1, sum(
+        1 for p in room["players"]
+        if p is not bot and not p["folded"] and p["cards"]))
     minimo = (room["current_bet"] + room["min_raise"]
               if room["current_bet"] else BIG_BLIND)
     pilha_total = bot["bet"] + bot["chips"]
     pode_aumentar = not bot.get("agiu_desde_aumento_completo")
+    # pilha efetiva: não adianta aumentar além do que os outros têm
+    maior_pilha_outro = max(
+        (p["bet"] + p["chips"] for p in room["players"]
+         if p is not bot and not p["folded"] and p["cards"]),
+        default=pilha_total)
+    teto = min(pilha_total, max(minimo, maior_pilha_outro))
+
+    def apostar(fracao_pote):
+        """Aposta/aumento dimensionado pelo pote (valor ou blefe)."""
+        alvo = room["current_bet"] + max(
+            room["min_raise"], int((pote + to_call) * fracao_pote))
+        alvo = min(teto, max(minimo, alvo))
+        if alvo <= room["current_bet"]:
+            return False
+        return apply_action(room, bot, "raise", alvo) is None
+
     if to_call <= 0:
-        if (strength > 0.62 and pode_aumentar and random.random() < 0.7
-                and pilha_total > room["current_bet"]):
-            size = min(pilha_total,
-                       max(minimo, room["current_bet"]
-                           + random.choice([100, 200, 300, 500])))
-            apply_action(room, bot, "raise", size)
-        else:
-            apply_action(room, bot, "check")
-    elif to_call >= bot["chips"]:
-        apply_action(room, bot, "allin" if strength > 0.55 else "fold")
-    elif strength < 0.28 and to_call > 300 and random.random() < 0.8:
-        apply_action(room, bot, "fold")
-    elif strength > 0.72 and pode_aumentar and random.random() < 0.45 \
-            and pilha_total > room["current_bet"]:
-        target = min(pilha_total,
-                     max(minimo, room["current_bet"]
-                         + random.choice([100, 200, 400])))
-        apply_action(room, bot, "raise", target)
-    else:
+        # sem aposta p/ igualar: valor com mão boa, semi-blefe com
+        # draw, blefe ocasional em posição contra poucos adversários
+        limiar_valor = 0.58 - 0.10 * posicao - perfil["solto"]
+        if equidade > limiar_valor and pode_aumentar \
+                and random.random() < 0.72 * perfil["agressao"]:
+            if apostar(random.uniform(0.45, 0.7)):
+                return
+        elif pode_aumentar and _tem_draw(room, bot) \
+                and equidade > 0.30 \
+                and random.random() < 0.45 * perfil["agressao"]:
+            if apostar(random.uniform(0.55, 0.75)):
+                return
+        elif pode_aumentar and adversarios <= 2 and posicao > 0.5 \
+                and random.random() < perfil["blefe"]:
+            if apostar(random.uniform(0.55, 0.7)):
+                return
+        apply_action(room, bot, "check")
+        return
+
+    # enfrentando aposta: pot odds manda. Quem apostou forte tem mão
+    # melhor que aleatória — desconto na equidade conforme o tamanho.
+    pot_odds = to_call / max(1, pote + to_call)
+    razao = to_call / max(1, pote)
+    desconto_range = 0.92 if razao < 0.4 else 0.85 if razao < 0.9 else 0.76
+    if not room["community"] and room["current_bet"] >= 3 * BIG_BLIND:
+        desconto_range *= 0.9     # aumento pré-flop = range forte
+    equidade_ajustada = equidade * desconto_range
+    # odds implícitas: ruas futuras pagam um pouco mais que o pote
+    fator_implicito = {0: 0.78, 3: 0.88, 4: 0.95, 5: 1.0}.get(
+        len(room["community"]), 0.95)
+    necessario = pot_odds * fator_implicito \
+        - 0.03 * posicao - perfil["solto"]
+
+    if to_call >= bot["chips"]:
+        # all-in p/ igualar: só com equidade acima do preço + margem
+        pagar = equidade_ajustada > pot_odds + 0.04
+        apply_action(room, bot, "allin" if pagar else "fold")
+        return
+
+    # mão muito forte: aumenta por valor (às vezes só paga p/ disfarçar)
+    if equidade_ajustada > max(0.68, necessario + 0.38) and pode_aumentar \
+            and random.random() < 0.68 * perfil["agressao"]:
+        if apostar(random.uniform(0.6, 0.95)):
+            return
+    # draw forte: semi-blefe ocasional em vez de só pagar
+    if pode_aumentar and _tem_draw(room, bot) and equidade > 0.32 \
+            and adversarios <= 3 \
+            and random.random() < 0.3 * perfil["agressao"]:
+        if apostar(random.uniform(0.8, 1.1)):
+            return
+    if equidade_ajustada >= necessario:
         apply_action(room, bot, "call")
+    elif equidade_ajustada >= necessario - 0.05 \
+            and random.random() < 0.35:
+        apply_action(room, bot, "call")   # defesa ocasional, sem virar calling station
+    else:
+        apply_action(room, bot, "fold")
 
 def process_bot(room):
     if room["street"] in ("aguardando", "showdown"):
