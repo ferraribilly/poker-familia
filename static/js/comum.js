@@ -184,7 +184,10 @@ function mostrarAvisoModoLocal() {
   aviso.textContent = "Conta guardada neste aparelho";
   aviso.title = "Sem banco configurado, sua conta e seu saldo ficam "
     + "guardados neste aparelho e voltam ao entrar com a senha.";
-  document.body.appendChild(aviso);
+  /* No fluxo da página (topo do conteúdo), nunca flutuando por
+     cima de botão/campo ao rolar. */
+  const main = document.querySelector("main");
+  if (main) main.prepend(aviso); else document.body.prepend(aviso);
 }
 let sincronizandoBackup = false;
 async function sincronizarBackupLocal() {
