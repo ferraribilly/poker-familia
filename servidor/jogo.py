@@ -153,7 +153,7 @@ def mesa_aguardando_com_vaga(room):
             and len(room["players"]) < MAX_PLAYERS)
 
 
-def make_room(host_name, chips, usuario="", avatar="", foto=""):
+def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True):
     """Cria a próxima mesa numerada, com código p/ convidar."""
     code = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
     while code in ROOMS:
@@ -163,6 +163,7 @@ def make_room(host_name, chips, usuario="", avatar="", foto=""):
                        avatar=avatar, foto=foto)
     room = {
         "code": code, "numero": numero, "nome": f"Mesa {numero}",
+        "com_casa": bool(com_casa),  # True: robôs completam; False: só jogadores
         "host_id": host["id"], "players": [host],
         "deck": [], "community": [], "street": "aguardando",
         "dealer": -1, "turn": -1, "current_bet": 0, "min_raise": MIN_RAISE,
@@ -225,7 +226,10 @@ def needs_action(p, room):
 # ---------------------------------------------------------------- fluxo da mão
 def fill_bots(room):
     """Completa a mesa sorteando nome de jogador e avatarzinho dos 60,
-    sem repetir nome nem avatar de quem já está sentado."""
+    sem repetir nome nem avatar de quem já está sentado.
+    Mesa só de jogadores (com_casa=False): robô NÃO entra."""
+    if not room.get("com_casa", True):
+        return
     used_names = {p["name"] for p in room["players"]}
     used_avatars = {p.get("avatar") for p in room["players"]}
     names = [n for n in BOT_NAMES if n not in used_names]
@@ -289,6 +293,11 @@ def start_hand(room):
 
     com_saldo = lambda p: p["chips"] > 0
     ativo = lambda p: p["chips"] > 0 and not p.get("esperando_blind")
+    if not room.get("com_casa", True) and \
+            sum(1 for p in players if ativo(p) and not p["is_bot"]) < 2:
+        return ("Mesa só de jogadores: precisa de pelo menos 2 "
+                "jogadores com saldo. Compartilhe o código/link da "
+                "mesa ou troque para jogar com a casa.")
     if sum(1 for p in players if ativo(p)) < 1:
         return ("Você está sem saldo. Compre saldo na Carteira "
                 "e tente de novo.")
@@ -758,6 +767,7 @@ def public_state(room, viewer_id):
         "code": room["code"], "numero": room.get("numero", 1),
         "nome_mesa": room.get("nome", f"Mesa {room.get('numero', 1)}"),
         "humanos": len(humanos(room)),
+        "com_casa": bool(room.get("com_casa", True)),
         "vagas": max(0, MAX_PLAYERS - len(room["players"])),
         "host_id": room["host_id"], "players": players,
         "community": room["community"], "pot": pot(room), "street": room["street"],
