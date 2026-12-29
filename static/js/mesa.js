@@ -545,6 +545,25 @@ function desenhar(estado) {
   document.getElementById("btn-iniciar-texto").textContent =
     estado.hand_no ? "Iniciar próxima mão" : "Iniciar mão";
 
+  // Só jogadores aguardando gente: card de convite bonito com
+  // WhatsApp + copiar link, no lugar do texto solto de erro.
+  const humanosComSaldo = estado.players
+    .filter((p) => !p.is_bot && p.chips > 0).length;
+  const aguardandoJogadores = !comCasa
+    && ["aguardando", "showdown"].includes(estado.street)
+    && humanosComSaldo < 2;
+  const cardConvite = document.getElementById("card-convite");
+  cardConvite?.classList.toggle("oculto", !aguardandoJogadores);
+  if (aguardandoJogadores) {
+    const link = location.origin + "/mesa/" + codigo;
+    document.getElementById("convite-codigo").textContent = codigo;
+    document.getElementById("btn-convite-whatsapp").href =
+      "https://wa.me/?text=" + encodeURIComponent(
+        `Bora jogar Poker comigo! Entra na minha mesa pelo link: ${link} (código da mesa: ${codigo})`);
+    const erroEl = document.getElementById("erro-mesa");
+    if (erroEl.textContent.includes("pelo menos 2")) erroEl.textContent = "";
+  }
+
   // Chat flutuante: só mensagens escritas pela família, com
   // foto/avatar, nome e hora. Sem mensagens genéricas/modelo.
   const mensagensChat = estado.chat || [];
@@ -656,13 +675,28 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       desenhar(await apiPost("/api/iniciar", { code: codigo, player_id: meuId }));
       somCurto(780);
-    } catch (err) { erro.textContent = err.message; }
+    } catch (err) {
+      // Falta jogador na mesa só de jogadores: quem avisa é o
+      // card de convite, sem texto solto de erro.
+      if (err.message.includes("pelo menos 2")) {
+        erro.textContent = "";
+        document.getElementById("card-convite")
+          ?.classList.remove("oculto");
+        document.getElementById("card-convite")
+          ?.scrollIntoView({ behavior: comportamentoDaRolagem(),
+                             block: "center" });
+      } else erro.textContent = err.message;
+    }
   });
-  document.getElementById("btn-copiar")?.addEventListener("click", async () => {
+  const copiarLinkMesa = async () => {
     const link = location.origin + "/mesa/" + codigo;
     try { await navigator.clipboard.writeText(link); toast("Link da sala copiado: " + link); }
     catch { toast("Link da sala: " + link); }
-  });
+  };
+  document.getElementById("btn-copiar")
+    ?.addEventListener("click", copiarLinkMesa);
+  document.getElementById("btn-convite-copiar")
+    ?.addEventListener("click", copiarLinkMesa);
 
   // Botões de ação e atalhos de aposta
   $$("#controles [data-acao]").forEach((btn) =>
