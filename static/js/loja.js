@@ -245,6 +245,9 @@ async function confirmarCompra() {
       ...(compraPendente.valorCentavos
         ? { valor_centavos: compraPendente.valorCentavos } : { itens }),
       nome, cpf, telefone,
+      // deviceId do Mercado Pago (security.js v2 na página):
+      // vai junto na criação do pagamento, antifraude MP.
+      device_id: window.MP_DEVICE_SESSION_ID || "",
       code: mesa.code,
       player_id: mesa.player_id,
       chave_idempotencia: chaveConfirmacao,
