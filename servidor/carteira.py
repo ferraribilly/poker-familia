@@ -141,6 +141,10 @@ def _normalizar(carteira, conta):
                 "chave_pix_mascarada": str(
                     item.get("chave_pix_mascarada", ""))[:80],
                 "saque_id": str(item.get("saque_id", ""))[:20],
+                # deviceId MP da compra (interno, antifraude)
+                "device_id": "".join(
+                    c for c in str(item.get("device_id") or "")
+                    if c.isalnum() or c in "-_")[:128],
                 "saldo_carteira_centavos_depois": max(
                     0, _inteiro(item.get("saldo_carteira_centavos_depois"))),
                 "saldo_fichas_depois": max(
@@ -299,7 +303,12 @@ def carteira_publica(conta):
         carteira["saldo_carteira_centavos"])
     publica["saldo_formatado"] = publica["saldo_carteira_formatado"]
     publica["guardado_formatado"] = fmt_brl(carteira.get("guardado", 0))
-    publica["historico"] = list(reversed(carteira.get("historico", [])))[:30]
+    # device_id/chave são internos (antifraude/idempotência):
+    # guardados no servidor, nunca voltam pro navegador.
+    publica["historico"] = [
+        {k: v for k, v in item.items()
+         if k not in ("device_id", "chave")}
+        for item in reversed(carteira.get("historico", []))][:30]
     # P/ próxima compra vir preenchida (só p/ dono da conta, logado).
     # CPF vai só mascarado; o inteiro não existe guardado.
     dados = _dados_compra_limpos(carteira.get("dados_compra"))
@@ -579,7 +588,7 @@ def valor_para_centavos(valor):
 
 
 def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
-                         nome, cpf, telefone, chave=""):
+                         nome, cpf, telefone, chave="", device_id=""):
     """Comprar saldo direto: dados + pagamento simulado = saldo cai.
 
     Compra uma só, sem ficha nem crédito antes. Simulação, sem
@@ -634,6 +643,12 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
             "valor_carteira_centavos": total_fichas, "fichas": total_fichas,
             "pacote": ",".join(i["id"] for i in itens)[:40], "itens": itens,
             "sala": "", "chave": chave,
+            # deviceId Mercado Pago (security.js): guardado p/
+            # antifraude quando o pagamento for real; não aparece
+            # na descrição nem na tela.
+            "device_id": "".join(
+                c for c in str(device_id or "")
+                if c.isalnum() or c in "-_")[:128],
             "cpf_mascarado": cpf_mascara,
             "telefone_mascarado": mascarar_telefone(tel),
             "saldo_carteira_centavos_depois": carteira["saldo_carteira_centavos"],
