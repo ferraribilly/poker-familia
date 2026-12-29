@@ -540,7 +540,7 @@ jogo.fill_bots = _fill_original
 
 
 # ---------------------------------------------------------- saque de saldo
-# Sacar = saldo da mesa para fora dela, só entre mãos.
+# Sacar = saldo da mesa para a Carteira, só entre mãos. Um saldo só.
 sacador = app.test_client()
 resp = sacador.post("/api/conta/registrar", json={
     "nome": "Sacador", "usuario": "saque@familia.com", "senha": "segredo123"})
@@ -592,18 +592,19 @@ check("saque sem login retorna 401",
       and anon.get("/api/saque/estado").status_code == 401)
 sala_saque = sala_sem_fichas
 code_saque, host_saque = sala_saque["code"], sala_saque["player_id"]
-check("link antigo de saque cai na compra; carteira sem saque/fora da mesa",
+check("saque restaurado na Carteira, sem texto fora da mesa",
       sacador.get("/saque").status_code == 302
-      and sacador.get("/saque").headers["Location"].endswith("/carteira#comprar")
-      and "Sacar saldo da mesa" not in sacador.get("/carteira").get_data(as_text=True)
-      and "Fora da mesa" not in sacador.get("/carteira").get_data(as_text=True))
+      and sacador.get("/saque").headers["Location"].endswith("/carteira#saque")
+      and "Sacar saldo da mesa" in sacador.get("/carteira").get_data(as_text=True)
+      and "Fora da mesa" not in sacador.get("/carteira").get_data(as_text=True)
+      and "fora da mesa" not in sacador.get("/carteira").get_data(as_text=True))
 est = sacador.get(f"/api/saque/estado?code={code_saque}").get_json()
-check("estado do saque: R$ 10,00 na mesa, R$ 0 fora, total R$ 10,00",
+check("estado do saque: R$ 10,00 na mesa, R$ 0 sacado, total R$ 10,00",
       est["na_mesa"] == 1000 and est["guardado_na_conta"] == 0
       and est["total"] == 1000 and est["pode_sacar"])
 resp = sacador.post("/api/saque", json={"code": code_saque, "valor": 400})
 est = resp.get_json()
-check("sacar R$ 4,00 guarda fora da mesa sem mudar o total",
+check("sacar R$ 4,00 deixa sacado sem mudar o total (um saldo só)",
       resp.status_code == 200 and est["na_mesa"] == 600
       and est["guardado_na_conta"] == 400 and est["total"] == 1000
       and est["na_mesa"] + est["guardado_na_conta"] == est["total"])
@@ -619,10 +620,17 @@ check("valor inválido é recusado",
                                        "valor": "abc"}).status_code == 400)
 est = sacador.post("/api/saque", json={"code": code_saque,
                                        "tudo": True}).get_json()
-check("sacar tudo: mesa zera, fora da mesa vira o total",
+check("sacar tudo: mesa zera, sacado vira o total",
       est["na_mesa"] == 0 and est["guardado_na_conta"] == 1000
       and est["total"] == 1000 and not est["pode_sacar"]
       and est["pode_levar_de_volta"])
+estado_sacado = sacador.get(
+    f"/api/estado?code={code_saque}&player_id={host_saque}").get_json()
+check("saldo sacado NÃO volta sozinho pra mesa entre mãos",
+      estado_sacado["minhas_fichas"]["pilha"] == 0
+      and estado_sacado["minhas_fichas"]["guardado_na_conta"] == 1000
+      and estado_sacado["minhas_fichas"]["total"] == 1000
+      and estado_sacado["saldo_topo"] == 1000)
 est = sacador.post("/api/saque", json={"code": code_saque, "tudo": True,
                                        "levar_de_volta": True}).get_json()
 check("levar de volta para a mesa sem criar nem sumir saldo",
@@ -710,17 +718,17 @@ estado_f = fichas_cli.get(
     f"/api/estado?code={code_f}&player_id={host_f}").get_json()
 check("comprar R$ 20,00 entre mãos aumenta saldo na mesa",
       compra_f["saldo"] == mf["total"] + 2000 + 200
-      and estado_f["minhas_fichas"]["pilha"] == pilha_antes_compra + 2200
+      and estado_f["minhas_fichas"]["pilha"] == pilha_antes_compra + 2000
       and estado_f["saldo_topo"] == mf["total"] + 2200)
 est_f = fichas_cli.post("/api/saque", json={
     "code": code_f, "valor": 1000}).get_json()
-check("sacar R$ 10,00: mesa desce, fora sobe, total igual",
-      est_f["na_mesa"] == pilha_antes_compra + 1200
-      and est_f["guardado_na_conta"] == 1000
+check("sacar R$ 10,00: mesa desce, sacado sobe, total igual",
+      est_f["na_mesa"] == pilha_antes_compra + 1000
+      and est_f["guardado_na_conta"] == 1200
       and est_f["total"] == mf["total"] + 2200)
 est_f = fichas_cli.post("/api/saque", json={
     "code": code_f, "tudo": True, "levar_de_volta": True}).get_json()
-check("levar de volta: mesa sobe, fora zera, total igual",
+check("levar de volta: mesa sobe, sacado zera, total igual",
       est_f["na_mesa"] == pilha_antes_compra + 2200
       and est_f["guardado_na_conta"] == 0
       and est_f["total"] == mf["total"] + 2200)
@@ -814,7 +822,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v25-saldo-um-so" in sw.data
+      sw.status_code == 200 and b"poker-v26-saque-restaurado" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -918,7 +926,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v25-saldo-um-so" in sw.get_data(as_text=True))
+      and "poker-v26-saque-restaurado" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -929,30 +937,31 @@ check("menus sem Loja/Saque: só Início, Mesas, Carteira, Ranking, Perfil",
               ("Início", "Mesas", "Carteira", "Ranking", "Perfil"))
       and menu_cel.count("<a ") == 5)
 html_carteira = william.get("/carteira").get_data(as_text=True)
-check("carteira completa sem abas: um saldo só, comprar e histórico",
+check("carteira completa sem abas: um saldo só, comprar, sacar e histórico",
       "carteira-abas" not in html_carteira
       and "?aba=" not in html_carteira
       and html_carteira.count('id="saldo"') == 1
       and html_carteira.count('id="comprar"') == 1
-      and 'id="saque"' not in html_carteira
+      and html_carteira.count('id="saque"') == 1
       and "Histórico da carteira" in html_carteira
       and "Comprar saldo" in html_carteira
-      and "Sacar saldo da mesa" not in html_carteira
-      and "Fora da mesa" not in html_carteira)
+      and "Sacar saldo da mesa" in html_carteira
+      and "Fora da mesa" not in html_carteira
+      and "fora da mesa" not in html_carteira)
 check("link antigo cai na seção certa da carteira",
       william.get("/carteira?aba=comprar").headers["Location"].endswith("/carteira#comprar")
-      and william.get("/carteira?aba=saque").headers["Location"].endswith("/carteira#comprar")
+      and william.get("/carteira?aba=saque").headers["Location"].endswith("/carteira#saque")
       and william.get("/loja").headers["Location"].endswith("/carteira#comprar")
-      and william.get("/saque?sala=ABC123").headers["Location"].endswith("/carteira?sala=ABC123#comprar"))
+      and william.get("/saque?sala=ABC123").headers["Location"].endswith("/carteira?sala=ABC123#saque"))
 # auditoria de botões repetidos: cada ação num lugar só
 html_perfil = william.get("/perfil").get_data(as_text=True)
 html_mesas = william.get("/mesas").get_data(as_text=True)
 check("sem botão repetido: comprar só dentro da carteira (+ aviso sem saldo)",
       "#comprar" not in html_lobby + html_perfil
-      and "#saque" not in html_lobby + html_perfil + html_mesa + html_carteira
+      and "#saque" not in html_lobby + html_perfil
       and "Fora da mesa" not in html_mesa
       and html_carteira.count('id="comprar"') == 1
-      and 'id="saque"' not in html_carteira
+      and html_carteira.count('id="saque"') == 1
       and html_mesa.count("/carteira#comprar") == 1
       and "aviso-sem-fichas" in html_mesa)
 check("sem botão repetido: baixar no topo + caminho em Configurações",
@@ -1076,7 +1085,7 @@ check("admin: rota de trocar senha não existe mais",
 dados_adm = adm.get("/api/admin/jogadores").get_json()
 jog_w = next(j for j in dados_adm["jogadores"]
              if j["usuario"] == "william@familia.com")
-check("admin: lista jogador com saldo e fora da mesa",
+check("admin: lista jogador com saldo e sacado",
       jog_w["nome"] == "William" and "carteira_centavos" in jog_w
       and "fichas" in jog_w and "guardado" in jog_w
       and jog_w["ultima_atividade_br"] != "—"
@@ -1120,14 +1129,14 @@ check("admin: retirar saldo demais é recusado sem negativar",
 resp = adm.post("/api/admin/ajustar", json={
     "usuario": "william@familia.com", "campo": "guardado",
     "operacao": "adicionar", "valor": 40})
-check("admin: guardar R$ 0,40 fora da mesa pelo painel",
+check("admin: guardar R$ 0,40 sacado pelo painel",
       resp.status_code == 200
       and resp.get_json()["jogador"]["guardado"] >= 40)
 guardado_antes = resp.get_json()["jogador"]["guardado"]
 resp = adm.post("/api/admin/ajustar", json={
     "usuario": "william@familia.com", "campo": "guardado",
     "operacao": "zerar"})
-check("admin: zerar o fora da mesa",
+check("admin: zerar o saldo sacado",
       resp.status_code == 200
       and resp.get_json()["jogador"]["guardado"] == 0
       and guardado_antes >= 40)

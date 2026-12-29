@@ -1,5 +1,6 @@
 /* ============================================================
-   carteira.js — Carteira completa: um saldo só, compra e histórico.
+   carteira.js — Carteira completa: um saldo só, compra, saque
+   e histórico.
    A tela já abre desenhada pelo servidor; aqui só conferimos o
    saldo uma única vez ao abrir (sem intervalo, sem recarregar
    sozinho) e atualizamos os números no lugar se algo mudou.
@@ -43,11 +44,10 @@ function pintarCarteira(carteira) {
 }
 
 function rolarParaSecaoInicial() {
-  // Link antigo chega com #comprar (ou #saque, de quando existia
-  // saque): depois que o saldo pinta, para na compra.
-  const id = location.hash.replace("#", "") === "saque"
-    ? "comprar" : location.hash.replace("#", "");
-  if (!["saldo", "comprar"].includes(id)) return;
+  // Link com #comprar/#saque: depois que o saldo pinta, para
+  // na seção certa da Carteira.
+  const id = location.hash.replace("#", "");
+  if (!["saldo", "comprar", "saque"].includes(id)) return;
   requestAnimationFrame(() => requestAnimationFrame(() => {
     document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
   }));

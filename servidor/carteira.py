@@ -8,7 +8,7 @@ Modelo do William: SALDO em reais brasileiros, um saldo só.
   Não existe ficha, crédito separado nem conversão.
 - Compra uma só: comprar saldo direto (dados + pagamento
   simulado); aprovou, o saldo cai na conta e joga.
-- "Guardado" é só a parte do saldo fora da mesa; o total é um só.
+- "Guardado" é só a parte sacada do saldo; o total é um só.
 
 Simulação de família, sem dinheiro real: sem Pix, cartão, depósito
 real, saque para banco nem prêmio. Valores guardados em centavos
@@ -153,7 +153,7 @@ def _normalizar(carteira, conta):
 
 
 def _salvar(carteira, conta):
-    """Espelha o saldo total (centavos) e o fora-da-mesa; grava."""
+    """Espelha o saldo total (centavos) e o sacado; grava."""
     perfil = conta.get("perfil", {})
     carteira["nome"] = conta.get("nome", carteira.get("nome", ""))
     carteira["modelo"] = "saldo_reais"
@@ -291,7 +291,7 @@ def carteira_publica(conta):
 
 
 def creditar_bonus_carteira(conta, centavos):
-    """Bônus do dia entra direto no saldo (parte fora da mesa)."""
+    """Bônus do dia entra direto no saldo sacado."""
     with _LOCK:
         carteira = garantir_carteira(conta)
         perfil = conta.setdefault("perfil", {})

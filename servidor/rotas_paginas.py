@@ -133,15 +133,13 @@ def _ir_para_secao_carteira(secao):
 def carteira_pagina():
     """Carteira simulada completa, numa tela só e sem abas no topo.
 
-    Um saldo só em R$: compra de saldo e histórico no próprio
-    conteúdo. Links antigos com ?aba=comprar (ou ?aba=saque, de
-    quando existia saque) caem na compra da mesma Carteira.
+    Um saldo só em R$: compra de saldo, saque da mesa e histórico
+    no próprio conteúdo. Links antigos com ?aba= caem na seção
+    certa da mesma Carteira.
     """
     aba = request.args.get("aba")
-    if aba in ("comprar", "saldo"):
+    if aba in ("comprar", "saldo", "saque"):
         return _ir_para_secao_carteira(aba)
-    if aba == "saque":
-        return _ir_para_secao_carteira("comprar")
     if contas.conta_bloqueada_atual():
         return redirect("/bloqueio")
     conta = contas.conta_atual()
@@ -157,9 +155,9 @@ def loja():
     return _ir_para_secao_carteira("comprar")
 
 
-@paginas.route("/saque")  # link antigo: saque não existe mais
+@paginas.route("/saque")  # link antigo: seção Sacar da Carteira
 def saque():
-    return _ir_para_secao_carteira("comprar")
+    return _ir_para_secao_carteira("saque")
 
 
 @paginas.route("/perfil")

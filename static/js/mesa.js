@@ -199,7 +199,7 @@ function desenharMinhasFichas(estado) {
   atualizarCarteiraTopo(estado.saldo_carteira_centavos
     ?? f.saldo_carteira_centavos);
   // Sem saldo: card de bloqueio por cima da mesa até comprar
-  // saldo na Carteira. Um saldo só, sem "fora da mesa".
+  // saldo na Carteira. Um saldo só; saldo sacado volta pela Carteira.
   const bloqueio = document.getElementById("aviso-sem-fichas");
   if (bloqueio) {
     const bloqueado = !!f.bloqueado_sem_fichas;
@@ -211,7 +211,13 @@ function desenharMinhasFichas(estado) {
       document.getElementById("sem-fichas-carteira").textContent =
         f.saldo_carteira_formatado || "R$ 0,00";
       const titulo = document.getElementById("sem-fichas-titulo");
-      if (f.carteira_suficiente_para_comprar) {
+      if ((f.guardado_na_conta || 0) > 0) {
+        titulo.textContent = "Seu saldo está sacado";
+        texto.textContent = `Você tem ${fmtBRL(f.guardado_na_conta)} de saldo sacado na Carteira. Leve de volta para a mesa ou compre saldo.`;
+        botao.textContent = "Levar de volta na Carteira";
+        botao.href = "/carteira#saque";
+        botao.classList.add("destaque-carteira");
+      } else if (f.carteira_suficiente_para_comprar) {
         titulo.textContent = "Você está sem saldo";
         texto.textContent = `Compre saldo: escolha o pacote, preencha os dados, pagamento simulado aprovado e o saldo cai pra jogar.`;
         botao.textContent = "Comprar saldo";

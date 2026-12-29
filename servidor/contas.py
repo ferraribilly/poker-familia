@@ -55,9 +55,9 @@ def perfil_limpo(dados=None, base=None):
     Perfil = saldo TOTAL em centavos de R$ (começa R$ 10,00:
     entra comprando com a carteira simulada), XP, estatísticas, avatar
     pronto escolhido, foto (data URI pequena ou vazio), dia do último
-    bônus, o que está GUARDADO na conta (sacado da mesa, fora do jogo)
+    bônus, o que está SACADO na conta (saiu da mesa pelo saque)
     e o histórico de saques simulados. O total nunca muda no saque:
-    a moeda só sai da mesa e fica guardada na conta.
+    o saldo só sai da mesa e fica na Carteira.
     """
     dados = dados if isinstance(dados, dict) else {}
     base = base if isinstance(base, dict) else {}

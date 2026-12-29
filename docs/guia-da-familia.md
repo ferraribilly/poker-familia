@@ -34,7 +34,7 @@ programador profissional. O mapa completo das pastas está no `README.md`.
 
 - Saldo sempre simulado: nada de Pix, cartão, depósito real, saque
   para banco ou prêmio. O jogo é saldo em R$ direto, sem ficha.
-  Sacar só tira o saldo da mesa e guarda na conta, entre mãos.
+  Sacar só tira o saldo da mesa e deixa na Carteira, entre mãos.
 - Sem login não joga: não recoloque entrada de visitante.
 - Senha nunca em texto puro; credencial do Mongo só em variável de
   ambiente, nunca escrita no código.

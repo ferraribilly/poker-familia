@@ -277,7 +277,7 @@ def _inteiro_positivo(valor):
 
 @admin_api.route("/api/admin/ajustar", methods=["POST"])
 def api_admin_ajustar():
-    """Adiciona/retira saldo ou saldo fora da mesa, com auditoria.
+    """Adiciona/retira saldo ou saldo sacado, com auditoria.
 
     Corpo: {usuario, campo: saldo|guardado, operacao, valor, motivo}
     Valor em centavos de saldo em R$. Saldo nunca fica negativo.
@@ -292,12 +292,11 @@ def api_admin_ajustar():
     if campo in ("carteira", "fichas"):
         campo = "saldo"
     if campo not in ("saldo", "guardado"):
-        return _erro("Escolha o que ajustar: saldo ou saldo fora "
-                     "da mesa.", 400)
+        return _erro("Escolha o que ajustar: saldo ou saldo sacado.", 400)
     if operacao not in ("adicionar", "retirar", "zerar"):
         return _erro("Escolha adicionar, retirar ou zerar.", 400)
     if operacao == "zerar" and campo != "guardado":
-        return _erro("Zerar é só para o saldo fora da mesa. Para o "
+        return _erro("Zerar é só para o saldo sacado. Para o "
                      "saldo, use retirar com o valor.", 400)
     valor = _inteiro_positivo(dados.get("valor")) \
         if operacao != "zerar" else 0
@@ -336,18 +335,18 @@ def api_admin_ajustar():
             depois = antes + delta
             if depois < 0:
                 return _erro(
-                    f"O saldo fora da mesa de {conta['nome']} é "
+                    f"O saldo sacado de {conta['nome']} é "
                     f"{carteira.fmt_brl(antes)}; não dá para retirar "
                     f"{carteira.fmt_brl(valor)}.", 409)
             perfil["guardado"] = depois
             perfil["saldo"] = max(0, int(perfil.get("saldo", 0) or 0)
                                   + delta)
             db.salvar_conta(conta)
-            descricao = (f"Administrador zerou o saldo fora da mesa "
+            descricao = (f"Administrador zerou o saldo sacado "
                          f"({carteira.fmt_brl(antes)} saíram da conta)."
                          if operacao == "zerar" else
                          f"Administrador "
-                         f"{'guardou mais' if delta > 0 else 'retirou de fora da mesa'} "
+                         f"{'sacou mais' if delta > 0 else 'retirou do saldo sacado'} "
                          f"{carteira.fmt_brl(abs(delta))} de saldo.")
             carteira.sincronizar(conta, {
                 "tipo": "ajuste_admin",

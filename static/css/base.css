@@ -388,7 +388,7 @@ h1 .icone,h2 .icone,h3 .icone{color:var(--dourado)}
 .sala-meta{margin-top:8px;gap:14px;opacity:.94;font-size:.95rem}
 .sala-fase{background:#00a3ff26;border:1px solid #00a3ff88;color:#9fdcff;border-radius:999px;
   padding:2px 11px;font-weight:800}
-/* resultado/status fora da mesa, em faixa própria legível */
+/* resultado/status em faixa própria legível */
 .resultado-faixa{margin:0 0 12px;padding:12px 16px;border-radius:16px;text-align:center;
   background:linear-gradient(180deg,#101a30,#070b16);border:1px solid #00a3ff66;
   font-weight:800;line-height:1.45;box-shadow:0 10px 24px #0008}
@@ -811,7 +811,7 @@ button,a{touch-action:manipulation}
 
 /* ============================================================
    Saque de moedas fictícias (simulação, modelo brasileiro):
-   saldos na mesa / guardado na conta / total, valor, confirmação
+   saldos na mesa / sacado / total, valor, confirmação
    e histórico com data e hora.
    ============================================================ */
 .saque-hero{background:linear-gradient(150deg,#0d2138,#050812 70%);
@@ -892,7 +892,7 @@ html.modo-computador .menu-celular{display:none!important}
 
 /* ============================================================
    Minhas fichas ao vivo (correção 13/12/2026): pilha, apostado
-   na mão, pote, guardado e total mexendo na hora, com variação
+   na mão, pote, sacado e total mexendo na hora, com variação
    verde/vermelha. O saldo do topo pisca quando o total muda.
    ============================================================ */
 .painel-fichas{background:linear-gradient(170deg,#0d1230,#05070f 72%);

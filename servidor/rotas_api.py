@@ -7,7 +7,7 @@ Jogo com SALDO em reais brasileiros, um saldo só: todo mundo
 começa com R$ 10,00, aposta/pote/pilha são esse saldo em R$ e a
 compra é uma só — comprar saldo direto (dados + pagamento
 simulado), sem ficha e sem conversão. Sem Pix, cartão ou prêmio.
-Sacar da mesa só move saldo para fora da mesa, entre mãos.
+Sacar da mesa só move saldo para a Carteira, entre mãos.
 """
 import time
 
@@ -96,31 +96,13 @@ def _persistir_fim_da_mao(room):
         carteira.sincronizar(conta)   # saldo_fichas/guardado na carteira_poker
 
 
-def _unificar_saldo_na_mesa(room, player, conta):
-    """Um saldo só: saldo antigo "guardado fora da mesa" volta
-    sozinho para a pilha entre uma mão e outra (a interface de
-    saque/fora da mesa foi removida; ninguém fica com saldo
-    preso sem botão). Total não muda: só junta no mesmo lugar."""
-    if not conta or room["street"] not in ("aguardando", "showdown"):
-        return
-    perfil = conta["perfil"]
-    guardado = int(perfil.get("guardado", 0) or 0)
-    if guardado <= 0:
-        return
-    player["chips"] += guardado
-    perfil["guardado"] = 0
-    perfil["saldo"] = player["chips"] + player.get("recompra_pendente", 0)
-    banco.get_banco().salvar_conta(conta)
-    carteira.sincronizar(conta)
-
 
 def _minhas_fichas(room, player):
     """Foto ao vivo do saldo de quem está olhando a mesa.
 
-    Um saldo só. Total = pilha na mesa + tudo que já foi apostado
-    nesta mão (está no pote) + recompra pendente (+ saldo antigo
-    guardado, que volta sozinho pra pilha entre mãos).
-    Disponível = pilha + recompra pendente (SEM o
+    Um saldo só. Total = saldo sacado na Carteira + pilha na mesa
+    + tudo que já foi apostado nesta mão (está no pote) + recompra
+    pendente. Disponível = sacado + pilha + recompra (SEM o
     apostado, que já saiu da mão e está no pote). É o disponível
     que o saldo do topo mostra: apostou R$ 2,00 de R$ 10,00, o topo
     desce pra R$ 8,00 na hora; ganhou a mão, sobe com o prêmio;
@@ -130,7 +112,6 @@ def _minhas_fichas(room, player):
     if not player or player["is_bot"] or not player.get("usuario"):
         return None
     conta = banco.get_banco().buscar_conta(player["usuario"])
-    _unificar_saldo_na_mesa(room, player, conta)
     guardado = int(conta["perfil"].get("guardado", 0)) if conta else 0
     carteira_atual = carteira.garantir_carteira(conta) if conta else {}
     pilha = player["chips"]
@@ -138,9 +119,11 @@ def _minhas_fichas(room, player):
     pendente = player.get("recompra_pendente", 0)
     saldo_carteira = carteira_atual.get("saldo_carteira_centavos", 0)
     preco_minimo = min(f["preco_centavos"] for f in FICHAS_LOJA)
-    # Bloqueio sem saldo: só quando não há saldo na mesa/recompra para a
-    # próxima mão e a pessoa não está disputando a mão atual (all-in
-    # com saldo no pote não é "sem saldo").
+    # Bloqueio sem saldo na mesa: só quando não há saldo na
+    # mesa/recompra para a próxima mão e a pessoa não está
+    # disputando a mão atual (all-in com saldo no pote não é
+    # "sem saldo"). Saldo sacado não entra sozinho: a tela manda
+    # levar de volta pela Carteira.
     disputando = bool(player.get("cards")) and not player.get("folded")
     sem_fichas = pilha + pendente <= 0 and not disputando
     bloqueado = sem_fichas and (
@@ -347,7 +330,7 @@ def api_bonus_dia():
 
 @api.route("/api/carteira")
 def api_carteira():
-    """Carteira: saldo em R$, fora da mesa e histórico."""
+    """Carteira: um saldo só em R$, compra, saque e histórico."""
     conta = _exigir_login()
     if not conta:
         return _erro("Entre na sua conta para ver a carteira.", 401)
@@ -584,12 +567,12 @@ def _estado_saque(conta, code=None):
                       "e outra, para não quebrar a regra do poker.")
         elif player["chips"] <= 0:
             motivo = ("Você não tem saldo na mesa para sacar. Compre "
-                      "saldo ou leve de volta o que está fora da mesa.")
+                      "saldo ou leve de volta o saldo sacado.")
         else:
             motivo = ""
     else:
         na_mesa, pode = 0, False
-        guardado = total      # fora da mesa, tudo já está na conta
+        guardado = total      # sem mesa: o saldo está na Carteira
         motivo = ("Você não está sentado em nenhuma mesa agora. Entre "
                   "numa mesa e, entre uma mão e outra, saque daqui.")
     return {
@@ -621,7 +604,7 @@ def api_saque_estado():
 
 @api.route("/api/saque", methods=["POST"])
 def api_saque():
-    """Sacar saldo da mesa -> fora da mesa, na conta.
+    """Sacar saldo da mesa para a Carteira (um saldo só).
 
     Só entre mãos (nunca no meio da mão). O total da conta não muda:
     nenhum saldo é criado nem some. Sem Pix, banco ou dinheiro real.
@@ -648,7 +631,7 @@ def api_saque():
         if valor is None or valor <= 0:
             return _erro("Digite um valor válido, por exemplo 10,00.", 400)
         if valor > disponivel:
-            onde = "fora da mesa" if voltar else "na mesa"
+            onde = "sacado" if voltar else "na mesa"
             return _erro(f"Você só tem {carteira.fmt_brl(disponivel)} "
                          f"{onde}.", 400)
         if voltar:
@@ -678,7 +661,7 @@ def api_saque():
                 f"{carteira.fmt_brl(valor)} de saldo levado de "
                 "volta para a mesa." if voltar else
                 f"{carteira.fmt_brl(valor)} de saldo sacado da mesa "
-                "e guardado fora dela."),
+                "para a sua Carteira."),
             "valor_carteira_centavos": 0,
             "fichas": valor,
             "sala": room["code"],
@@ -688,13 +671,13 @@ def api_saque():
                  + (f"levou {carteira.fmt_brl(valor)} de saldo "
                     "de volta para a mesa." if voltar else
                     f"sacou {carteira.fmt_brl(valor)} de saldo da "
-                    "mesa para fora dela."),
+                    "mesa para a Carteira."),
                  player, "bonus")
         estado = _estado_saque(conta, room["code"])
         estado["mensagem"] = (
             f"Pronto! {carteira.fmt_brl(valor)} de saldo "
             + ("voltou para a mesa." if voltar else
-               "saiu da mesa e ficou guardado fora dela.")
+               "saiu da mesa e ficou na sua Carteira.")
            )
         return jsonify(estado)
 
@@ -763,10 +746,9 @@ def _com_casa_dos_dados(dados):
 def _criar_mesa_numerada(conta, com_casa=True):
     """Cria a próxima Mesa numerada com a conta de anfitriã."""
     perfil = conta["perfil"]
-    # Um saldo só: o saldo inteiro vai para a mesa.
-    perfil["guardado"] = 0
-    banco.get_banco().salvar_conta(conta)
-    na_mesa = max(0, perfil["saldo"])
+    # Um saldo só: para a mesa vai o saldo menos o que foi sacado
+    # (o sacado fica na Carteira até levar de volta).
+    na_mesa = max(0, perfil["saldo"] - int(perfil.get("guardado", 0)))
     return jogo.make_room(
         conta["nome"], na_mesa, usuario=conta["usuario"],
         avatar=perfil["avatar"], foto=perfil["foto"],
@@ -792,11 +774,9 @@ def _sentar(conta, room):
     if erro:
         return None, erro
     perfil = conta["perfil"]
-    perfil["guardado"] = 0
-    banco.get_banco().salvar_conta(conta)
     player = jogo.make_player(
         conta["nome"],
-        chips=max(0, perfil["saldo"]),
+        chips=max(0, perfil["saldo"] - int(perfil.get("guardado", 0))),
         usuario=conta["usuario"], avatar=perfil["avatar"],
         foto=perfil["foto"])
     # mesa já começada (só por convite, com lugar livre):
@@ -905,9 +885,14 @@ def api_iniciar():
         if dados.get("player_id") != room["host_id"]:
             return _erro("Só quem criou a sala inicia a mão.", 403)
         anfitriao = jogo.find_player(room, dados.get("player_id"))
-        if anfitriao:
-            _unificar_saldo_na_mesa(room, anfitriao, _exigir_login())
         if anfitriao and anfitriao["chips"] + anfitriao.get("recompra_pendente", 0) <= 0:
+            conta = _exigir_login()
+            sacado = int(conta["perfil"].get("guardado", 0)) if conta else 0
+            if sacado > 0:
+                return _erro(
+                    "Seu saldo está sacado na Carteira. Leve de "
+                    "volta para a mesa na Carteira ou compre saldo "
+                    "por lá.", 409)
             return _erro(
                 "Você está sem saldo. Para jogar, compre saldo "
                 "na Carteira e depois inicie a mão.", 409)

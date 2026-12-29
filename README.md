@@ -10,7 +10,7 @@ e aposta, pote e saldo na mesa são todos em R$ — sem ficha e sem
 conversão. Comprar é uma coisa só: **comprar saldo** na Carteira
 (pacote + dados + pagamento simulado aprovado, o saldo cai e joga).
 Não há Pix, cartão, depósito real, saque para banco nem prêmio.
-Sacar da mesa só move saldo para fora dela, entre mãos. Jogo de
+Sacar da mesa só move saldo para a Carteira, entre mãos. Jogo de
 cartas para adultos (+18), só por diversão.
 
 ## Como funciona
@@ -81,16 +81,16 @@ cartas para adultos (+18), só por diversão.
   (`touch-action: manipulation`, campos de no mínimo 16px, card de
   confirmação parado); zoom manual com dois dedos continua.
 - **Saldo ao vivo**: painel "Meu saldo" na mesa (na mesa, apostado
-  nesta mão, pote, fora da mesa e meu saldo total) mexendo na hora a
+  nesta mão, pote e meu saldo total) mexendo na hora a
   cada aposta, ganho, perda, compra, bônus e saque, com variação
   (+/-) e resultado líquido da mão no fim. O saldo do topo é o total
-  ao vivo (fora da mesa + na mesa + apostado + recompra pendente) e pisca
+  ao vivo (sacado + na mesa + apostado + recompra pendente) e pisca
   verde/vermelho quando muda. A placa de cada jogador mostra o número
   exato, sem abreviar. Pote pago zera na tela. Uma conta senta numa
   mesa só: criar/entrar em outra entre mãos libera o lugar antigo sem
   duplicar saldo; no meio da mão, bloqueia.
 - **Sacar saldo da mesa**: seção dentro da Carteira com saldo na
-  mesa, fora da mesa e total, valor em R$, sacar tudo, confirmação
+  mesa, sacado e total, valor em R$, sacar tudo, confirmação
   e histórico com data e hora. Só entre uma mão e outra, nunca no
   meio da mão. O saldo total não muda: só sai da mesa e fica na
   conta. Sem Pix, banco nem prêmio.
@@ -131,7 +131,7 @@ online para a família, use o MongoDB abaixo.
 As contas, carteiras e sessões ficam no MongoDB, nas coleções
 **`contas`** (perfil embutido: saldo, foto/avatar, XP, estatísticas),
 **`carteira_poker`** (usuário, `saldo_carteira`/`saldo_carteira_centavos`,
-`guardado` (fora da mesa), histórico de compras/saques simulados e
+`guardado` (saldo sacado), histórico de compras/saques simulados e
 datas no modelo brasileiro), **`sessoes`** (só o hash do token),
 **`admin_poker`** (sessões do painel administrador; a senha fixa
 fica só como hash no servidor),
@@ -158,10 +158,10 @@ senha pelo painel: no servidor fica só o hash seguro dessa senha,
 nunca ela escrita. Cinco senhas erradas seguidas bloqueiam novas
 tentativas por 10 minutos.
 
-No painel dá para ver cada jogador (foto/avatar, saldo, fora da
-mesa, total, última atividade e estado da conta) e, com
+No painel dá para ver cada jogador (foto/avatar, saldo na mesa, sacado,
+total, última atividade e estado da conta) e, com
 confirmação e motivo opcional: adicionar/retirar saldo, zerar o
-fora da mesa e redefinir a senha do
+sacado e redefinir a senha do
 jogador (senha temporária mostrada uma única vez). **Bloquear conta
 exige o motivo real do bloqueio**: o jogador cai na página
 `/bloqueio` vendo esse motivo, sem acesso a lobby, mesa, carteira
