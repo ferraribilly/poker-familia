@@ -41,7 +41,8 @@ def brl(centavos):
 
 
 LOCK = threading.Lock()   # uma trava só: mesas são acessadas por várias pessoas
-ROOMS = {}                # código da sala -> sala (em memória, tempo real)
+ROOMS = {}                # código da sala -> sala (memória; foto salva
+                          # no banco por salas_salvas.py a cada mudança)
 
 
 RANKS = "23456789TJQKA"
