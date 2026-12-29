@@ -31,7 +31,7 @@ import time
 
 from flask import Blueprint, jsonify, make_response, request
 
-from . import banco, carteira, contas, jogo, mercadopago
+from . import banco, carteira, cloudinary_audio, contas, jogo, mercadopago
 
 admin_api = Blueprint("admin_api", __name__)
 
@@ -277,7 +277,8 @@ def api_admin_sair():
 
 def configuracao_admin():
     """Configuração p/ o painel: MP teste/simulação, sem valores."""
-    return {"mercadopago": mercadopago.status_configuracao()}
+    return {"mercadopago": mercadopago.status_configuracao(),
+            "cloudinary": cloudinary_audio.status_configuracao()}
 
 
 @admin_api.route("/api/admin/configuracao")
@@ -332,7 +333,7 @@ def api_admin_salvar_mp():
                     "cifradas no banco. Os valores não aparecem "
                     "aqui; a compra já usa elas se o ambiente "
                     "não tiver as variáveis.",
-        "configuracao": {"mercadopago": status},
+        "configuracao": configuracao_admin(),
         "auditoria": banco.get_banco().listar_auditoria(50)})
 
 
@@ -350,7 +351,68 @@ def api_admin_apagar_mp():
         "ok": True,
         "mensagem": "Credenciais salvas no banco apagadas. "
                     "Variáveis do ambiente, se existirem, continuam.",
-        "configuracao": {"mercadopago": status},
+        "configuracao": configuracao_admin(),
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
+
+@admin_api.route("/api/admin/configuracao/cloudinary", methods=["POST"])
+def api_admin_salvar_cloudinary():
+    """Colar texto ou enviar .txt com credenciais do Cloudinary.
+
+    Salva CIFRADO no banco; resposta nunca traz valores.
+    """
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    texto, origem = "", "texto colado"
+    arquivo = request.files.get("arquivo")
+    if arquivo and arquivo.filename:
+        if not arquivo.filename.lower().endswith(".txt"):
+            return _erro("Envie um arquivo .txt com as credenciais "
+                         "do Cloudinary.", 400)
+        bruto = arquivo.read(cloudinary_audio.TXT_MAX_BYTES + 1)
+        if len(bruto) > cloudinary_audio.TXT_MAX_BYTES:
+            return _erro("Arquivo grande demais (máximo 64 KB).", 400)
+        try:
+            texto = bruto.decode("utf-8")
+        except UnicodeDecodeError:
+            return _erro("Não consegui ler o .txt (UTF-8).", 400)
+        origem = "upload de txt"
+    else:
+        dados = request.get_json(force=True, silent=True) or {}
+        texto = str(dados.get("texto") or "")
+    if not texto.strip():
+        return _erro("Cole as credenciais do Cloudinary ou envie "
+                     "o .txt.", 400)
+    try:
+        cloudinary_audio.salvar_credenciais(texto, origem)
+    except cloudinary_audio.ErroCloudinary as exc:
+        return _erro(str(exc), 400)
+    auditar("configuracao_cloudinary", None,
+            "Credenciais do Cloudinary salvas pelo administrador "
+            f"({origem}), cifradas no banco.")
+    return jsonify({
+        "ok": True,
+        "mensagem": "Credenciais do Cloudinary salvas cifradas no "
+                    "banco. Áudio das mensagens ligado.",
+        "configuracao": configuracao_admin(),
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
+@admin_api.route("/api/admin/configuracao/cloudinary/apagar",
+                 methods=["POST"])
+def api_admin_apagar_cloudinary():
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    cloudinary_audio.apagar_credenciais_salvas()
+    auditar("configuracao_cloudinary", None,
+            "Credenciais do Cloudinary salvas no banco apagadas "
+            "pelo administrador.")
+    return jsonify({
+        "ok": True,
+        "mensagem": "Credenciais do Cloudinary salvas apagadas. "
+                    "Variáveis do ambiente, se existirem, continuam.",
+        "configuracao": configuracao_admin(),
         "auditoria": banco.get_banco().listar_auditoria(50)})
 
 
