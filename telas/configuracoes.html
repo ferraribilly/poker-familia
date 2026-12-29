@@ -24,7 +24,7 @@
           title="Alternar entre a versão para computador e a versão celular"><svg class="icone" aria-hidden="true"><use href="#i-monitor"></use></svg> Versão para Computador</button>
   <div id="notificacoes-config" class="baixar-app-config">
     <p class="texto"><strong>Notificações</strong><br>
-    <span id="notificacoes-config-ajuda">Ative para receber uma notificação quando sacar via Pix, com o valor e o saldo depois.</span></p>
+    <span id="notificacoes-config-ajuda">Ative para receber uma notificação quando sacar via Pix, só com o valor e o ID do saque.</span></p>
     <button id="btn-notificacoes-config" class="btn-instalar" type="button">Ativar notificações</button>
   </div>
   <div id="baixar-app-config" class="baixar-app-config">
@@ -37,4 +37,4 @@
   não usa voz falada.</p>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/configuracoes.js?v=20261229-push-saque"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/configuracoes.js?v=20261229-push-so-valor-id"></script>{% endblock %}

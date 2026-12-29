@@ -87,6 +87,7 @@ def perfil_limpo(dados=None, base=None):
                 continue
             try:
                 saques.append({
+                    "id": str(item.get("id", ""))[:20],
                     "tipo": (item.get("tipo") if item.get("tipo") in
                              ("saque", "volta", "saque_pix") else "saque"),
                     "valor": max(0, min(100_000_000, int(item.get("valor", 0)))),

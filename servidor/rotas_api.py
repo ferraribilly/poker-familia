@@ -10,6 +10,7 @@ simulado), sem ficha e sem conversão. Saque é retirar saldo via
 chave Pix cadastrada (confirmação simulada): sacou, saiu, o saldo
 total diminui de verdade. Não é mover saldo da mesa pra Carteira.
 """
+import secrets
 import time
 
 from flask import Blueprint, jsonify, make_response, request
@@ -706,7 +707,14 @@ def api_saque():
         saldo_depois = total - valor
         perfil["guardado"] = guardado
         perfil["saldo"] = saldo_depois
+        ids_existentes = {
+            item.get("id") for item in perfil.get("saques", [])
+            if isinstance(item, dict)}
+        saque_id = "SQ-" + secrets.token_hex(4).upper()
+        while saque_id in ids_existentes:
+            saque_id = "SQ-" + secrets.token_hex(4).upper()
         registro = {
+            "id": saque_id,
             "tipo": "saque_pix",
             "valor": valor,
             "sala": room["code"] if room else "",
@@ -721,7 +729,7 @@ def api_saque():
         banco.get_banco().salvar_conta(conta)
         carteira.registrar_saque_pix(
             conta, valor, tipo, mascara,
-            sala=room["code"] if room else "")
+            sala=room["code"] if room else "", saque_id=saque_id)
         if room and player:
             jogo.log(room,
                      f"{player['name']} sacou {carteira.fmt_brl(valor)} "

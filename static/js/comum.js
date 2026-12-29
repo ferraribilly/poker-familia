@@ -543,8 +543,8 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 /* ---------- notificações push do aparelho ----------
    Botão de ativar mora só em Configurações (sem duplicar).
    Com permissão concedida, o saque confirmado dispara uma
-   notificação do sistema (service worker) com valor e saldo
-   depois, mesmo com a tela em segundo plano. Permissão negada
+   notificação do sistema (service worker) só com o valor do
+   saque e o ID do saque, mesmo com a tela em segundo plano. Permissão negada
    ou navegador sem suporte: nada quebra — o aviso continua na
    tela (mensagem de sucesso do saque). Nunca pede permissão
    sozinho: só no toque do botão em Configurações. */
@@ -585,23 +585,23 @@ function pintarBotaoNotificacoes() {
   const ajuda = document.getElementById("notificacoes-config-ajuda");
   if (ajuda) {
     ajuda.textContent = estado === "granted"
-      ? "Quando você sacar via Pix, chega uma notificação com o valor e o saldo depois."
+      ? "Quando você sacar via Pix, chega uma notificação só com o valor e o ID do saque."
       : estado === "denied"
         ? "Para ativar, libere as notificações deste site nas configurações do navegador. Sem isso, o aviso do saque aparece só na tela."
-        : "Ative para receber uma notificação quando sacar via Pix, com o valor e o saldo depois.";
+        : "Ative para receber uma notificação quando sacar via Pix, só com o valor e o ID do saque.";
   }
 }
-/* Dispara a notificação do saque (valor + saldo depois).
+/* Dispara a notificação do saque: SÓ valor + ID, mais nada.
    Devolve true se notificou; false = permissão negada/sem
    suporte, e quem chamou mantém o aviso na tela. */
-async function notificarSaque(valorCentavos, saldoDepoisCentavos) {
-  if (estadoNotificacoes() !== "granted") return false;
-  const titulo = "Saque Pix confirmado";
+async function notificarSaque(valorCentavos, saqueId) {
+  if (estadoNotificacoes() !== "granted" || !saqueId) return false;
+  const titulo = fmtBRL(valorCentavos);
   const opcoes = {
-    body: `Você sacou ${fmtBRL(valorCentavos)}. Saldo depois: ${fmtBRL(saldoDepoisCentavos)}.`,
+    body: `ID: ${saqueId}`,
     icon: "/static/icons/pix-192.png",
     badge: "/static/icons/pix-192.png",
-    tag: "poker-saque",
+    tag: `poker-saque-${saqueId}`,
     data: { url: "/carteira" },
   };
   try {

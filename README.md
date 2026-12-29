@@ -93,7 +93,8 @@ cartas para adultos (+18), só por diversão.
 - **Sacar via Pix**: seção dentro da Carteira com saldo, disponível
   para saque, saldo depois, chave Pix cadastrada só mascarada e
   editável, valor em R$, sacar tudo, confirmação simulada e
-  histórico com data e hora. Sacou, saiu: o valor baixa do saldo
+  histórico com ID do saque, data e hora. A notificação push do
+  saque mostra só o valor e o ID do saque. Sacou, saiu: o valor baixa do saldo
   total de verdade. Só entre uma mão e outra se estiver sentado.
   Sem transferência Pix real.
 - **Extras**: musiquinha de fundo discreta ligável em

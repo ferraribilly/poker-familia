@@ -77,6 +77,7 @@ function pintarHistorico(historico) {
         <strong>${pix ? "Saque via Pix (simulado)" : "Saque"}:
         -${fmtBRL(item.valor)}</strong>
         <small>${fmtDataHoraBR(item.quando)}${item.sala ? " • Sala " + escapar(item.sala) : ""}
+        ${item.id ? " • ID: " + escapar(item.id) : ""}
         ${item.chave_pix_mascarada ? " • Chave " + escapar(item.chave_pix_mascarada) : ""}
         ${pix ? " • Saldo depois: " + fmtBRL(item.saldo_depois) : ""}</small>
       </span></li>`;
@@ -180,13 +181,14 @@ async function confirmarSaque() {
     el("modal-saque").classList.add("oculto");
     chaveEditada = false;
     pintarEstado(estado);
-    // Notificação push do saque: valor sacado + saldo depois.
+    // Notificação push do saque: só valor + ID do saque.
     // Sem permissão, o aviso de sucesso abaixo continua na tela.
-    const ultimo = (estado.historico || [])[0];
-    const valorSacado = ultimo && ultimo.tipo === "saque_pix"
-      ? ultimo.valor : null;
-    if (valorSacado != null && typeof notificarSaque === "function") {
-      const notificou = await notificarSaque(valorSacado, estado.total);
+    const saque = estado.saque || (estado.historico || [])[0];
+    const valorSacado = saque && saque.tipo === "saque_pix"
+      ? saque.valor : null;
+    if (valorSacado != null && saque.id
+        && typeof notificarSaque === "function") {
+      const notificou = await notificarSaque(valorSacado, saque.id);
       if (!notificou && typeof estadoNotificacoes === "function"
           && estadoNotificacoes() === "denied") {
         toast("Saque confirmado. Notificações bloqueadas: ative em Perfil → Configurações.");

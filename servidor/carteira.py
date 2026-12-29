@@ -140,6 +140,7 @@ def _normalizar(carteira, conta):
                     item.get("telefone_mascarado", ""))[:20],
                 "chave_pix_mascarada": str(
                     item.get("chave_pix_mascarada", ""))[:80],
+                "saque_id": str(item.get("saque_id", ""))[:20],
                 "saldo_carteira_centavos_depois": max(
                     0, _inteiro(item.get("saldo_carteira_centavos_depois"))),
                 "saldo_fichas_depois": max(
@@ -266,6 +267,7 @@ def sincronizar(conta, movimento=None):
                     movimento.get("telefone_mascarado", ""))[:20],
                 "chave_pix_mascarada": str(
                     movimento.get("chave_pix_mascarada", ""))[:80],
+                "saque_id": str(movimento.get("saque_id", ""))[:20],
                 "saldo_carteira_centavos_depois":
                     carteira["saldo_carteira_centavos"],
                 "saldo_fichas_depois": max(
@@ -515,7 +517,8 @@ def resolver_chave_pix(conta, chave):
     return tipo, mascara, None
 
 
-def registrar_saque_pix(conta, valor_centavos, tipo, mascara, sala=""):
+def registrar_saque_pix(conta, valor_centavos, tipo, mascara, sala="",
+                        saque_id=""):
     """Grava chave Pix mascarada + saída no histórico da carteira.
 
     Quem chama já baixou o saldo do perfil: sacou, saiu. Aqui o
@@ -541,6 +544,7 @@ def registrar_saque_pix(conta, valor_centavos, tipo, mascara, sala=""):
             "pacote": "", "itens": [], "sala": str(sala or "")[:12],
             "chave": "", "cpf_mascarado": "", "telefone_mascarado": "",
             "chave_pix_mascarada": str(mascara or "")[:80],
+            "saque_id": str(saque_id or "")[:20],
             "saldo_carteira_centavos_depois": saldo_depois,
             "saldo_fichas_depois": saldo_depois,
             "guardado_depois": max(
