@@ -373,7 +373,7 @@ def start_hand(room):
 def schedule_bot(room):
     if room["street"] not in ("aguardando", "showdown") and 0 <= room["turn"] < len(room["players"]):
         if room["players"][room["turn"]]["is_bot"]:
-            room["bot_due"] = time.time() + 0.9
+            room["bot_due"] = time.time() + 0.6  # rua abre sem demora
 
 
 def _fechar_contas_da_mao(room):
