@@ -713,6 +713,40 @@ rep = abastece_cli.post("/api/loja/comprar", json={
     **DADOS_COMPRA, "itens": {"saldo-10": 1}, "chave_idempotencia": "direta-1"}).get_json()
 check("clique duplo compra de saldo não credita duas vezes",
       rep["repetida"] and rep["saldo"] == 2000)
+# dados da compra salvos na conta: próxima vem preenchida
+dados_salvos = direta["carteira"]["dados_compra"]
+check("compra salva nome/telefone e CPF só mascarado p/ próxima",
+      dados_salvos == {"nome": "Teste Silva",
+                       "cpf_mascarado": "***.***.***-25",
+                       "telefone": "(16) 99999-8888",
+                       "telefone_mascarado": "(16) *****-8888",
+                       "salvo": True}
+      and "52998224725" not in open(os.environ["POKER_DATA_FILE"],
+                                    encoding="utf-8").read())
+html_salvos = abastece_cli.get("/carteira").get_data(as_text=True)
+check("tela da próxima compra traz dados salvos p/ preencher",
+      "Teste Silva" in html_salvos and "***.***.***-25" in html_salvos
+      and "(16) 99999-8888" in html_salvos
+      and "preencherDadosCompraSalvos" in js_loja)
+# segunda compra só com o que veio preenchido (CPF na máscara)
+segunda = abastece_cli.post("/api/loja/comprar", json={
+    "nome": dados_salvos["nome"], "cpf": dados_salvos["cpf_mascarado"],
+    "telefone": dados_salvos["telefone"],
+    "itens": {"saldo-3": 1}, "chave_idempotencia": "direta-2"})
+check("segunda compra com dados preenchidos credita sem redigitar CPF",
+      segunda.status_code == 200 and segunda.get_json()["saldo"] == 2300)
+# editável: nome/telefone novos passam a ser os salvos
+editada = abastece_cli.post("/api/loja/comprar", json={
+    "nome": "Teste Souza", "cpf": "***.***.***-25",
+    "telefone": "(16) 98888-7777",
+    "itens": {"saldo-3": 1}, "chave_idempotencia": "direta-3"}).get_json()
+check("dados editados na compra viram os novos salvos",
+      editada["saldo"] == 2600
+      and editada["carteira"]["dados_compra"]["nome"] == "Teste Souza"
+      and editada["carteira"]["dados_compra"]["telefone"]
+      == "(16) 98888-7777"
+      and editada["carteira"]["dados_compra"]["cpf_mascarado"]
+      == "***.***.***-25")
 
 # ---------------------------------------------------------- PWA e arquivos
 manifest = anon.get("/manifest.json")
