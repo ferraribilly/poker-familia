@@ -729,8 +729,8 @@ def api_saque():
                      player, "bonus")
         estado = _estado_saque(conta, room["code"] if room else None)
         estado["mensagem"] = (
-            f"Saque Pix simulado confirmado: {carteira.fmt_brl(valor)} "
-            f"para a chave {mascara}. Sacou, saiu — seu saldo agora é "
+            f"Você sacou {carteira.fmt_brl(valor)} via Pix para a "
+            f"chave {mascara}. Seu saldo agora é "
             f"{carteira.fmt_brl(saldo_depois)}.")
         estado["saque"] = registro
         return jsonify(estado)
