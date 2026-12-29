@@ -507,14 +507,26 @@ function desenhar(estado) {
   if (comecouMinhaVez) somCurto(990);
   eraMinhaVez = estado.my_turn;
   if (estado.my_turn) {
+    // Sem saldo para cobrir a aposta NÃO é "igualar" o valor cheio:
+    // só dá all-in com o que tem (concorrendo à parte do pote que
+    // cobriu) ou desistir. Nunca paga além do saldo.
+    const curtoParaIgualar = estado.to_call > estado.my_chips;
+    const igualarEhAllin = estado.to_call > 0
+      && estado.to_call >= estado.my_chips;
     document.getElementById("sua-vez").textContent =
-      `Sua vez! ${estado.to_call > 0
-        ? `Para continuar, iguale ${fmtBRL(estado.to_call)}.`
-        : "Ninguém apostou: pode passar ou apostar (mínimo R$ 1,00)."}`;
+      `Sua vez! ${curtoParaIgualar
+        ? `A aposta é ${fmtBRL(estado.to_call)} e você só tem `
+          + `${fmtBRL(estado.my_chips)}: all-in de `
+          + `${fmtBRL(estado.my_chips)} ou desistir.`
+        : estado.to_call > 0
+          ? `Para continuar, iguale ${fmtBRL(estado.to_call)}.`
+          : "Ninguém apostou: pode passar ou apostar (mínimo R$ 1,00)."}`;
     document.getElementById("btn-check").disabled = estado.to_call > 0;
     const btnCall = document.getElementById("btn-call");
     btnCall.disabled = estado.to_call === 0;
-    btnCall.textContent = estado.to_call > 0 ? `Igualar ${fmtBRL(estado.to_call)}` : "Igualar";
+    btnCall.textContent = igualarEhAllin
+      ? `ALL-IN ${fmtBRL(estado.my_chips)}`
+      : estado.to_call > 0 ? `Igualar ${fmtBRL(estado.to_call)}` : "Igualar";
     const campo = document.getElementById("raise-valor");
     if (raiseCentavos() < estado.min_raise_to) {
       campo.value = (estado.min_raise_to / 100).toFixed(2);
@@ -522,14 +534,18 @@ function desenhar(estado) {
     campo.min = (estado.min_raise_to / 100).toFixed(2);
     // All-in incompleto não reabre a aposta para quem já agiu:
     // nesse caso só igualar ou desistir (regra do poker real).
+    // E quem não cobre nem a aposta atual não tem como aumentar.
     const eu = estado.players.find((p) => p.mine);
     const meuTotalAllin = (eu ? eu.bet : 0) + estado.my_chips;
-    const semAumentar = estado.pode_aumentar === false;
+    const semAumentar = estado.pode_aumentar === false
+      || meuTotalAllin <= estado.current_bet;
     document.getElementById("btn-raise").disabled = semAumentar;
     campo.disabled = semAumentar;
-    document.getElementById("btn-allin").disabled =
-      semAumentar && meuTotalAllin > estado.current_bet;
-    if (semAumentar) {
+    // Igualar já sendo all-in: o botão ALL-IN separado seria o
+    // mesmo valor repetido, então fica desligado.
+    document.getElementById("btn-allin").disabled = igualarEhAllin
+      || (semAumentar && meuTotalAllin > estado.current_bet);
+    if (estado.pode_aumentar === false && !curtoParaIgualar) {
       document.getElementById("sua-vez").textContent +=
         " O all-in incompleto não reabriu a aposta: só igualar ou desistir.";
     }
