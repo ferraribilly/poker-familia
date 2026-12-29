@@ -25,5 +25,11 @@ document.addEventListener("DOMContentLoaded", () => {
     salvar();
     if (musica.checked) iniciarMusica();  // reaplica o volume na hora
   });
-  [som, animacao, chat].forEach((el) => el.addEventListener("change", salvar));
+  som.addEventListener("change", () => {
+    salvar();
+    // Som geral desligado cala o ambiente na hora; religado, volta
+    // se o interruptor da música também estiver ligado.
+    if (som.checked && musica.checked) iniciarMusica(); else pararMusica();
+  });
+  [animacao, chat].forEach((el) => el.addEventListener("change", salvar));
 });
