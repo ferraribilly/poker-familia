@@ -180,6 +180,18 @@ async function confirmarSaque() {
     el("modal-saque").classList.add("oculto");
     chaveEditada = false;
     pintarEstado(estado);
+    // Notificação push do saque: valor sacado + saldo depois.
+    // Sem permissão, o aviso de sucesso abaixo continua na tela.
+    const ultimo = (estado.historico || [])[0];
+    const valorSacado = ultimo && ultimo.tipo === "saque_pix"
+      ? ultimo.valor : null;
+    if (valorSacado != null && typeof notificarSaque === "function") {
+      const notificou = await notificarSaque(valorSacado, estado.total);
+      if (!notificou && typeof estadoNotificacoes === "function"
+          && estadoNotificacoes() === "denied") {
+        toast("Saque confirmado. Notificações bloqueadas: ative em Perfil → Configurações.");
+      }
+    }
     sucesso.textContent = estado.mensagem || "Saque Pix confirmado.";
     sucesso.classList.remove("oculto");
     sucesso.scrollIntoView({ behavior: "smooth", block: "center" });
