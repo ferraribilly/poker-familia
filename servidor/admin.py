@@ -31,7 +31,7 @@ import time
 
 from flask import Blueprint, jsonify, make_response, request
 
-from . import banco, carteira, contas, jogo
+from . import banco, carteira, contas, jogo, mercadopago
 
 admin_api = Blueprint("admin_api", __name__)
 
@@ -275,6 +275,18 @@ def api_admin_sair():
     return resp
 
 
+def configuracao_admin():
+    """Configuração p/ o painel: MP teste/simulação, sem valores."""
+    return {"mercadopago": mercadopago.status_configuracao()}
+
+
+@admin_api.route("/api/admin/configuracao")
+def api_admin_configuracao():
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    return jsonify({"ok": True, "configuracao": configuracao_admin()})
+
+
 @admin_api.route("/api/admin/jogadores")
 def api_admin_jogadores():
     if not _exigir_admin():
@@ -292,6 +304,7 @@ def api_admin_jogadores():
             "bloqueados": sum(1 for j in jogadores if j["bloqueada"]),
         },
         "auditoria": banco.get_banco().listar_auditoria(50),
+        "configuracao": configuracao_admin(),
     })
 
 
