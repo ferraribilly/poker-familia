@@ -55,9 +55,9 @@ def perfil_limpo(dados=None, base=None):
     Perfil = saldo TOTAL em centavos de R$ (começa R$ 10,00:
     entra comprando com a carteira simulada), XP, estatísticas, avatar
     pronto escolhido, foto (data URI pequena ou vazio), dia do último
-    bônus, o que está SACADO na conta (saiu da mesa pelo saque)
-    e o histórico de saques simulados. O total nunca muda no saque:
-    o saldo só sai da mesa e fica na Carteira.
+    bônus, o saldo ainda fora da pilha (guardado, modelo antigo)
+    e o histórico de saques Pix simulados. Saque Pix baixa o saldo
+    total de verdade: sacou, saiu.
     """
     dados = dados if isinstance(dados, dict) else {}
     base = base if isinstance(base, dict) else {}
@@ -87,11 +87,15 @@ def perfil_limpo(dados=None, base=None):
                 continue
             try:
                 saques.append({
-                    "tipo": "saque" if item.get("tipo") != "volta" else "volta",
+                    "tipo": (item.get("tipo") if item.get("tipo") in
+                             ("saque", "volta", "saque_pix") else "saque"),
                     "valor": max(0, min(100_000_000, int(item.get("valor", 0)))),
                     "sala": str(item.get("sala", ""))[:12],
                     "mesa_depois": max(0, int(item.get("mesa_depois", 0))),
                     "guardado_depois": max(0, int(item.get("guardado_depois", 0))),
+                    "saldo_depois": max(0, int(item.get("saldo_depois", 0))),
+                    "chave_pix_mascarada": str(
+                        item.get("chave_pix_mascarada", ""))[:80],
                     "quando": max(0, int(item.get("quando", 0))),
                 })
             except (TypeError, ValueError):
