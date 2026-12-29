@@ -287,6 +287,73 @@ def api_admin_configuracao():
     return jsonify({"ok": True, "configuracao": configuracao_admin()})
 
 
+@admin_api.route("/api/admin/configuracao/mercadopago",
+                 methods=["POST"])
+def api_admin_salvar_mp():
+    """Colar texto ou enviar .txt com as credenciais MP de teste.
+
+    Salva CIFRADO no banco (Mongo); a resposta nunca traz valores,
+    só o estado Configurada/Faltando. Upload: só .txt, até 64 KB.
+    """
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    texto, origem = "", "texto colado"
+    arquivo = request.files.get("arquivo")
+    if arquivo and arquivo.filename:
+        if not arquivo.filename.lower().endswith(".txt"):
+            return _erro("Envie um arquivo .txt com as credenciais "
+                         "do Mercado Pago.", 400)
+        bruto = arquivo.read(mercadopago.TXT_MAX_BYTES + 1)
+        if len(bruto) > mercadopago.TXT_MAX_BYTES:
+            return _erro("Arquivo grande demais (máximo 64 KB). "
+                         "Envie só o .txt das credenciais.", 400)
+        try:
+            texto = bruto.decode("utf-8")
+        except UnicodeDecodeError:
+            return _erro("Não consegui ler o .txt (precisa ser texto "
+                         "UTF-8).", 400)
+        origem = "upload de txt"
+    else:
+        dados = request.get_json(force=True, silent=True) or {}
+        texto = str(dados.get("texto") or "")
+    if not texto.strip():
+        return _erro("Cole o retorno do Mercado Pago ou envie o "
+                     ".txt das credenciais.", 400)
+    try:
+        status = mercadopago.salvar_credenciais(texto, origem)
+    except mercadopago.ErroMercadoPago as exc:
+        return _erro(str(exc), 400)
+    auditar("configuracao_mercadopago", None,
+            "Credenciais de teste do Mercado Pago salvas pelo "
+            f"administrador ({origem}), cifradas no banco.")
+    return jsonify({
+        "ok": True,
+        "mensagem": "Credenciais de teste do Mercado Pago salvas "
+                    "cifradas no banco. Os valores não aparecem "
+                    "aqui; a compra já usa elas se o ambiente "
+                    "não tiver as variáveis.",
+        "configuracao": {"mercadopago": status},
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
+@admin_api.route("/api/admin/configuracao/mercadopago/apagar",
+                 methods=["POST"])
+def api_admin_apagar_mp():
+    """Apaga as credenciais salvas (as do ambiente não são tocadas)."""
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    status = mercadopago.apagar_credenciais_salvas()
+    auditar("configuracao_mercadopago", None,
+            "Credenciais de teste do Mercado Pago salvas no banco "
+            "apagadas pelo administrador.")
+    return jsonify({
+        "ok": True,
+        "mensagem": "Credenciais salvas no banco apagadas. "
+                    "Variáveis do ambiente, se existirem, continuam.",
+        "configuracao": {"mercadopago": status},
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
 @admin_api.route("/api/admin/jogadores")
 def api_admin_jogadores():
     if not _exigir_admin():
