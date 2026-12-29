@@ -268,7 +268,41 @@ function atualizarSaldoTopo(total) {
   }
   ultimoSaldoTopo = valor;
   el.textContent = `${fmtBRL(valor)}`;
+  ["saldo-lobby", "saldo-loja", "saldo-perfil"].forEach((id) => {
+    const outro = document.getElementById(id);
+    if (outro) outro.textContent = fmtBRL(valor);
+  });
 }
+
+/* ---------- saldo em tempo real ----------
+   Admin ajustou (ou compra/saque caiu em outro aparelho): o saldo
+   muda na tela sem recarregar. Consulta leve a cada 2 segundos,
+   só com a tela visível e fora da mesa (a mesa já consulta o
+   estado da mão a cada 1,5s e mexe o topo por lá). */
+let consultandoSaldo = false;
+async function consultarSaldoTempoReal() {
+  if (!window.CONTA || consultandoSaldo
+      || document.visibilityState === "hidden"
+      || location.pathname.startsWith("/mesa")) return;
+  consultandoSaldo = true;
+  try {
+    const resp = await fetch("/api/conta/saldo",
+      { headers: { "Content-Type": "application/json" } });
+    if (!resp.ok) return;
+    const dados = await resp.json().catch(() => ({}));
+    if (dados.saldo_centavos == null) return;
+    const antes = ultimoSaldoTopo;
+    atualizarSaldoTopo(dados.saldo_centavos);
+    atualizarCarteiraTopo(dados.saldo_total_centavos
+      ?? dados.saldo_centavos);
+    if (antes !== null && Number(dados.saldo_centavos) !== antes) {
+      document.dispatchEvent(new CustomEvent("saldo-atualizado",
+        { detail: dados }));
+    }
+  } catch { /* offline: tenta no próximo ciclo */ }
+  finally { consultandoSaldo = false; }
+}
+window.consultarSaldoTempoReal = consultarSaldoTempoReal;
 
 /* Atualiza o saldo do topo e da carteira (é o mesmo saldo). */
 function atualizarCarteiraTopo(centavos) {
@@ -649,6 +683,13 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#btn-notificacoes-config")?.addEventListener("click", ativarNotificacoes);
   if (!Prefs.ler().animacao) document.body.classList.add("sem-animacao");
   if (window.CONTA) {
+    consultarSaldoTempoReal();
+    setInterval(consultarSaldoTempoReal, 2000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        consultarSaldoTempoReal();
+      }
+    });
     sincronizarBackupLocal();
     setInterval(sincronizarBackupLocal, 20000);
     document.addEventListener("visibilitychange", () => {
