@@ -44,6 +44,25 @@ function escolhaDoBotao(btn) {
                      quantidade: 1, precoCentavos: preco, fichasUnitarias: preco }],
            totalCentavos: preco, totalFichas: preco };
 }
+/* Dados da última compra salvos na conta: próxima já vem
+   preenchida (CPF só mascarado). Editável: digitou por cima,
+   vale o novo. Só preenche campo vazio, sem apagar edição. */
+function preencherDadosCompraSalvos(forcar = false) {
+  const dados = window.CONTA?.carteira?.dados_compra;
+  if (!dados?.salvo) return;
+  const campos = [["pag-nome", dados.nome],
+                  ["pag-cpf", dados.cpf_mascarado],
+                  ["pag-telefone", dados.telefone]];
+  campos.forEach(([id, valor]) => {
+    const campo = document.getElementById(id);
+    if (campo && valor && (forcar || !campo.value.trim())) {
+      campo.value = valor;
+    }
+  });
+  const aviso = document.getElementById("dados-salvos-aviso");
+  if (aviso) aviso.classList.remove("oculto");
+}
+
 function atualizarPainelCompra() {
   const saldo = saldoCarteiraCentavos();
   atualizarCarteiraTopo(saldo);
@@ -150,6 +169,7 @@ function abrirConfirmacao(escolha) {
   confirmar.disabled = false;
   confirmar.textContent = "Gerar pagamento e comprar";
   document.getElementById("modal-cancelar").textContent = "Cancelar";
+  preencherDadosCompraSalvos();   // próxima compra já preenchida
   // Tira o foco do campo/botão antes de abrir: sem foco, o
   // navegador não dá zoom nem rola a tela sozinho. O card abre
   // parado, sem animação de escala, e o fundo fica travado.
@@ -177,7 +197,10 @@ async function confirmarCompra() {
     const nome = document.getElementById("pag-nome")?.value.trim() || "";
     const cpf = document.getElementById("pag-cpf")?.value.trim() || "";
     const telefone = document.getElementById("pag-telefone")?.value.trim() || "";
-    if (nome.split(/\s+/).filter(Boolean).length < 2 || cpf.replace(/\D/g, "").length !== 11
+    const cpfSalvoMascarado = cpf.includes("*")
+      && window.CONTA?.carteira?.dados_compra?.cpf_mascarado;
+    if (nome.split(/\s+/).filter(Boolean).length < 2
+        || (!cpfSalvoMascarado && cpf.replace(/\D/g, "").length !== 11)
         || telefone.replace(/\D/g, "").length < 10) {
       throw new Error("Preencha nome completo, CPF e telefone com DDD pra gerar o pagamento.");
     }
@@ -188,6 +211,7 @@ async function confirmarCompra() {
       chave_idempotencia: chaveConfirmacao,
     });
     window.CONTA = dados.conta;
+    preencherDadosCompraSalvos(true);  // fica salvo p/ próxima
     const sucesso = document.getElementById("modal-sucesso");
     sucesso.textContent = dados.mensagem;
     sucesso.classList.remove("oculto");
@@ -223,6 +247,11 @@ async function confirmarCompra() {
 
 document.addEventListener("DOMContentLoaded", () => {
   atualizarPainelCompra();
+  preencherDadosCompraSalvos();
+  // CPF mascarado: tocou p/ trocar, seleciona tudo e digita o novo.
+  document.getElementById("pag-cpf")?.addEventListener("focus", (e) => {
+    if (e.target.value.includes("*")) e.target.select();
+  });
   document.querySelectorAll("[data-comprar-valor]").forEach((btn) =>
     btn.addEventListener("click", () => abrirConfirmacao(escolhaDoBotao(btn))));
   document.getElementById("modal-cancelar")
