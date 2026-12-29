@@ -604,10 +604,14 @@ code_f, host_f = sala_f["code"], sala_f["player_id"]
 estado_f = fichas_cli.post("/api/iniciar", json={
     "code": code_f, "player_id": host_f}).get_json()
 mf = estado_f["minhas_fichas"]
-check("meu saldo ao vivo: total = fora + mesa + apostado",
-      estado_f["saldo_topo"] == mf["total"] == 2000
+check("saldo topo vivo: disponível sem apostado (blind já desce)",
+      mf["total"] == 2000
       and mf["total"] == mf["guardado_na_conta"] + mf["pilha"]
-      + mf["apostado_na_mao"] + mf["recompra_pendente"])
+      + mf["apostado_na_mao"] + mf["recompra_pendente"]
+      and mf["disponivel"] == mf["guardado_na_conta"] + mf["pilha"]
+      + mf["recompra_pendente"]
+      and estado_f["saldo_topo"] == mf["disponivel"]
+      == mf["total"] - mf["apostado_na_mao"])
 check("criar outra sala no meio da mão é bloqueado (não duplica saldo)",
       fichas_cli.post("/api/criar-sala", json={}).status_code == 409)
 room_f = jogo.ROOMS[code_f]
@@ -622,6 +626,7 @@ for _ in range(300):
         break
     if estado_f["my_turn"]:
         antes_f = estado_f["minhas_fichas"]
+        topo_antes_f = estado_f["saldo_topo"]
         acao_f = "call" if estado_f["to_call"] > 0 else "check"
         estado_f = fichas_cli.post("/api/acao", json={
             "code": code_f, "player_id": host_f, "action": acao_f}).get_json()
@@ -631,16 +636,24 @@ for _ in range(300):
                 depois_f["pilha"] == antes_f["pilha"] - estado_f["my_total_bet"]
                 + antes_f["apostado_na_mao"]
                 and depois_f["apostado_na_mao"] > antes_f["apostado_na_mao"]
-                and depois_f["total"] == antes_f["total"])
-check("apostar tira da pilha, põe no apostado e o total confere",
+                and depois_f["total"] == antes_f["total"]
+                # topo DESCE o valor apostado na hora (print: R$ 10
+                # apostando R$ 2 tem que mostrar R$ 8, não R$ 10)
+                and estado_f["saldo_topo"] == depois_f["disponivel"]
+                == topo_antes_f - (depois_f["apostado_na_mao"]
+                                   - antes_f["apostado_na_mao"])
+                and estado_f["saldo_topo"] < topo_antes_f)
+check("apostar desce saldo do topo na hora, total do painel confere",
       apostou_e_mexeu)
 check("fim da mão: pote pago zera na tela (não fica cheio)",
       estado_f["street"] == "showdown" and estado_f["pot"] == 0)
 mf = estado_f["minhas_fichas"]
-check("resultado da mão = ganhou - investiu, e saldo da conta = total",
+check("fim da mão: topo = disponível final (ganho sobe, perda desce)",
       mf["resultado_mao"] == mf["ganhou_mao"] - mf["investido_mao"]
+      and mf["disponivel"] == 2000 + mf["resultado_mao"]
       and fichas_cli.get("/api/conta/eu").get_json(
-      )["conta"]["perfil"]["saldo"] == mf["total"] == estado_f["saldo_topo"])
+      )["conta"]["perfil"]["saldo"] == mf["disponivel"]
+      == estado_f["saldo_topo"])
 check("histórico registra meu ganho/perda da mão",
       estado_f["history"][0]["resultados"]["Fichas"] == mf["resultado_mao"]
       and any("resultado da mão" in ev["texto"]
