@@ -1832,4 +1832,77 @@ admin_html = open("telas/admin.html", encoding="utf-8").read()
 check("admin tem seção Configuração na tela",
       'id="admin-configuracao"' in admin_html
       and "Configuração" in admin_html)
+# Credenciais MP pelo admin: colar texto ou upload de txt, salvo
+# cifrado no banco (Mongo em produção; aqui o banco de teste),
+# nunca devolvendo valores; ambiente tem prioridade.
+import io as _io
+_txt_mp = ('{"access_token": "TEST-1111111111111111-010100-'
+           'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-111111111", '
+           '"public_key": "TEST-bbbbbbbb-2222-3333-4444-'
+           '555555555555", "token_type": "bearer"}')
+check("MP txt admin: sem login não salva",
+      app.test_client().post(
+          "/api/admin/configuracao/mercadopago",
+          json={"texto": _txt_mp}).status_code == 401)
+resp_txt = adm_cfg.post("/api/admin/configuracao/mercadopago",
+                        json={"texto": _txt_mp})
+cfg_txt = resp_txt.get_json()["configuracao"]["mercadopago"]
+check("MP txt admin: colar retorno salva e ativa sem mostrar valores",
+      resp_txt.status_code == 200 and cfg_txt["modo"] == "teste"
+      and cfg_txt["ativo"] and cfg_txt["salvas_no_banco"]
+      and all(v["configurada"] and v["fonte"] == "salva no banco"
+              for v in cfg_txt["variaveis"])
+      and "aaaaaaaaaaaaaaaa" not in resp_txt.get_data(as_text=True)
+      and "bbbbbbbb" not in resp_txt.get_data(as_text=True)
+      and mp_mod.ativo())
+from servidor import banco as _banco_mod
+_doc_cfg = _banco_mod.get_banco().buscar_configuracao()
+check("MP txt admin: no banco fica cifrado, nunca em claro",
+      _doc_cfg and "aaaaaaaaaaaaaaaa" not in str(_doc_cfg)
+      and "bbbbbbbb" not in str(_doc_cfg)
+      and bool(_doc_cfg.get("access_token_cifrado")))
+check("MP txt admin: texto sem credenciais é recusado",
+      adm_cfg.post("/api/admin/configuracao/mercadopago",
+                   json={"texto": "nada aqui"}).status_code == 400)
+resp_up = adm_cfg.post(
+    "/api/admin/configuracao/mercadopago",
+    data={"arquivo": (_io.BytesIO(
+        b"MP_ACCESS_TOKEN_TESTE=TEST-9999999999999999-020200-"
+        b"cccccccccccccccccccccccccccccccc-999999999\n"
+        b"MP_PUBLIC_KEY_TESTE=TEST-dddddddd-7777-8888-9999-"
+        b"000000000000\n"), "credenciais.txt")},
+    content_type="multipart/form-data")
+check("MP txt admin: upload de txt salva e troca as salvas",
+      resp_up.status_code == 200
+      and resp_up.get_json()["configuracao"]["mercadopago"]["ativo"]
+      and "cccccccc" not in resp_up.get_data(as_text=True)
+      and mp_mod.access_token().startswith("TEST-9999"))
+check("MP txt admin: upload que não é txt é recusado",
+      adm_cfg.post(
+          "/api/admin/configuracao/mercadopago",
+          data={"arquivo": (_io.BytesIO(b"x"), "foto.png")},
+          content_type="multipart/form-data").status_code == 400)
+check("MP txt admin: txt gigante é recusado",
+      adm_cfg.post(
+          "/api/admin/configuracao/mercadopago",
+          data={"arquivo": (_io.BytesIO(b"x" * 70000),
+                             "grande.txt")},
+          content_type="multipart/form-data").status_code == 400)
+os.environ["MP_ACCESS_TOKEN_TESTE"] = "TEST-do-ambiente"
+check("MP txt admin: ambiente tem prioridade sobre o salvo",
+      mp_mod.access_token() == "TEST-do-ambiente")
+os.environ.pop("MP_ACCESS_TOKEN_TESTE", None)
+resp_apaga = adm_cfg.post(
+    "/api/admin/configuracao/mercadopago/apagar", json={})
+check("MP txt admin: apagar salvas volta pra simulação",
+      resp_apaga.status_code == 200
+      and resp_apaga.get_json()["configuracao"]["mercadopago"]
+          ["modo"] == "simulacao"
+      and not mp_mod.ativo())
+_admin_js = open("static/js/admin.js", encoding="utf-8").read()
+check("MP txt admin: tela tem colar, enviar txt e apagar salvas",
+      "admin-mp-texto" in _admin_js
+      and "admin-mp-arquivo" in _admin_js
+      and "btn-admin-mp-apagar" in _admin_js)
+
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
