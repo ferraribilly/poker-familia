@@ -11,6 +11,7 @@ destaque SUA VEZ, música liga/desliga, PWA e camada MongoDB com mock.
 Rode:  python test_poker.py     (não precisa de MongoDB de verdade)
 """
 import io
+import json
 import os
 import tempfile
 
@@ -986,6 +987,64 @@ check("sem botão repetido: criar sala só no início, copiar link só na mesa",
 saude = anon.get("/api/saude").get_json()
 check("saúde indica modo demonstração sem MONGO_URI",
       saude["banco"] == "demonstracao")
+
+# Sem Mongo: conta/saldo guardados no storage do navegador e
+# restaurados ao entrar com a senha depois de reinício (disco novo).
+storage_cli = app.test_client()
+resp_storage = storage_cli.post("/api/conta/registrar", json={
+    "nome": "Storage", "usuario": "storage@familia.com",
+    "senha": "segredo123"})
+snap_storage = resp_storage.get_json().get("backup_local") or {}
+check("sem Mongo registro manda foto da conta p/ storage do aparelho",
+      resp_storage.status_code == 201
+      and resp_storage.get_json().get("modo_local") is True
+      and snap_storage.get("conta", {}).get("perfil", {}).get("saldo") == 1000
+      and "segredo123" not in resp_storage.get_data(as_text=True))
+backup_storage = storage_cli.get("/api/conta/backup-local").get_json()
+check("backup-local devolve foto atual só no modo local",
+      backup_storage.get("modo_local") is True
+      and backup_storage["backup_local"]["conta"]["usuario"]
+      == "storage@familia.com")
+# servidor reiniciou e apagou o disco: arquivo novo, conta some...
+from servidor import banco as _banco_storage
+_arquivo_antes = os.environ["POKER_DATA_FILE"]
+os.environ["POKER_DATA_FILE"] = os.path.join(
+    tempfile.mkdtemp(), "contas.json")
+_banco_storage.reiniciar_banco()
+volta_cli = app.test_client()
+check("reinício sem Mongo: entrar direto falha (disco apagado)",
+      volta_cli.post("/api/conta/entrar", json={
+          "usuario": "storage@familia.com",
+          "senha": "segredo123"}).status_code == 401)
+check("restaurar do aparelho com senha errada recusado",
+      volta_cli.post("/api/conta/restaurar-local", json={
+          "snapshot": snap_storage,
+          "senha": "errada123"}).status_code == 401)
+resp_volta = volta_cli.post("/api/conta/restaurar-local", json={
+    "snapshot": snap_storage, "senha": "segredo123"})
+check("restaurar do aparelho com senha certa volta conta e saldo",
+      resp_volta.status_code == 200
+      and resp_volta.get_json()["conta"]["perfil"]["saldo"] == 1000
+      and volta_cli.get("/api/conta/eu").status_code == 200)
+snap_velho = json.loads(json.dumps(snap_storage))
+snap_velho["conta"]["perfil"]["saldo"] = 999999
+check("snapshot velho não sobrescreve conta que já existe",
+      app.test_client().post("/api/conta/restaurar-local", json={
+          "snapshot": snap_velho, "senha": "segredo123"}
+      ).get_json()["conta"]["perfil"]["saldo"] == 1000)
+os.environ["POKER_DATA_FILE"] = _arquivo_antes
+_banco_storage.reiniciar_banco()
+js_comum_storage = open(os.path.join(
+    os.path.dirname(__file__), "static", "js", "comum.js"),
+    encoding="utf-8").read()
+js_login_storage = open(os.path.join(
+    os.path.dirname(__file__), "static", "js", "login.js"),
+    encoding="utf-8").read()
+check("navegador guarda/restaura conta no localStorage sem Mongo",
+      "poker-conta-local-v1" in js_comum_storage
+      and "sincronizarBackupLocal" in js_comum_storage
+      and "Conta guardada neste aparelho" in js_comum_storage
+      and "/api/conta/restaurar-local" in js_login_storage)
 
 
 # ---------------------------------------------------------- painel administrador
