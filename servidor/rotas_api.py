@@ -33,6 +33,7 @@ def _barrar_conta_bloqueada():
     que mostra o motivo; sair precisa funcionar na página de bloqueio).
     """
     if request.path in ("/api/conta/entrar", "/api/conta/registrar",
+                        "/api/conta/restaurar-local",
                         "/api/conta/sair", "/api/saude"):
         return None
     bloqueada = contas.conta_bloqueada_atual()
@@ -53,8 +54,13 @@ def _exigir_login():
 
 def _resposta_login(conta, token, status=200):
     """Resposta de registrar/entrar já deixando o cookie de sessão."""
-    resp = make_response(jsonify({"ok": True, "token": token,
-                                  "conta": contas.conta_publica(conta)}), status)
+    # Sem Mongo, manda junto a foto da conta p/ o navegador guardar
+    # no storage do aparelho e restaurar depois de reinício.
+    resp = make_response(jsonify({
+        "ok": True, "token": token,
+        "conta": contas.conta_publica(conta),
+        "modo_local": contas.modo_local(),
+        "backup_local": contas.snapshot_local(conta)}), status)
     resp.set_cookie("poker_sessao", token, max_age=SESSION_DAYS * 86400,
                     httponly=True, samesite="Lax",
                     secure=request.is_secure, path="/")
@@ -241,7 +247,48 @@ def api_eu():
                     "carteira": {**publica.get("carteira", {}),
                                  "saldo_fichas": fichas["disponivel"],
                                  "guardado": fichas["guardado_na_conta"]}}
-    return jsonify({"ok": True, "conta": publica})
+    return jsonify({"ok": True, "conta": publica,
+                    "modo_local": contas.modo_local()})
+
+
+@api.route("/api/conta/backup-local")
+def api_backup_local():
+    """Foto atual da conta p/ storage do navegador (só sem Mongo).
+
+    Com Mongo configurado devolve modo_local=False e nenhum dado:
+    quem manda é o banco, aparelho não guarda cópia.
+    """
+    conta = _exigir_login()
+    if not conta:
+        return _erro("Sessão não encontrada. Entre de novo.", 401)
+    return jsonify({"ok": True, "modo_local": contas.modo_local(),
+                    "backup_local": contas.snapshot_local(conta)})
+
+
+@api.route("/api/conta/restaurar-local", methods=["POST"])
+def api_restaurar_local():
+    """Volta a conta guardada no aparelho (só sem Mongo, com senha).
+
+    É o caminho de volta depois que o servidor reinicia e apaga o
+    disco: o navegador manda a foto guardada + a senha digitada.
+    """
+    dados = request.get_json(force=True, silent=True) or {}
+    snapshot = dados.get("snapshot")
+    if not isinstance(snapshot, dict) or len(str(snapshot)) > 900_000:
+        return _erro("Conta guardada neste aparelho não encontrada.", 400)
+    conta, token, erro, status = contas.restaurar_local(
+        snapshot, dados.get("senha"))
+    if erro and status == 403 and conta and token:
+        resp = make_response(jsonify({
+            "error": erro, "bloqueada": True, "redirect": "/bloqueio",
+            "motivo": str(conta.get("bloqueio_motivo") or "")}), 403)
+        resp.set_cookie("poker_sessao", token,
+                        max_age=SESSION_DAYS * 86400, httponly=True,
+                        samesite="Lax", secure=request.is_secure, path="/")
+        return resp
+    if erro:
+        return _erro(erro, status)
+    return _resposta_login(conta, token, status)
 
 
 @api.route("/api/conta/sair", methods=["POST"])
@@ -1000,4 +1047,5 @@ def api_saude():
     """Saúde do sistema: modo do banco (mongodb/demonstração) e salas."""
     db = banco.get_banco()
     return jsonify({"ok": True, "salas": len(jogo.ROOMS),
-                    "banco": db.modo, "erro_mongo": getattr(db, "erro_mongo", "")})
+                    "banco": db.modo, "modo_local": contas.modo_local(),
+                    "erro_mongo": getattr(db, "erro_mongo", "")})
