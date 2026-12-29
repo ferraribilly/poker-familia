@@ -2420,3 +2420,11 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
   html:not(.modo-computador) .admin-config-webhook{align-items:flex-start}
   html:not(.modo-computador) .admin-config-webhook code{text-align:left}
 }
+
+/* Admin Configuração: colar retorno MP / enviar txt (sem valores). */
+.admin-config-mp{display:grid;gap:10px;border-top:1px solid #ffffff26;
+  padding-top:12px}
+.admin-config-mp label{display:grid;gap:6px}
+.admin-config-mp textarea{width:100%;box-sizing:border-box;resize:vertical}
+.admin-config-mp-acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.admin-mp-upload{cursor:pointer}
