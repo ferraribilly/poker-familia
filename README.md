@@ -154,6 +154,10 @@ de ambiente.
 | `POKER_SENHA_ADMIN` | Senha do painel `/admin` (só no Render; sem ela ninguém entra) |
 | `MP_ACCESS_TOKEN_TESTE` | Access token de TESTE do Mercado Pago (só no Render; compra de saldo pelo checkout transparente de teste) |
 | `MP_PUBLIC_KEY_TESTE` | Public key de TESTE do Mercado Pago (vai p/ o navegador montar o Payment Brick Pix/cartão de teste) |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary p/ áudio das mensagens da mesa (opcional; sem ele o chat fica só texto) |
+| `CLOUDINARY_UPLOAD_PRESET` | Preset unsigned do Cloudinary (com o cloud name, liga o áudio) |
+| `CLOUDINARY_API_KEY` | Alternativa ao preset: API key do Cloudinary (upload assinado no servidor) |
+| `CLOUDINARY_API_SECRET` | Alternativa ao preset: API secret do Cloudinary (só no Render) |
 
 **Mercado Pago em modo teste:** com `MP_ACCESS_TOKEN_TESTE` e
 `MP_PUBLIC_KEY_TESTE` definidas no Render, a compra de saldo usa o
@@ -164,7 +168,17 @@ servidor que já existe (`notification_url` =
 neste app não há webhook — o saldo só cai depois de consultar o
 pagamento na API do MP e ver `approved` com valor e referência
 batendo. Sem as duas variáveis, a compra continua simulada e a
-tela avisa.
+tela avisa. As credenciais de teste também podem ser coladas/enviadas
+em .txt no admin → Configuração (salvas cifradas no Mongo).
+
+**Áudio nas mensagens:** botão de microfone no chat da mesa grava
+(máx. 60s) e sobe pro Cloudinary; quem está na mesa toca pra ouvir.
+Liga com `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_UPLOAD_PRESET`
+(unsigned) ou + `CLOUDINARY_API_KEY`/`CLOUDINARY_API_SECRET`, no
+Render ou colado/enviado em .txt no admin → Configuração (cifrado
+no Mongo). Sem Cloudinary, fica sem áudio com aviso discreto e o
+chat continua em texto. Nenhuma tela recarrega puxando pra baixo
+(pull-to-refresh desligado no app inteiro, rolagem normal segue).
 
 ## Painel administrador (`/admin`)
 
