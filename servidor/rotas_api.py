@@ -679,14 +679,27 @@ def _resposta_mesa(room, player):
                     "state": _estado(room, player["id"])})
 
 
-def _criar_mesa_numerada(conta):
+def _com_casa_dos_dados(dados):
+    """Escolha do participante: com a casa (robôs) ou só jogadores.
+    Sem escolha no pedido, vale com a casa (jeito de sempre)."""
+    if not isinstance(dados, dict) or "com_casa" not in dados:
+        return True
+    valor = dados.get("com_casa")
+    if isinstance(valor, str):
+        return valor.strip().lower() not in ("false", "0", "nao", "não",
+                                             "jogadores", "sem_casa")
+    return bool(valor)
+
+
+def _criar_mesa_numerada(conta, com_casa=True):
     """Cria a próxima Mesa numerada com a conta de anfitriã."""
     perfil = conta["perfil"]
     # para a mesa vai só o que não está guardado na conta (sacado)
     na_mesa = max(0, perfil["saldo"] - int(perfil.get("guardado", 0)))
     return jogo.make_room(
         conta["nome"], na_mesa, usuario=conta["usuario"],
-        avatar=perfil["avatar"], foto=perfil["foto"])
+        avatar=perfil["avatar"], foto=perfil["foto"],
+        com_casa=com_casa)
 
 
 def _sentar(conta, room):
@@ -737,19 +750,24 @@ def api_jogar():
     conta = _exigir_login()
     if not conta:
         return _erro("Entre na sua conta para jogar.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    com_casa = _com_casa_dos_dados(dados)
     with jogo.LOCK:
         room, player = _minha_mesa(conta)
         if room and player:
             return _resposta_mesa(room, player)
+        # Só cai em mesa aguardando do MESMO modo escolhido:
+        # quem quer só jogadores não cai em mesa com a casa.
         candidatas = [r for r in jogo.ROOMS.values()
-                      if jogo.mesa_aguardando_com_vaga(r)]
+                      if jogo.mesa_aguardando_com_vaga(r)
+                      and bool(r.get("com_casa", True)) == com_casa]
         candidatas.sort(key=lambda r: r.get("numero", 999))
         if candidatas:
             player, erro = _sentar(conta, candidatas[0])
             if erro:
                 return _erro(erro, 409)
             return _resposta_mesa(candidatas[0], player)
-        room, host = _criar_mesa_numerada(conta)
+        room, host = _criar_mesa_numerada(conta, com_casa=com_casa)
         return _resposta_mesa(room, host)
 
 
@@ -759,11 +777,13 @@ def api_criar_sala():
     conta = _exigir_login()
     if not conta:
         return _erro("Entre na sua conta para criar uma sala.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
     with jogo.LOCK:
         erro = _liberar_outras_mesas(conta)
         if erro:
             return _erro(erro, 409)
-        room, host = _criar_mesa_numerada(conta)
+        room, host = _criar_mesa_numerada(
+            conta, com_casa=_com_casa_dos_dados(dados))
         return _resposta_mesa(room, host)
 
 
@@ -831,6 +851,44 @@ def api_iniciar():
         return jsonify(_estado(room, dados.get("player_id")))
 
 
+@api.route("/api/mesa/modo", methods=["POST"])
+def api_mesa_modo():
+    """Anfitrião escolhe entre mãos: com a casa ou só jogadores.
+    Sem casa, os robôs saem da mesa na hora e não voltam."""
+    conta = _exigir_login()
+    if not conta:
+        return _erro("Entre na sua conta para jogar.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    with jogo.LOCK:
+        room = jogo.get_room(dados.get("code"))
+        if not room:
+            return _erro("Sala não encontrada.", 404)
+        if dados.get("player_id") != room["host_id"]:
+            return _erro("Só quem criou a sala troca o modo da mesa.", 403)
+        if room["street"] not in ("aguardando", "showdown"):
+            return _erro("Troque o modo entre uma mão e outra.", 409)
+        com_casa = _com_casa_dos_dados(dados)
+        room["com_casa"] = com_casa
+        if not com_casa:
+            dealer_id = (room["players"][room["dealer"]]["id"]
+                         if 0 <= room["dealer"] < len(room["players"])
+                         else None)
+            room["players"] = [p for p in room["players"]
+                               if not p["is_bot"]]
+            room["dealer"] = next(
+                (i for i, p in enumerate(room["players"])
+                 if p["id"] == dealer_id), -1)
+            room["turn"] = -1
+            room["message"] = ("Mesa só de jogadores: a casa saiu. "
+                               "Compartilhe o código e inicie com "
+                               "pelo menos 2 jogadores.")
+        else:
+            room["message"] = ("Mesa com a casa: os jogadores da casa "
+                               "completam os lugares na próxima mão.")
+        jogo.log(room, room["message"])
+        return jsonify(_estado(room, dados.get("player_id")))
+
+
 @api.route("/api/acao", methods=["POST"])
 def api_acao():
     conta = _exigir_login()
@@ -879,6 +937,7 @@ def api_mesas():
                 "nome": room.get("nome", "Mesa 1"),
                 "host": host["name"] if host else "Jogador",
                 "humanos": len(humanos),
+                "com_casa": bool(room.get("com_casa", True)),
                 "robos": len(room["players"]) - len(humanos),
                 "jogadores": len(room["players"]),
                 "vagas": vagas, "maximo": MAX_PLAYERS,
