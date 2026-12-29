@@ -2,17 +2,10 @@
 {# registro.html — Tela de criar conta: nome, usuário, senha, foto de
    perfil opcional e avatares prontos.
    A foto é validada e reduzida no servidor (servidor/contas.py). #}
-{% block css_extra %}<link rel="stylesheet" href="/static/css/conta.css?v=20261228-cassino">{% endblock %}
+{% block css_extra %}<link rel="stylesheet" href="/static/css/conta.css?v=20261228-login2">{% endblock %}
 {% block titulo %}Criar conta — Poker{% endblock %}
 {% block conteudo %}
 <section class="view-conta registro" aria-label="Criar conta">
-  <div class="conta-cenario" aria-hidden="true">
-    <span class="conta-carta esq"><b>A</b>♠<i>♠</i></span>
-    <span class="conta-carta dir vermelha"><b>K</b>♥<i>♥</i></span>
-    <span class="conta-ficha f1">100</span>
-    <span class="conta-ficha f2">500</span>
-    <span class="conta-ficha f3">♠</span>
-  </div>
   <div class="conta-caixa">
     <div class="conta-marca"><span class="ficha-logo">♠</span>
       <div><strong>POKER</strong>
@@ -49,7 +42,7 @@
       <p id="erro-registro" class="erro" role="alert"></p>
       <button class="btn-grande dourado" type="submit"><svg class="icone" aria-hidden="true"><use href="#i-check"></use></svg> Criar conta e jogar</button>
     </form>
-    <a class="btn-grande azul" href="/login"
+    <a class="btn-grande verde-conta" href="/login"
        style="text-align:center;text-decoration:none"><svg class="icone" aria-hidden="true"><use href="#i-logout"></use></svg> Já tenho conta — entrar</a>
   </div>
 </section>
