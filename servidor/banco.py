@@ -15,10 +15,12 @@ Dois modos, escolhidos automaticamente:
      - auditoria_admin (registro de cada ajuste feito no painel)
    Variável opcional: MONGO_DB = nome do banco (padrão: poker_familia).
 
-2. Demonstração local: sem MONGO_URI, guarda num arquivo JSON local
-   (data/contas.json, ou o caminho da variável POKER_DATA_FILE).
-   Serve para testar no computador; NÃO é o modo para deixar online
-   para a família, porque hospedagens gratuitas apagam o disco.
+2. Local no aparelho: sem MONGO_URI, o servidor guarda num arquivo
+   JSON temporário (data/contas.json) E o navegador guarda a foto
+   da conta/saldo no localStorage do jogador; se a hospedagem
+   apagar o disco no reinício, entrar com a senha restaura a conta
+   do aparelho. Com MONGO_URI, o Mongo manda e aparelho não guarda
+   cópia nenhuma.
 
 Nenhuma credencial fica escrita no código nem no zip: a MONGO_URI vem
 sempre do ambiente (veja o README).
