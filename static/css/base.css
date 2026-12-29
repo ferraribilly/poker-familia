@@ -2187,9 +2187,16 @@ body.sem-animacao #animacoes-mesa{display:none}
 /* Compra compacta: só os 4 botões de valor, sem ocupar a tela */
 .compra-compacta{padding:14px}
 .compra-compacta h2{margin:0 0 10px;font-size:1.15rem}
-.compra-botoes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.compra-botoes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .compra-valor{background:linear-gradient(180deg,#1fae5c,#128a46);color:#fff;border:2px solid #f2c14e;border-radius:12px;padding:14px 4px;font-size:1.02rem;font-weight:900;cursor:pointer;white-space:nowrap}
 .compra-valor:active{transform:scale(.97)}
-@media(max-width:420px){.compra-botoes{grid-template-columns:repeat(2,1fr)}.compra-valor{padding:16px 4px;font-size:1.1rem}}
+@media(max-width:420px){.compra-botoes{grid-template-columns:repeat(3,1fr)}.compra-valor{padding:16px 4px;font-size:1.1rem}}
 .modal-compra-caixa{max-height:92dvh;overflow-y:auto}
 .instalar-inseguro{background:#5a1414;border:1px solid #e05252;border-radius:10px;padding:10px}
+
+/* Escolha com a casa / só jogadores (lobby e mesa) */
+.escolha-casa{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.escolha-casa button{background:rgba(255,255,255,.06);color:inherit;border:2px solid rgba(255,255,255,.25);border-radius:12px;padding:10px 6px;font-weight:800;cursor:pointer}
+.escolha-casa button small{display:block;font-weight:600;opacity:.8;margin-top:2px}
+.escolha-casa button.ativo{border-color:#f2c14e;background:rgba(242,193,78,.18)}
+.modo-mesa{font-weight:800}
