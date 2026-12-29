@@ -812,7 +812,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v23-loading-simples" in sw.data
+      sw.status_code == 200 and b"poker-v24-som-mesa" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -827,6 +827,19 @@ for js in ("comum", "abertura", "login", "registro", "lobby", "mesas",
     check(f"JS da tela {js} responde",
           anon.get(f"/static/js/{js}.js").status_code == 200)
 check("CSS base responde", anon.get("/static/css/base.css").status_code == 200)
+mp3_mesa = anon.get("/static/audio/poker-game-night.mp3")
+check("som ambiente da mesa (MP3 do Ferrari) responde",
+      mp3_mesa.status_code == 200
+      and "audio" in mp3_mesa.content_type
+      and len(mp3_mesa.data) > 1000000)
+js_comum_som = anon.get("/static/js/comum.js").get_data(as_text=True)
+js_mesa_som = anon.get("/static/js/mesa.js").get_data(as_text=True)
+check("ambiente antigo fora; MP3 em loop baixo ao entrar na mesa",
+      "tocarNota" not in js_comum_som and "NOTAS" not in js_comum_som
+      and "/static/audio/poker-game-night.mp3" in js_comum_som
+      and "musicaMesa.loop = true" in js_comum_som
+      and "!prefs.musica || !prefs.som" in js_comum_som
+      and "iniciarMusica();" in js_mesa_som)
 
 html_mesa = william.get(f"/mesa/{code}").get_data(as_text=True)
 js_mesa = anon.get("/static/js/mesa.js").get_data(as_text=True)
@@ -877,12 +890,14 @@ html_cfg = william.get("/configuracoes").get_data(as_text=True)
 check("meta viewport com id p/ alternar celular/computador",
       'id="viewport-meta"' in html_lobby
       and "width=device-width, initial-scale=1.0" in html_lobby)
-check("botão Versão para Computador visível só no topo",
-      html_lobby.count("data-modo-tela") == 1
-      and html_mesa.count("data-modo-tela") == 1
+check("Versão para Computador só em Configurações, header fixo e baixar flutuante",
+      html_lobby.count("data-modo-tela") == 0
+      and html_mesa.count("data-modo-tela") == 0
       and html_cfg.count("data-modo-tela") == 1
-      and "btn-modo-tela-topo" in html_lobby
-      and 'id="i-monitor"' in html_lobby)
+      and "btn-modo-tela-config" in html_cfg
+      and "instalar-flutuante" in html_lobby
+      and ".topo{position:sticky" in css.replace(" ", "")
+      and ".instalar-flutuante{position:fixed" in css.replace(" ", ""))
 check("modo computador troca viewport p/ width=1280 e lembra no aparelho",
       'VIEWPORT_COMPUTADOR = "width=1280"' in js_comum
       and 'VIEWPORT_CELULAR = "width=device-width, initial-scale=1.0"' in js_comum
@@ -901,7 +916,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v23-loading-simples" in sw.get_data(as_text=True))
+      and "poker-v24-som-mesa" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
