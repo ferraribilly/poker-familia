@@ -786,7 +786,11 @@ for _ in range(300):
             "code": code_f, "player_id": host_f, "action": acao_f}).get_json()
         depois_f = estado_f["minhas_fichas"]
         if acao_f == "call":
-            apostou_e_mexeu = (
+            # Acumula (OR): o último call pode fechar a mão e a resposta
+            # já vem em showdown (apostado zera, total vira resultado),
+            # o que apagava a prova dos calls do meio da mão e fazia
+            # esta verificação falhar de forma intermitente.
+            apostou_e_mexeu = apostou_e_mexeu or (
                 depois_f["pilha"] == antes_f["pilha"] - estado_f["my_total_bet"]
                 + antes_f["apostado_na_mao"]
                 and depois_f["apostado_na_mao"] > antes_f["apostado_na_mao"]
