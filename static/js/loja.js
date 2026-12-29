@@ -1,6 +1,6 @@
 /* ============================================================
    loja.js — Comprar SALDO dentro da Carteira, painel ESTÁVEL.
-   Só 4 botões compactos: R$ 10, R$ 20, R$ 50 e R$ 100.
+   Só 5 botões compactos: R$ 3, R$ 10, R$ 20, R$ 50 e R$ 100.
    Tocou no valor, abre dados/pagamento simulado compacto.
    Os cards já vêm desenhados do servidor: este arquivo NÃO
    busca catálogo, NÃO usa intervalo e NÃO redesenha a grade —
@@ -124,7 +124,7 @@ function abrirConfirmacao(escolha) {
   const saldo = saldoCarteiraCentavos();
   const erro = document.getElementById("erro-loja");
   if (escolha.totalFichas <= 0) {
-    if (erro) erro.textContent = "Toque num valor: R$ 10, R$ 20, R$ 50 ou R$ 100.";
+    if (erro) erro.textContent = "Toque num valor: R$ 3, R$ 10, R$ 20, R$ 50 ou R$ 100.";
     return;
   }
   if (erro) erro.textContent = "";
