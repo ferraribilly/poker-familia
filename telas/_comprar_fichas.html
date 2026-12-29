@@ -1,5 +1,5 @@
-{# _comprar_fichas.html — Comprar SALDO: só 5 botões compactos.
-   Tocou no valor, abre dados/pagamento simulado compacto. #}
+{# _comprar_fichas.html — Comprar SALDO: 6 botões compactos +
+   valor digitado (mínimo R$ 3,00). Tocou, abre pagamento. #}
 <section id="comprar" class="loja-painel compra-compacta" aria-labelledby="titulo-comprar">
   <h2 id="titulo-comprar"><svg class="icone" aria-hidden="true"><use href="#i-cart"></use></svg> Comprar saldo</h2>
   <div class="compra-botoes" role="group" aria-label="Valor do saldo">
@@ -9,6 +9,18 @@
       {{ f.preco_formatado }}
     </button>
     {% endfor %}
+  </div>
+  <div class="compra-livre">
+    <label for="valor-livre">Outro valor <small>(mínimo R$ 3,00)</small></label>
+    <div class="compra-livre-linha">
+      <span aria-hidden="true">R$</span>
+      <input id="valor-livre" type="text" inputmode="decimal"
+             autocomplete="off" placeholder="Ex.: 35,00"
+             aria-label="Valor do saldo em reais, mínimo 3 reais">
+      <button type="button" id="comprar-valor-livre" class="compra-valor">
+        Comprar
+      </button>
+    </div>
   </div>
   <p id="erro-loja" class="erro" role="alert"></p>
   <p id="sucesso-loja" class="saque-sucesso oculto" role="status"></p>
