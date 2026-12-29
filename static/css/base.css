@@ -2504,3 +2504,14 @@ html,body{overscroll-behavior-y:none}
 #assentos .assento.eu.minha-vez .cartas-heroi{
   transform:translate(4px,4px) scale(1.24)}
 #assentos .assento.eu .selo-vez{display:none}
+
+/* Toque nas minhas cartas amplia pra ler (29/12/2026): cresce por
+   cima da mesa com fundo escuro atrás; toque de novo volta. */
+#assentos .assento.eu .cartas-heroi{pointer-events:auto;cursor:pointer;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#assentos .assento.eu .cartas-heroi.ampliadas{
+  transform:translate(-38px,-118px) scale(2.15)!important;z-index:30;
+  filter:drop-shadow(0 0 22px #f2c14e) drop-shadow(0 18px 28px #000e)}
+#assentos .assento.eu .cartas-heroi.ampliadas::before{content:"";
+  position:absolute;inset:-14px -18px;background:#050b18d9;
+  border:1px solid #f2c14e88;border-radius:18px;z-index:-1}
