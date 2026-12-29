@@ -14,7 +14,8 @@ import time
 from flask import Blueprint, jsonify, make_response, request
 
 from . import banco, carteira, contas, jogo
-from .configuracao import (BONUS_DIA_CENTAVOS, FICHA_POR_ID,
+from .configuracao import (BONUS_DIA_CENTAVOS, COMPRA_MAXIMA_CENTAVOS,
+                           COMPRA_MINIMA_CENTAVOS, FICHA_POR_ID,
                            FICHAS_LOJA, MAX_PLAYERS, SESSION_DAYS,
                            avatar_valido)
 
@@ -382,10 +383,30 @@ def _pacote_publico(pacote, saldo_centavos):
 def _itens_da_compra(dados):
     """Lê os pacotes de saldo escolhidos e monta o detalhe.
 
-    Aceita {"itens": {"saldo-10": 2}} ou lista de {id, quantidade}.
+    Aceita {"itens": {"saldo-10": 2}}, lista de {id, quantidade}
+    ou {"valor_centavos": 3550} (valor digitado, mínimo R$ 3,00).
     Devolve (itens, total_centavos, total_saldo_centavos, erro):
     paga X, recebe X de saldo. Compra vazia é recusada.
     """
+    if dados.get("valor_centavos") is not None:
+        if dados.get("itens"):
+            return None, 0, 0, "Escolha um valor só para comprar."
+        valor = dados.get("valor_centavos")
+        if isinstance(valor, bool) or not isinstance(valor, int):
+            return None, 0, 0, "Digite um valor válido para comprar."
+        if valor < COMPRA_MINIMA_CENTAVOS:
+            return None, 0, 0, "Valor mínimo de compra: R$ 3,00."
+        if valor > COMPRA_MAXIMA_CENTAVOS:
+            return None, 0, 0, "Valor máximo de compra: R$ 100.000,00."
+        formatado = carteira.fmt_brl(valor)
+        item = {
+            "id": "saldo-livre", "nome": f"Saldo {formatado}",
+            "cor_nome": formatado, "quantidade": 1,
+            "preco_unitario_centavos": valor,
+            "fichas_unitarias": valor,
+            "subtotal_centavos": valor, "subtotal_fichas": valor,
+        }
+        return [item], valor, valor, None
     bruto = dados.get("itens")
     quantidades = {}
     if isinstance(bruto, dict):
