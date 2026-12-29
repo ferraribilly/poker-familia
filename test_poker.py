@@ -1770,6 +1770,56 @@ resp_cartao_ok = mp_cli.post("/api/loja/comprar", json={
                      "payer": {"email": "mp@familia.com"}}}).get_json()
 check("MP teste: cartão approved credita na hora (consultando)",
       resp_cartao_ok["ok"] and resp_cartao_ok["saldo"] == 5000)
+# Configuração no admin + saldo em tempo real do jogador.
+adm_cfg = app.test_client()
+check("admin configuração: sem login retorna 401",
+      adm_cfg.get("/api/admin/configuracao").status_code == 401)
+adm_cfg.post("/api/admin/entrar", json={"senha": SENHA_ADMIN_FIXA})
+cfg = adm_cfg.get("/api/admin/configuracao").get_json()["configuracao"]
+mp_cfg = cfg["mercadopago"]
+check("admin configuração: MP teste, variáveis e webhook sem valores",
+      mp_cfg["modo"] == "teste" and mp_cfg["ativo"]
+      and [v["nome"] for v in mp_cfg["variaveis"]]
+          == ["MP_ACCESS_TOKEN_TESTE", "MP_PUBLIC_KEY_TESTE"]
+      and all(v["configurada"] for v in mp_cfg["variaveis"])
+      and mp_cfg["webhook_url"]
+          == "https://wfsvp.onrender.com/checkout_trasparente/notificacoes"
+      and "token-teste-local" not in str(cfg)
+      and "public-key-teste-local" not in str(cfg))
+check("admin jogadores já traz a configuração junto",
+      adm_cfg.get("/api/admin/jogadores").get_json()
+          ["configuracao"]["mercadopago"]["modo"] == "teste")
 os.environ.pop("MP_ACCESS_TOKEN_TESTE", None)
 os.environ.pop("MP_PUBLIC_KEY_TESTE", None)
+mp_sim = adm_cfg.get("/api/admin/configuracao").get_json() \
+    ["configuracao"]["mercadopago"]
+check("admin configuração: sem variáveis mostra simulação",
+      mp_sim["modo"] == "simulacao" and not mp_sim["ativo"]
+      and not any(v["configurada"] for v in mp_sim["variaveis"]))
+
+jog_tempo = app.test_client()
+jog_tempo.post("/api/conta/registrar", json={
+    "nome": "Tempo Real", "usuario": "tempo@familia.com",
+    "senha": "segredo123"})
+check("saldo tempo real: começa R$ 10,00",
+      jog_tempo.get("/api/conta/saldo").get_json()
+          ["saldo_centavos"] == 1000)
+adm_cfg.post("/api/admin/ajustar", json={
+    "usuario": "tempo@familia.com", "campo": "saldo",
+    "operacao": "adicionar", "valor": 2500})
+saldo_depois = jog_tempo.get("/api/conta/saldo").get_json()
+check("saldo tempo real: admin adicionou, jogador vê sem recarregar",
+      saldo_depois["saldo_centavos"] == 3500
+      and saldo_depois["saldo_total_centavos"] == 3500
+      and saldo_depois["saldo_formatado"] == "R$ 35,00")
+check("saldo tempo real: sem login retorna 401",
+      app.test_client().get("/api/conta/saldo").status_code == 401)
+comum_js = open("static/js/comum.js", encoding="utf-8").read()
+check("saldo tempo real: telas consultam a cada 2 segundos",
+      "/api/conta/saldo" in comum_js
+      and "setInterval(consultarSaldoTempoReal, 2000)" in comum_js)
+admin_html = open("telas/admin.html", encoding="utf-8").read()
+check("admin tem seção Configuração na tela",
+      'id="admin-configuracao"' in admin_html
+      and "Configuração" in admin_html)
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
