@@ -136,8 +136,8 @@ As contas, carteiras e sessões ficam no MongoDB, nas coleções
 **`carteira_poker`** (usuário, `saldo_carteira`/`saldo_carteira_centavos`,
 chave Pix do saque só mascarada, histórico de compras/saques Pix simulados e
 datas no modelo brasileiro), **`sessoes`** (só o hash do token),
-**`admin_poker`** (sessões do painel administrador; a senha fixa
-fica só como hash no servidor),
+**`admin_poker`** (sessões do painel administrador; a senha vem
+só da variável de ambiente `POKER_SENHA_ADMIN`),
 **`sessoes_admin`** (só o hash do token do administrador) e
 **`auditoria_admin`** (cada ajuste do painel, com data e hora).
 Sem `MONGO_URI`, a demonstração local guarda o equivalente em
@@ -151,14 +151,16 @@ de ambiente.
 | `MONGO_DB` | Nome do banco (opcional; padrão `poker_familia`) |
 | `PORT` | Porta do servidor (opcional; padrão `5000`) |
 | `POKER_DATA_FILE` | Só no modo demonstração: onde fica o JSON local |
+| `POKER_SENHA_ADMIN` | Senha do painel `/admin` (só no Render; sem ela ninguém entra) |
 
 ## Painel administrador (`/admin`)
 
 Quem organiza o jogo entra em **`/admin`** (link discreto também no
-Perfil) com a **senha fixa do administrador**, separada da conta de
-jogador. Não há criação de senha no primeiro acesso nem troca de
-senha pelo painel: no servidor fica só o hash seguro dessa senha,
-nunca ela escrita. Cinco senhas erradas seguidas bloqueiam novas
+Perfil) com a senha definida na variável de ambiente
+**`POKER_SENHA_ADMIN`** no Render, separada da conta de jogador.
+Sem essa variável, ninguém entra no painel. Não há criação de
+senha no primeiro acesso nem troca de senha pelo painel, e a
+senha nunca fica escrita no código nem no Git. Cinco senhas erradas seguidas bloqueiam novas
 tentativas por 10 minutos.
 
 No painel dá para ver cada jogador (foto/avatar, saldo na mesa, sacado,
