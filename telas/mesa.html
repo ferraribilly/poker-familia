@@ -136,10 +136,17 @@
   {# Live: botão flutuante igual ao de mensagem, acima dele.
      Liga a câmera no lugar da minha foto; quem está na mesa vê.
      Clicar num vídeo aumenta o rosto, clicar de novo volta. #}
-  <button id="btn-live-flutuante" class="live-flutuante" type="button"
-          aria-label="Ligar câmera ao vivo" aria-pressed="false">
-    <span class="live-ponto" aria-hidden="true"></span> Live
-  </button>
+  <div class="mesa-acoes-flutuantes">
+    <button type="button" id="btn-chat-audio" class="audio-flutuante"
+            aria-label="Gravar áudio" aria-pressed="false" title="Gravar áudio">
+      <svg class="icone" aria-hidden="true"><use href="#i-mic"></use></svg>
+    </button>
+    <button id="btn-live-flutuante" class="live-flutuante" type="button"
+            aria-label="Ligar câmera ao vivo" aria-pressed="false">
+      <span class="live-ponto" aria-hidden="true"></span> Live
+    </button>
+  </div>
+  <p id="chat-audio-status" class="chat-audio-status audio-status-flutuante" role="status"></p>
   <div id="live-ampliado" class="live-ampliado oculto" role="dialog"
        aria-label="Vídeo ampliado, toque para voltar">
     <video id="live-ampliado-video" autoplay playsinline muted></video>
@@ -162,12 +169,9 @@
     <div id="chat-mensagens" class="chat-mensagens" aria-live="polite"></div>
     <form id="chat-form" class="chat-form">
       <input id="chat-texto" maxlength="80" placeholder="Escreva sua mensagem…" autocomplete="off" aria-label="Sua mensagem">
-      <button type="button" id="btn-chat-audio" class="btn-mini chat-audio-btn"
-              aria-label="Gravar áudio" aria-pressed="false" title="Gravar áudio"><svg class="icone" aria-hidden="true"><use href="#i-mic"></use></svg></button>
       <button type="submit" class="btn-mini dourado" aria-label="Enviar mensagem"><svg class="icone" aria-hidden="true"><use href="#i-send"></use></svg> Enviar</button>
     </form>
-    <p id="chat-audio-status" class="chat-audio-status" role="status"></p>
   </section>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/mesa.js?v=20261229-cartas-toque-rua"></script><script src="/static/js/live.js?v=20261229-cartas-toque-rua"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/mesa.js?v=20261229-audio-lado-live"></script><script src="/static/js/live.js?v=20261229-audio-lado-live"></script>{% endblock %}
