@@ -40,6 +40,24 @@ def ativo():
     return bool(access_token() and public_key())
 
 
+def status_configuracao():
+    """Foto da configuração p/ o admin: só sim/não, nunca valores."""
+    token = bool(access_token())
+    chave = bool(public_key())
+    ligado = token and chave
+    return {
+        "modo": "teste" if ligado else "simulacao",
+        "modo_rotulo": ("Mercado Pago em modo teste" if ligado
+                        else "Simulação (sem Mercado Pago)"),
+        "ativo": ligado,
+        "variaveis": [
+            {"nome": "MP_ACCESS_TOKEN_TESTE", "configurada": token},
+            {"nome": "MP_PUBLIC_KEY_TESTE", "configurada": chave},
+        ],
+        "webhook_url": NOTIFICATION_URL,
+    }
+
+
 def _chamar(metodo, caminho, corpo=None, idempotencia="",
             device_id=""):
     """Chama a API do MP; devolve o JSON ou levanta ErroMercadoPago.
