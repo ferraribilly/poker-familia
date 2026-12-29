@@ -37,7 +37,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Poker">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="/static/css/base.css?v=20261229-storage-local">
+<link rel="stylesheet" href="/static/css/base.css?v=20261229-perfil-sem-overflow">
 {% block css_extra %}{% endblock %}
 </head>
 <body>
@@ -156,7 +156,7 @@
   window.CONTA = {{ conta | tojson if conta else 'null' }};
   window.AVATARES = {{ avatares | tojson }};
 </script>
-<script src="/static/js/comum.js?v=20261229-storage-local"></script>
+<script src="/static/js/comum.js?v=20261229-perfil-sem-overflow"></script>
 {% block js_extra %}{% endblock %}
 </body>
 </html>
