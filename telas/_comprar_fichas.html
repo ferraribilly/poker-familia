@@ -1,0 +1,34 @@
+{# _comprar_fichas.html — Comprar SALDO: só 4 botões compactos.
+   Tocou no valor, abre dados/pagamento simulado compacto. #}
+<section id="comprar" class="loja-painel compra-compacta" aria-labelledby="titulo-comprar">
+  <h2 id="titulo-comprar"><svg class="icone" aria-hidden="true"><use href="#i-cart"></use></svg> Comprar saldo</h2>
+  <div class="compra-botoes" role="group" aria-label="Valor do saldo">
+    {% for f in fichas %}
+    <button type="button" class="compra-valor" data-comprar-valor="{{ f.id }}"
+            data-nome="{{ f.nome }}" data-preco-centavos="{{ f.preco_centavos }}">
+      {{ f.preco_formatado }}
+    </button>
+    {% endfor %}
+  </div>
+  <p id="erro-loja" class="erro" role="alert"></p>
+  <p id="sucesso-loja" class="saque-sucesso oculto" role="status"></p>
+</section>
+<div id="modal-compra" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+  <div class="modal-caixa modal-compra-caixa">
+    <h2 id="modal-titulo">Comprar saldo</h2>
+    <div id="modal-resumo" class="modal-resumo"></div>
+    <div id="modal-sucesso" class="modal-sucesso oculto"></div>
+    <form id="form-pagamento" novalidate>
+      <label>Nome completo<input id="pag-nome" type="text" autocomplete="name" placeholder="Seu nome e sobrenome"></label>
+      <label>CPF<input id="pag-cpf" type="text" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"></label>
+      <label>Telefone com DDD<input id="pag-telefone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(16) 99999-9999" maxlength="15"></label>
+      <p class="texto">Pagamento simulado, sem dinheiro real.</p>
+    </form>
+    <p id="modal-erro" class="erro" role="alert"></p>
+    <div class="modal-botoes">
+      <button id="modal-cancelar" type="button" class="btn-acao cinza">Cancelar</button>
+      <button id="modal-confirmar" type="button" class="btn-acao verde">Gerar pagamento e comprar</button>
+    </div>
+  </div>
+</div>
+<div id="chuva-moedas" aria-hidden="true"></div>

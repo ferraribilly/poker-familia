@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{# admin.html — Painel administrador: jogadores, saldos, ajustes com
+   confirmação e auditoria. Cada função num lugar só, sem botão
+   repetido: ajustar mora no card do jogador; sair mora no topo.
+   A senha do painel é fixa, sem troca por aqui. #}
+{% block titulo %}Painel administrador — Poker{% endblock %}
+{% block conteudo %}
+<section class="painel admin-painel" aria-label="Painel administrador">
+  <div class="admin-topo">
+    <h1><svg class="icone" aria-hidden="true"><use href="#i-lock"></use></svg>
+      Painel administrador</h1>
+    <div class="admin-topo-acoes">
+      <button class="btn-modo-tela" type="button" data-modo-tela
+              aria-pressed="false">
+        <svg class="icone" aria-hidden="true"><use href="#i-monitor"></use></svg>
+        Versão para Computador</button>
+      <button id="btn-admin-sair" class="btn-mini" type="button">
+        <svg class="icone" aria-hidden="true"><use href="#i-logout"></use></svg>
+        Sair do painel</button>
+    </div>
+  </div>
+
+  <div class="stats-grid" id="admin-totais" aria-label="Totais dos jogadores"></div>
+
+  <label class="admin-busca">Buscar jogador
+    <input id="admin-busca" type="search" placeholder="Nome ou e-mail/usuário"
+           autocomplete="off">
+  </label>
+  <p id="erro-admin" class="erro" role="alert"></p>
+  <div id="admin-jogadores" class="admin-jogadores"></div>
+
+  <h2><svg class="icone" aria-hidden="true"><use href="#i-terminal"></use></svg>
+    Auditoria do painel</h2>
+  <p class="texto">Cada ajuste fica registrado aqui, com data e hora.</p>
+  <div id="admin-auditoria" class="admin-auditoria"></div>
+
+</section>
+
+{# Confirmação de ajuste: nada muda sem confirmar aqui. #}
+<div id="admin-confirmar" class="instalar-modal oculto" role="dialog"
+     aria-modal="true" aria-labelledby="admin-confirmar-titulo">
+  <div class="instalar-card admin-confirmar-card">
+    <h2 id="admin-confirmar-titulo">Confirmar ajuste</h2>
+    <p id="admin-confirmar-texto" class="texto"></p>
+    <label id="admin-confirmar-motivo-rotulo">Motivo (opcional)
+      <input id="admin-confirmar-motivo" maxlength="300"
+             placeholder="Ex.: acerto da resenha de sábado">
+    </label>
+    <p id="erro-admin-confirmar" class="erro" role="alert"></p>
+    <div class="botoes-duplos">
+      <button id="btn-admin-cancelar" class="btn-grande azul" type="button">Cancelar</button>
+      <button id="btn-admin-confirmar" class="btn-grande dourado" type="button">Confirmar</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block js_extra %}<script src="/static/js/admin.js?v=20261228-compra-botoes"></script>{% endblock %}

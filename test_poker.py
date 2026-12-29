@@ -1,0 +1,1272 @@
+# -*- coding: utf-8 -*-
+"""
+test_poker.py — Testes do Poker reorganizado (demonstração).
+
+Cobre: telas separadas, bloqueio sem login, registro com foto e com
+avatar pronto começando com R$ 10,00 de saldo, compra de saldo
+direta, sair/entrar recuperando saldo, senha errada,
+pacotes de saldo (sem cosméticos), mão completa com 2º jogador,
+destaque SUA VEZ, música liga/desliga, PWA e camada MongoDB com mock.
+
+Rode:  python test_poker.py     (não precisa de MongoDB de verdade)
+"""
+import io
+import os
+import tempfile
+
+# Modo demonstração: arquivo temporário, sem MONGO_URI.
+os.environ.pop("MONGO_URI", None)
+os.environ["POKER_DATA_FILE"] = os.path.join(tempfile.mkdtemp(), "contas.json")
+
+from servidor import admin as admin_mod
+from servidor import banco, carteira, contas, criar_app, jogo
+
+app = criar_app()
+ok = 0
+
+
+def check(nome, condicao):
+    global ok
+    assert condicao, f"FALHOU: {nome}"
+    ok += 1
+    print(f"OK {ok:02d} - {nome}")
+
+
+def foto_png_teste():
+    """Gera uma foto PNG pequena de verdade para testar o upload."""
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (600, 400), (30, 120, 60)).save(buf, "PNG")
+    buf.seek(0)
+    return buf
+
+
+# ---------------------------------------------------------- sem login: barrado
+anon = app.test_client()
+DADOS_COMPRA = {"nome": "Teste Silva", "cpf": "529.982.247-25", "telefone": "(16) 99999-8888"}
+for rota in ("/lobby", "/mesas", "/mesa/ABC123", "/carteira", "/loja", "/saque", "/perfil",
+             "/ranking", "/regras", "/configuracoes"):
+    resp = anon.get(rota)
+    check(f"deslogado é mandado ao login em {rota}",
+          resp.status_code == 302 and "/login" in resp.headers["Location"])
+for rota in ("/api/estado?code=ABC123", "/api/mesas", "/api/carteira", "/api/loja/catalogo",
+             "/api/ranking", "/api/conta/eu"):
+    check(f"API sem login retorna 401 em {rota}", anon.get(rota).status_code == 401)
+check("criar sala sem login retorna 401",
+      anon.post("/api/criar-sala", json={}).status_code == 401)
+check("comprar saldo sem login retorna 401",
+      anon.post("/api/loja/comprar", json={**DADOS_COMPRA, "itens": {"saldo-10": 1}}).status_code == 401)
+for rota in ("/", "/login", "/registro"):
+    check(f"tela pública abre deslogado: {rota}", anon.get(rota).status_code == 200)
+check("não existe botão de visitante",
+      "visitante" not in anon.get("/login").get_data(as_text=True).lower()
+      .replace("não existe entrada como visitante", ""))
+
+# ---------------------------------------------------------- registro c/ foto
+william = app.test_client()
+resp = william.post("/api/conta/registrar", data={
+    "nome": "William", "usuario": "william@familia.com", "senha": "segredo123",
+    "avatar": "ficha-dourada",
+    "foto": (foto_png_teste(), "minha-foto.png"),
+}, content_type="multipart/form-data")
+conta_w = resp.get_json()["conta"]
+check("registrar com foto de perfil", resp.status_code == 201
+      and conta_w["perfil"]["foto"].startswith("data:image/jpeg;base64,"))
+check("foto foi reduzida (arquivo leve)", len(conta_w["perfil"]["foto"]) < 60_000)
+check("começa com R$ 10,00 de saldo, um saldo só",
+      conta_w["perfil"]["saldo"] == 1000
+      and conta_w["carteira"]["saldo_carteira_centavos"] == 1000
+      and conta_w["carteira"]["saldo_carteira_formatado"] == "R$ 10,00")
+check("conta duplicada recusada", william.post("/api/conta/registrar", json={
+    "nome": "Outro", "usuario": "william@familia.com",
+    "senha": "segredo123"}).status_code == 409)
+check("foto inválida recusada", app.test_client().post(
+    "/api/conta/registrar", data={
+        "nome": "Teste", "usuario": "teste@familia.com", "senha": "segredo123",
+        "foto": (io.BytesIO(b"isto nao e foto"), "foto.png"),
+    }, content_type="multipart/form-data").status_code == 400)
+
+# ---------------------------------------------------------- registro c/ avatar
+prima = app.test_client()
+resp = prima.post("/api/conta/registrar", json={
+    "nome": "Prima nos EUA", "usuario": "prima@familia.com",
+    "senha": "segredo456", "avatar": "avatar-07"})
+conta_p = resp.get_json()["conta"]
+check("registrar com avatar pronto (sem foto)", resp.status_code == 201
+      and conta_p["perfil"]["avatar"] == "avatar-07"
+      and conta_p["perfil"]["foto"] == "")
+
+# ---------------------------------------------------------- telas separadas
+for rota in ("/lobby", "/mesas", "/carteira", "/perfil", "/ranking",
+             "/regras", "/configuracoes"):
+    check(f"tela separada abre logado: {rota}",
+          william.get(rota).status_code == 200)
+check("abertura logado aponta para o lobby",
+      'data-destino="/lobby"' in william.get("/").get_data(as_text=True))
+check("foto aparece no lobby (window.CONTA)",
+      "data:image/jpeg" in william.get("/lobby").get_data(as_text=True))
+
+# ---------------------------------------------------------- pacotes de saldo
+catalogo = william.get("/api/loja/catalogo").get_json()
+tabela = [(f["id"], f["preco_centavos"], f["fichas"])
+          for f in catalogo["fichas"]]
+check("catálogo é pacote de saldo em R$ (paga X, recebe X)",
+      tabela == [("saldo-10", 1000, 1000), ("saldo-20", 2000, 2000),
+                 ("saldo-50", 5000, 5000), ("saldo-100", 10000, 10000)]
+      and catalogo["carteira"]["saldo_carteira_centavos"] == 1000)
+html_loja = william.get("/carteira").get_data(as_text=True)  # compra é seção da Carteira
+html_loja_min = html_loja.lower()
+check("seção de compra da carteira sem cosméticos", "cosmét" not in html_loja_min
+      and "moldura" not in html_loja_min and "verso de carta" not in html_loja_min)
+check("compra limpa, sem aviso repetido e com carteira",
+      "simulação" not in html_loja_min and "fictíci" not in html_loja_min and "carteira" in html_loja_min
+      and "Comprar saldo" in html_loja and "R$ 10,00" in html_loja)
+check("compra só 4 botões compactos R$10/20/50/100",
+      "Carregando pacotes" not in html_loja
+      and all(f'data-comprar-valor="{c}"' in html_loja for c in
+              ("saldo-10", "saldo-20", "saldo-50", "saldo-100"))
+      and "saldo-250" not in html_loja and "saldo-500" not in html_loja
+      and "ficha-card" not in html_loja
+      and "saldo cai" in html_loja and "Abastecer" not in html_loja
+      and "ficha" not in __import__("re").sub(r"<[^>]+>"," ",__import__("re").sub(r"<script.*?</script>","",html_loja_min,flags=__import__("re").S)))
+js_loja = anon.get("/static/js/loja.js").get_data(as_text=True)
+check("loja não recarrega sozinha (sem intervalo nem buscar catálogo)",
+      "setInterval" not in js_loja and "/api/loja/catalogo" not in js_loja
+      and "location.reload" not in js_loja
+      and "chave_idempotencia" in js_loja)
+# compra de saldo: botão de R$ 100,00 direto, sem saldo antes
+resp_caro = william.post("/api/loja/comprar", json={**DADOS_COMPRA, "itens": {"saldo-100": 1}})
+eu_caro = william.get("/api/conta/eu").get_json()["conta"]
+check("compra de saldo R$ 100: pagamento simulado e saldo cai",
+      resp_caro.status_code == 200
+      and eu_caro["perfil"]["saldo"] == 11000
+      and eu_caro["carteira"]["saldo_carteira_centavos"] == 11000)
+ # compra mista: 2x R$10 + 1x R$20
+compra = william.post("/api/loja/comprar", json={**DADOS_COMPRA, 
+    "itens": {"saldo-10": 2, "saldo-20": 1},
+    "chave_idempotencia": "teste-compra-william"}).get_json()
+check("compra mista de saldo credita R$ 40,00",
+      compra["saldo"] == 15000 and compra["preco_centavos"] == 4000
+      and compra["carteira"]["saldo_carteira_centavos"] == 15000
+      and [i["id"] for i in compra["itens"]] == ["saldo-10", "saldo-20"])
+hist_compra = compra["carteira"]["historico"][0]
+check("histórico detalha a compra de saldo",
+      hist_compra["tipo"] == "compra_saldo"
+      and [(i["id"], i["quantidade"]) for i in hist_compra["itens"]]
+      == [("saldo-10", 2), ("saldo-20", 1)]
+      and "Compra de saldo" in hist_compra["descricao"])
+compra_repetida = william.post("/api/loja/comprar", json={**DADOS_COMPRA, 
+    "itens": {"saldo-10": 2, "saldo-20": 1},
+    "chave_idempotencia": "teste-compra-william"}).get_json()
+check("clique duplo não credita saldo duas vezes",
+      compra_repetida["repetida"] and compra_repetida["saldo"] == 15000
+      and compra_repetida["carteira"]["saldo_carteira_centavos"] == 15000)
+# mais um pacote de R$ 50,00
+compra2 = william.post("/api/loja/comprar", json={**DADOS_COMPRA, 
+    "itens": {"saldo-50": 1}}).get_json()
+check("segunda compra soma saldo",
+      compra2["saldo"] == 20000
+      and compra2["carteira"]["saldo_carteira_centavos"] == 20000)
+# prima compra saldo também
+compra_prima = prima.post("/api/loja/comprar",
+                          json={**DADOS_COMPRA, "itens": {"saldo-100": 1}}).get_json()
+check("segunda jogadora compra R$ 100,00 de saldo",
+      compra_prima["saldo"] == 11000
+      and compra_prima["carteira"]["saldo_carteira_centavos"] == 11000)
+check("pacote inexistente recusado sem mexer no saldo",
+      william.post("/api/loja/comprar",
+                   json={**DADOS_COMPRA, "itens": {"dourada": 1}}).status_code == 400)
+check("compra vazia recusada",
+      william.post("/api/loja/comprar", json={**DADOS_COMPRA, "itens": {}}).status_code == 400)
+check("rota antiga de cosmético não existe",
+      william.post("/api/loja/item", json={"item": "verso-azul"}).status_code == 404)
+
+# ---------------------------------------------------------- sair / entrar
+check("sair da conta", william.post("/api/conta/sair", json={}).status_code == 200)
+check("depois de sair, lobby volta a barrar",
+      william.get("/lobby").status_code == 302)
+check("senha errada recusada", william.post("/api/conta/entrar", json={
+    "usuario": "william@familia.com", "senha": "errada123"}).status_code == 401)
+resp = william.post("/api/conta/entrar", json={
+    "usuario": "william@familia.com", "senha": "segredo123"})
+conta_w = resp.get_json()["conta"]
+check("entrar de novo recupera saldo e foto",
+      resp.status_code == 200 and conta_w["perfil"]["saldo"] == 20000
+      and conta_w["carteira"]["saldo_carteira_centavos"] == 20000
+      and conta_w["perfil"]["foto"].startswith("data:image/"))
+arquivo = open(os.environ["POKER_DATA_FILE"], encoding="utf-8").read()
+check("senha não fica em texto puro", "segredo123" not in arquivo
+      and "senha_hash" in arquivo)
+
+# ---------------------------------------------------------- mesa / tempo real
+sala = william.post("/api/criar-sala", json={}).get_json()
+code, host = sala["code"], sala["player_id"]
+check("sala criada com código de 6", len(code) == 6)
+check("tela da mesa abre logado", william.get(f"/mesa/{code}").status_code == 200)
+check("link antigo /sala redireciona para /mesa",
+      william.get(f"/sala/{code}").status_code == 302)
+entrada = prima.post("/api/entrar", json={"code": code}).get_json()
+guest = entrada["player_id"]
+check("segundo jogador entrou na mesma mesa", guest != host)
+eu_na_mesa = next(p for p in entrada["state"]["players"] if p["name"] == "William")
+check("foto do anfitrião aparece na mesa", eu_na_mesa["foto"].startswith("data:image/"))
+check("avatar pronto da prima aparece na mesa",
+      next(p for p in entrada["state"]["players"] if p["mine"])["avatar"] == "avatar-07")
+
+estado = william.post("/api/iniciar",
+                      json={"code": code, "player_id": host}).get_json()
+check("robôs completaram a mesa até 6", len(estado["players"]) == 6)
+check("aposta mínima/big blind = R$ 1,00",
+      estado["big_blind"] == 100 and estado["current_bet"] == 100)
+check("pote inicial = blinds R$ 1,50", estado["pot"] == 150)
+meu = next(p for p in estado["players"] if p["mine"])
+outro = next(p for p in estado["players"] if not p["mine"])
+check("minhas cartas visíveis, as dos outros escondidas",
+      "back" not in meu["cards"] and outro["cards"] == ["back", "back"])
+check("convidado não inicia a mão", prima.post(
+    "/api/iniciar", json={"code": code, "player_id": guest}).status_code in (403, 409))
+
+# mão completa: humanos igualam/passam, robôs jogam, até o showdown
+room = jogo.ROOMS[code]
+clientes = {host: william, guest: prima}
+for _ in range(300):
+    if room["street"] in ("aguardando", "showdown"):
+        break
+    atual = room["players"][room["turn"]]
+    if atual["is_bot"]:
+        room["bot_due"] = 0
+        jogo.process_bot(room)
+        continue
+    cliente = clientes[atual["id"]]
+    if room["current_bet"] > atual["bet"]:
+        # aumento abaixo do mínimo tem de ser recusado pela API
+        minimo = room["current_bet"] + room["min_raise"]
+        recusado = cliente.post("/api/acao", json={
+            "code": code, "player_id": atual["id"],
+            "action": "raise", "amount": minimo - 50})
+        check("aumento abaixo do mínimo recusado",
+              recusado.status_code == 400 and "mínim" in recusado.get_json()["error"])
+        acao = "call"
+    else:
+        acao = "check"
+    resp = cliente.post("/api/acao", json={
+        "code": code, "player_id": atual["id"], "action": acao})
+    assert resp.status_code == 200, resp.get_json()
+check("mão completa chegou ao showdown", room["street"] == "showdown")
+check("5 cartas comunitárias abertas", len(room["community"]) == 5)
+check("vencedor com nome da mão em português",
+      bool(room["winners"]) and all(w["hand"] for w in room["winners"]))
+e_host = william.get(f"/api/estado?code={code}&player_id={host}").get_json()
+e_guest = prima.get(f"/api/estado?code={code}&player_id={guest}").get_json()
+check("mesma mesa em tempo real para os dois",
+      e_host["community"] == e_guest["community"] and e_host["pot"] == e_guest["pot"])
+saldo_depois = william.get("/api/conta/eu").get_json()["conta"]["perfil"]
+check("saldo/estatísticas salvos na conta após a mão",
+      saldo_depois["stats"]["maos"] == 1 and saldo_depois["saldo"] >= 0)
+
+# chat e mesas abertas
+chat = prima.post("/api/chat", json={
+    "code": code, "player_id": guest,
+    "text": "Mensagem escrita pela prima"}).get_json()
+check("chat funciona só com mensagem escrita",
+      any(m["text"] == "Mensagem escrita pela prima" for m in chat["chat"])
+      and "quick_chat" not in chat)
+mesas = william.get("/api/mesas").get_json()["mesas"]
+check("mesas abertas listam a sala", any(m["code"] == code for m in mesas))
+ranking = william.get("/api/ranking").get_json()["ranking"]
+check("ranking lista as contas", len(ranking) == 2
+      and ranking[0]["saldo"] >= ranking[1]["saldo"])
+
+# ---------------------------------------------------------- avaliação de mãos
+check("straight flush reconhecido",
+      jogo.best_hand(["As", "Ks", "Qs", "Js", "Ts", "2d", "3c"])[1] == "Straight Flush")
+check("sequência com ás baixo",
+      jogo.best_hand(["5s", "4d", "3c", "2h", "As", "Kd", "Qc"])[1] == "Sequência")
+
+# ---------------------------------------------------------- regras reais
+# Auditoria Texas Hold'em: cada regra com caso dirigido, sem robôs
+# completando a mesa (fill_bots desligado só nestes testes).
+_fill_original = jogo.fill_bots
+jogo.fill_bots = lambda room: None
+
+
+def nova_mesa(pilhas, dealer=-1):
+    """Mesa de teste com jogadores humanos e pilhas controladas."""
+    room, host = jogo.make_room("Teste", pilhas[0])
+    room["players"] = [jogo.make_player(f"J{i}", chips=c)
+                       for i, c in enumerate(pilhas)]
+    room["host_id"] = room["players"][0]["id"]
+    room["dealer"] = dealer
+    return room
+
+
+check("baralho tem 52 cartas sem repetição",
+      len(jogo.new_deck()) == 52 and len(set(jogo.new_deck())) == 52)
+check("kicker decide par igual",
+      jogo.best_hand(["As", "Ad", "Kc", "7h", "4s", "2d", "3c"])[0]
+      > jogo.best_hand(["Ah", "Ac", "Qc", "7h", "4s", "2d", "3c"])[0])
+check("sequência 6 alta ganha da roda (ás baixo)",
+      jogo.best_hand(["6s", "5d", "4c", "3h", "2s", "Kd", "Qc"])[0]
+      > jogo.best_hand(["5s", "4d", "3c", "2h", "As", "Kd", "Qc"])[0])
+check("flush desempata carta a carta",
+      jogo.best_hand(["As", "9s", "7s", "4s", "2s", "Kd", "Qc"])[0]
+      > jogo.best_hand(["Ks", "Qs", "7s", "4s", "2s", "Ad", "Qc"])[0])
+
+# heads-up: dealer é small blind, fala primeiro; big blind tem opção
+room = nova_mesa([1000, 1000])
+check("heads-up começa sem erro", jogo.start_hand(room) is None)
+check("heads-up: dealer=small blind R$ 0,50, outro big blind R$ 1,00",
+      room["dealer"] == 0 and room["players"][0]["bet"] == 50
+      and room["players"][1]["bet"] == 100 and room["turn"] == 0)
+jogo.apply_action(room, room["players"][0], "call")
+check("heads-up: big blind tem a opção (vez dele)", room["turn"] == 1)
+jogo.apply_action(room, room["players"][1], "check")
+check("flop abre com queima de carta e big blind fala primeiro",
+      room["street"] == "flop" and len(room["community"]) == 3
+      and room["queimadas"] == 1 and room["turn"] == 1)
+todas = room["community"] + [c for p in room["players"] for c in p["cards"]]
+check("nenhuma carta repetida entre mãos e mesa", len(todas) == len(set(todas)))
+
+# 4 jogadores: posições, UTG, opção do big blind, primeiro pós-flop
+room = nova_mesa([1000] * 4)
+jogo.start_hand(room)
+check("posições: dealer 0, SB 1, BB 2, UTG 3 fala primeiro",
+      room["dealer"] == 0 and room["players"][1]["bet"] == 50
+      and room["players"][2]["bet"] == 100 and room["turn"] == 3)
+jogo.apply_action(room, room["players"][3], "call")
+jogo.apply_action(room, room["players"][0], "call")
+jogo.apply_action(room, room["players"][1], "call")
+check("big blind tem opção quando ninguém aumentou", room["turn"] == 2)
+jogo.apply_action(room, room["players"][2], "check")
+check("pós-flop fala primeiro quem está à esquerda do dealer",
+      room["street"] == "flop" and room["turn"] == 1)
+
+# aumento mínimo = tamanho do último aumento completo
+room = nova_mesa([1000] * 4)
+jogo.start_hand(room)
+jogo.apply_action(room, room["players"][3], "raise", 300)  # aumento de R$ 2,00
+check("aumento abaixo do último completo recusado",
+      jogo.apply_action(room, room["players"][0], "raise", 400) is not None
+      and room["turn"] == 0)
+check("aumento igual ao último completo aceito",
+      jogo.apply_action(room, room["players"][0], "raise", 500) is None)
+
+# all-in incompleto não reabre para quem já agiu
+room = nova_mesa([10000, 400, 10000, 10000])
+jogo.start_hand(room)                       # SB=J1 (R$ 4,00), BB=J2, UTG=J3
+jogo.apply_action(room, room["players"][3], "raise", 300)  # aumento completo R$ 2,00
+jogo.apply_action(room, room["players"][0], "call")
+jogo.apply_action(room, room["players"][1], "allin")       # total R$ 4,00: +R$ 1,00 incompleto
+jogo.apply_action(room, room["players"][2], "call")        # BB ainda não tinha agido
+check("vez volta para quem aumentou antes do all-in incompleto",
+      room["turn"] == 3)
+check("all-in incompleto não reabre: aumentar recusado",
+      jogo.apply_action(room, room["players"][3], "raise", 1000) is not None)
+check("all-in incompleto não reabre: all-in como aumento recusado",
+      jogo.apply_action(room, room["players"][3], "allin") is not None)
+check("mas igualar a diferença é permitido",
+      jogo.apply_action(room, room["players"][3], "call") is None)
+
+# vários all-ins incompletos somando um aumento completo reabrem
+room = nova_mesa([2100, 10000, 10000, 10000, 1600])
+jogo.start_hand(room)                       # SB=J1, BB=J2, UTG=J3, depois J4, J0
+jogo.apply_action(room, room["players"][3], "raise", 1100)  # aumento completo R$ 10,00
+jogo.apply_action(room, room["players"][4], "allin")       # R$ 16,00: +R$ 5,00 incompleto
+jogo.apply_action(room, room["players"][0], "allin")       # R$ 21,00: +R$ 5,00, soma R$ 10,00
+jogo.apply_action(room, room["players"][1], "fold")
+jogo.apply_action(room, room["players"][2], "fold")
+check("incompletos somando aumento completo reabrem a aposta",
+      room["turn"] == 3
+      and jogo.apply_action(room, room["players"][3], "raise", 3100) is None)
+
+# pote lateral: curto all-in só ganha a parte que cobriu
+room = nova_mesa([1000, 1000, 1000])
+room["players"][0].update(cards=["As", "Ad"], folded=False, total_bet=100, chips=0)
+room["players"][1].update(cards=["Ks", "Kd"], folded=False, total_bet=300, chips=700)
+room["players"][2].update(cards=["Qs", "Qd"], folded=False, total_bet=300, chips=700)
+room["community"] = ["2c", "7h", "9d", "Jc", "3s"]
+room["dealer"] = 0
+antes = sum(p["chips"] + p["total_bet"] for p in room["players"])
+jogo.showdown(room)
+check("pote lateral: curto ganha o principal, outro ganha o lateral",
+      room["players"][0]["won"] == 300 and room["players"][1]["won"] == 400
+      and sum(p["chips"] for p in room["players"]) == antes)
+check("all-in no showdown mostra todas as mãos",
+      len(room["revelados"]) == 3)
+
+# pote dividido: centavo ímpar para o vencedor à esquerda do dealer
+room = nova_mesa([1000, 1000, 1000])
+room["dealer"] = 0
+room["players"][0].update(cards=["2s", "3d"], folded=True, total_bet=25, chips=975)
+room["players"][1].update(cards=["4s", "5d"], folded=False, total_bet=25, chips=975)
+room["players"][2].update(cards=["6s", "7d"], folded=False, total_bet=25, chips=975)
+room["community"] = ["Ts", "Jd", "Qc", "Kh", "As"]   # sequência na mesa: empate
+jogo.showdown(room)
+check("empate divide e centavo ímpar vai à esquerda do dealer",
+      room["players"][1]["won"] == 38 and room["players"][2]["won"] == 37)
+
+# showdown sem all-in: último agressor mostra, perdedor pode esconder
+room = nova_mesa([1000, 1000, 1000])
+room["dealer"] = 2
+room["ultimo_agressor"] = 0
+room["players"][0].update(cards=["As", "Ad"], folded=False, total_bet=50, chips=950)
+room["players"][1].update(cards=["Ks", "Kd"], folded=False, total_bet=50, chips=950)
+room["players"][2].update(cards=["Qs", "Qd"], folded=False, total_bet=50, chips=950)
+room["community"] = ["2c", "7h", "9d", "Jc", "3s"]
+jogo.showdown(room)
+estado = jogo.public_state(room, room["players"][1]["id"])
+check("último agressor mostra primeiro e perdedor esconde a mão",
+      room["ordem_showdown"] == ["J0"]
+      and estado["players"][0]["cards"] == ["As", "Ad"]
+      and estado["players"][2]["cards"] == ["back", "back"])
+
+# vencedor por desistência não mostra as cartas
+room = nova_mesa([1000, 1000])
+jogo.start_hand(room)
+jogo.apply_action(room, room["players"][0], "fold")
+estado = jogo.public_state(room, room["players"][0]["id"])
+check("vencedor por desistência não mostra as cartas",
+      room["street"] == "showdown"
+      and estado["players"][1]["cards"] == ["back", "back"])
+
+# quem entra em mesa começada espera o big blind
+room = nova_mesa([1000] * 4)
+room["players"][3]["esperando_blind"] = True
+entrou_no_blind = False
+for _ in range(8):
+    room["street"] = "showdown"
+    for p in room["players"]:
+        p["chips"] = 1000
+    jogo.start_hand(room)
+    if room["players"][3]["participou"]:
+        entrou_no_blind = room["players"][3]["last_action"].startswith("Big blind")
+        break
+    assert room["players"][3]["cards"] == [], "esperando blind não recebe cartas"
+check("quem entra espera e só joga postando o big blind", entrou_no_blind)
+
+# sem saldo fica de fora; saldo comprado entra entre mãos
+room = nova_mesa([1000, 0, 1000, 1000])
+jogo.start_hand(room)
+check("sem saldo fica de fora, sem saldo grátis no meio",
+      room["players"][1]["cards"] == [] and room["players"][1]["chips"] == 0)
+room["street"] = "showdown"
+room["players"][1]["recompra_pendente"] = 5000
+jogo.start_hand(room)
+check("saldo comprado entra na mesa na mão seguinte",
+      room["players"][1]["participou"]
+      and room["players"][1]["chips"] + room["players"][1]["bet"] == 5000)
+
+# robô decide só com as cartas dele (mudar as dos outros não muda a força)
+room = nova_mesa([1000, 1000])
+room["players"][0]["cards"] = ["As", "Kd"]
+room["players"][1]["cards"] = ["2s", "3d"]
+forca1 = jogo.bot_strength(room, room["players"][0])
+room["players"][1]["cards"] = ["Ah", "Ac"]
+check("robô não vê carta dos outros",
+      jogo.bot_strength(room, room["players"][0]) == forca1)
+
+# conservação de saldo numa mão inteira com ações variadas
+import random as _random
+_random.seed(7)
+room = nova_mesa([5000, 3000, 8000, 2000])
+total_inicial = sum(p["chips"] for p in room["players"])
+jogo.start_hand(room)
+for _ in range(500):
+    if room["street"] in ("aguardando", "showdown"):
+        break
+    atual = room["players"][room["turn"]]
+    faltam = room["current_bet"] - atual["bet"]
+    escolha = _random.choice(["call", "raise", "fold", "allin"])
+    if faltam <= 0 and escolha == "call":
+        escolha = "check"
+    if escolha == "raise":
+        alvo = room["current_bet"] + room["min_raise"]
+        if atual.get("agiu_desde_aumento_completo") or \
+                alvo - atual["bet"] > atual["chips"]:
+            escolha = "call" if faltam > 0 else "check"
+        else:
+            jogo.apply_action(room, atual, "raise", alvo)
+            continue
+    jogo.apply_action(room, atual, escolha)
+check("saldo conservado: nada cria nem some numa mão inteira",
+      room["street"] == "showdown"
+      and sum(p["chips"] for p in room["players"]) == total_inicial)
+
+jogo.fill_bots = _fill_original
+
+
+# ---------------------------------------------------------- saque de saldo
+# Sacar = saldo da mesa para fora dela, só entre mãos.
+sacador = app.test_client()
+resp = sacador.post("/api/conta/registrar", json={
+    "nome": "Sacador", "usuario": "saque@familia.com", "senha": "segredo123"})
+check("conta do saque nasce com R$ 10,00 de saldo",
+      resp.status_code == 201
+      and resp.get_json()["conta"]["perfil"]["saldo"] == 1000
+      and resp.get_json()["conta"]["carteira"]["saldo_carteira_centavos"] == 1000)
+# zera o saldo para testar o bloqueio sem saldo
+_conta_saque = banco.get_banco().buscar_conta("saque@familia.com")
+_conta_saque["perfil"]["saldo"] = 0
+_conta_saque["perfil"]["guardado"] = 0
+banco.get_banco().salvar_conta(_conta_saque)
+carteira.sincronizar(_conta_saque)
+sala_sem_fichas = sacador.post("/api/criar-sala", json={}).get_json()
+check("sem saldo bloqueia, comprar saldo sempre disponível",
+      sala_sem_fichas["state"]["minhas_fichas"]["bloqueado_sem_fichas"] is True
+      and sala_sem_fichas["state"]["minhas_fichas"][
+          "carteira_suficiente_para_comprar"] is True
+      and sala_sem_fichas["state"]["chat"] == [])
+resp_sem = sacador.post("/api/iniciar", json={
+    "code": sala_sem_fichas["code"], "player_id": sala_sem_fichas["player_id"]})
+check("tentar jogar sem saldo orienta comprar saldo",
+      resp_sem.status_code == 409
+      and "compre saldo" in resp_sem.get_json()["error"].lower())
+compra_saque = sacador.post("/api/loja/comprar", json={**DADOS_COMPRA, 
+    "itens": {"saldo-10": 1}, "code": sala_sem_fichas["code"],
+    "player_id": sala_sem_fichas["player_id"]}).get_json()
+check("comprar R$ 10,00 na mesa sem saldo credita na mesa",
+      compra_saque["saldo"] == 1000
+      and compra_saque["carteira"]["saldo_carteira_centavos"] == 1000)
+estado_desbloqueado = sacador.get(
+    f"/api/estado?code={sala_sem_fichas['code']}"
+    f"&player_id={sala_sem_fichas['player_id']}").get_json()
+check("depois de comprar, bloqueio sem saldo some sozinho",
+      estado_desbloqueado["minhas_fichas"]["bloqueado_sem_fichas"] is False
+      and estado_desbloqueado["minhas_fichas"]["pilha"] == 1000)
+# saldo zerado na mesa: bloqueia sem prometer saldo grátis
+jogo.ROOMS[sala_sem_fichas["code"]]["players"][0]["chips"] = 0
+estado_sem_saldo = sacador.get(
+    f"/api/estado?code={sala_sem_fichas['code']}"
+    f"&player_id={sala_sem_fichas['player_id']}").get_json()
+check("sem saldo: bloqueado, comprar saldo sempre disponível",
+      estado_sem_saldo["minhas_fichas"]["bloqueado_sem_fichas"] is True
+      and estado_sem_saldo["minhas_fichas"][
+          "carteira_suficiente_para_comprar"] is True)
+jogo.ROOMS[sala_sem_fichas["code"]]["players"][0]["chips"] = 1000
+check("saque sem login retorna 401",
+      anon.post("/api/saque", json={"valor": 1000}).status_code == 401
+      and anon.get("/api/saque/estado").status_code == 401)
+sala_saque = sala_sem_fichas
+code_saque, host_saque = sala_saque["code"], sala_saque["player_id"]
+check("link antigo de saque cai na seção da carteira",
+      sacador.get("/saque").status_code == 302
+      and sacador.get("/saque").headers["Location"].endswith("/carteira#saque")
+      and "Sacar saldo da mesa" in sacador.get("/carteira").get_data(as_text=True))
+est = sacador.get(f"/api/saque/estado?code={code_saque}").get_json()
+check("estado do saque: R$ 10,00 na mesa, R$ 0 fora, total R$ 10,00",
+      est["na_mesa"] == 1000 and est["guardado_na_conta"] == 0
+      and est["total"] == 1000 and est["pode_sacar"])
+resp = sacador.post("/api/saque", json={"code": code_saque, "valor": 400})
+est = resp.get_json()
+check("sacar R$ 4,00 guarda fora da mesa sem mudar o total",
+      resp.status_code == 200 and est["na_mesa"] == 600
+      and est["guardado_na_conta"] == 400 and est["total"] == 1000
+      and est["na_mesa"] + est["guardado_na_conta"] == est["total"])
+check("histórico do saque registrado com data",
+      len(est["historico"]) == 1 and est["historico"][0]["valor"] == 400
+      and est["historico"][0]["quando"] > 0
+      and est["historico"][0]["sala"] == code_saque)
+check("sacar mais do que tem na mesa é recusado",
+      sacador.post("/api/saque", json={"code": code_saque,
+                                       "valor": 999999}).status_code == 400)
+check("valor inválido é recusado",
+      sacador.post("/api/saque", json={"code": code_saque,
+                                       "valor": "abc"}).status_code == 400)
+est = sacador.post("/api/saque", json={"code": code_saque,
+                                       "tudo": True}).get_json()
+check("sacar tudo: mesa zera, fora da mesa vira o total",
+      est["na_mesa"] == 0 and est["guardado_na_conta"] == 1000
+      and est["total"] == 1000 and not est["pode_sacar"]
+      and est["pode_levar_de_volta"])
+est = sacador.post("/api/saque", json={"code": code_saque, "tudo": True,
+                                       "levar_de_volta": True}).get_json()
+check("levar de volta para a mesa sem criar nem sumir saldo",
+      est["na_mesa"] == 1000 and est["guardado_na_conta"] == 0
+      and est["total"] == 1000 and len(est["historico"]) == 3)
+# no meio da mão o saque é bloqueado (regra real)
+sacador.post("/api/iniciar", json={"code": code_saque,
+                                   "player_id": host_saque})
+resp = sacador.post("/api/saque", json={"code": code_saque, "valor": 100})
+check("saque no meio da mão é bloqueado",
+      resp.status_code == 409 and "entre uma mão" in resp.get_json()["error"])
+est = sacador.get(f"/api/saque/estado?code={code_saque}").get_json()
+check("estado no meio da mão avisa que não pode sacar",
+      not est["pode_sacar"] and "Mão em andamento" in est["motivo"])
+
+# ---------------------------------------------------------- saldo ao vivo
+fichas_cli = app.test_client()
+fichas_cli.post("/api/conta/registrar", json={
+    "nome": "Fichas", "usuario": "fichas@familia.com", "senha": "segredo123"})
+fichas_cli.post("/api/loja/comprar", json={**DADOS_COMPRA, "itens": {"saldo-10": 1}})
+sala_f = fichas_cli.post("/api/criar-sala", json={}).get_json()
+code_f, host_f = sala_f["code"], sala_f["player_id"]
+estado_f = fichas_cli.post("/api/iniciar", json={
+    "code": code_f, "player_id": host_f}).get_json()
+mf = estado_f["minhas_fichas"]
+check("meu saldo ao vivo: total = fora + mesa + apostado",
+      estado_f["saldo_topo"] == mf["total"] == 2000
+      and mf["total"] == mf["guardado_na_conta"] + mf["pilha"]
+      + mf["apostado_na_mao"] + mf["recompra_pendente"])
+check("criar outra sala no meio da mão é bloqueado (não duplica saldo)",
+      fichas_cli.post("/api/criar-sala", json={}).status_code == 409)
+room_f = jogo.ROOMS[code_f]
+apostou_e_mexeu = False
+for _ in range(300):
+    if room_f["street"] in ("aguardando", "showdown"):
+        break
+    room_f["bot_due"] = 0
+    estado_f = fichas_cli.get(
+        f"/api/estado?code={code_f}&player_id={host_f}").get_json()
+    if estado_f["street"] == "showdown":
+        break
+    if estado_f["my_turn"]:
+        antes_f = estado_f["minhas_fichas"]
+        acao_f = "call" if estado_f["to_call"] > 0 else "check"
+        estado_f = fichas_cli.post("/api/acao", json={
+            "code": code_f, "player_id": host_f, "action": acao_f}).get_json()
+        depois_f = estado_f["minhas_fichas"]
+        if acao_f == "call":
+            apostou_e_mexeu = (
+                depois_f["pilha"] == antes_f["pilha"] - estado_f["my_total_bet"]
+                + antes_f["apostado_na_mao"]
+                and depois_f["apostado_na_mao"] > antes_f["apostado_na_mao"]
+                and depois_f["total"] == antes_f["total"])
+check("apostar tira da pilha, põe no apostado e o total confere",
+      apostou_e_mexeu)
+check("fim da mão: pote pago zera na tela (não fica cheio)",
+      estado_f["street"] == "showdown" and estado_f["pot"] == 0)
+mf = estado_f["minhas_fichas"]
+check("resultado da mão = ganhou - investiu, e saldo da conta = total",
+      mf["resultado_mao"] == mf["ganhou_mao"] - mf["investido_mao"]
+      and fichas_cli.get("/api/conta/eu").get_json(
+      )["conta"]["perfil"]["saldo"] == mf["total"] == estado_f["saldo_topo"])
+check("histórico registra meu ganho/perda da mão",
+      estado_f["history"][0]["resultados"]["Fichas"] == mf["resultado_mao"]
+      and any("resultado da mão" in ev["texto"]
+              for ev in estado_f["eventos"]))
+pilha_antes_compra = mf["pilha"]
+fichas_cli.post("/api/conta/bonus-dia", json={})   # +R$ 2,00 de saldo
+compra_f = fichas_cli.post("/api/loja/comprar", json={**DADOS_COMPRA, 
+    "itens": {"saldo-20": 1}, "code": code_f, "player_id": host_f}).get_json()
+estado_f = fichas_cli.get(
+    f"/api/estado?code={code_f}&player_id={host_f}").get_json()
+check("comprar R$ 20,00 entre mãos aumenta saldo na mesa",
+      compra_f["saldo"] == mf["total"] + 2000 + 200
+      and estado_f["minhas_fichas"]["pilha"] == pilha_antes_compra + 2000
+      and estado_f["saldo_topo"] == mf["total"] + 2200)
+est_f = fichas_cli.post("/api/saque", json={
+    "code": code_f, "valor": 1000}).get_json()
+check("sacar R$ 10,00: mesa desce, fora sobe, total igual",
+      est_f["na_mesa"] == pilha_antes_compra + 1000
+      and est_f["guardado_na_conta"] == 1200
+      and est_f["total"] == mf["total"] + 2200)
+est_f = fichas_cli.post("/api/saque", json={
+    "code": code_f, "tudo": True, "levar_de_volta": True}).get_json()
+check("levar de volta: mesa sobe, fora zera, total igual",
+      est_f["na_mesa"] == pilha_antes_compra + 2200
+      and est_f["guardado_na_conta"] == 0
+      and est_f["total"] == mf["total"] + 2200)
+sala_f2 = fichas_cli.post("/api/criar-sala", json={}).get_json()
+check("sala nova entre mãos não duplica saldo",
+      next(p for p in sala_f2["state"]["players"] if p["mine"])["chips"]
+      == mf["total"] + 2200
+      and code_f not in jogo.ROOMS)
+
+# ---------------------------------------------------------- compra direta
+abastece_cli = app.test_client()
+abastece_cli.post("/api/conta/registrar", json={
+    "nome": "Direta", "usuario": "direta@familia.com", "senha": "segredo123"})
+html_direta = abastece_cli.get("/carteira").get_data(as_text=True)
+check("carteira sem abastecer, comprar saldo com dados no card",
+      "Abastecer carteira" not in html_direta
+      and 'id="pag-nome"' in html_direta and 'id="pag-cpf"' in html_direta
+      and 'id="pag-telefone"' in html_direta
+      and "Gerar pagamento e comprar" in html_direta)
+resp_cpf = abastece_cli.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "itens": {"saldo-10": 1}, "cpf": "529.982.247-24"})
+check("CPF inválido recusado sem creditar",
+      resp_cpf.status_code == 400 and resp_cpf.get_json()["campo"] == "cpf"
+      and abastece_cli.get("/api/conta/eu").get_json()["conta"]["perfil"]["saldo"] == 1000)
+resp_direta = abastece_cli.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "itens": {"saldo-10": 1}, "chave_idempotencia": "direta-1"})
+direta = resp_direta.get_json()
+check("pagamento simulado aprovado, saldo cai direto",
+      resp_direta.status_code == 200 and direta["saldo"] == 2000
+      and direta["carteira"]["saldo_carteira_centavos"] == 2000
+      and "Pagamento simulado aprovado" in direta["mensagem"]
+      and "529.982.247-25" not in resp_direta.get_data(as_text=True))
+rep = abastece_cli.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "itens": {"saldo-10": 1}, "chave_idempotencia": "direta-1"}).get_json()
+check("clique duplo compra de saldo não credita duas vezes",
+      rep["repetida"] and rep["saldo"] == 2000)
+
+# ---------------------------------------------------------- PWA e arquivos
+manifest = anon.get("/manifest.json")
+manifest_json = manifest.get_json() or {}
+check("manifest.json PWA responde com campos de app",
+      manifest.status_code == 200
+      and "application/manifest+json" in manifest.content_type
+      and manifest_json.get("name") == "Poker"
+      and manifest_json.get("short_name") == "Poker"
+      and manifest_json.get("start_url") == "/"
+      and manifest_json.get("scope") == "/"
+      and manifest_json.get("display") == "standalone"
+      and manifest_json.get("lang") == "pt-BR"
+      and manifest_json.get("theme_color") == "#05070d"
+      and manifest_json.get("background_color") == "#05070d")
+check("manifest.json tem ícones any e maskable 192/512",
+      {(i.get("sizes"), i.get("purpose")) for i in manifest_json.get("icons", [])}
+      == {("192x192", "any"), ("512x512", "any"),
+          ("192x192", "maskable"), ("512x512", "maskable")})
+check("manifest.webmanifest antigo continua respondendo igual",
+      anon.get("/manifest.webmanifest").get_json() == manifest_json)
+sw = anon.get("/sw.js")
+check("service worker responde e guarda manifest.json/ícones",
+      sw.status_code == 200 and b"poker-v22-compra-botoes" in sw.data
+      and b"/manifest.json" in sw.data
+      and b"icon-maskable-512.png" in sw.data)
+check("ícones do PWA respondem",
+      anon.get("/static/icons/icon-192.png").status_code == 200
+      and anon.get("/static/icons/icon-512.png").status_code == 200
+      and anon.get("/static/icons/icon-maskable-192.png").status_code == 200
+      and anon.get("/static/icons/icon-maskable-512.png").status_code == 200
+      and anon.get("/static/icons/apple-touch-icon.png").status_code == 200)
+for js in ("comum", "abertura", "login", "registro", "lobby", "mesas",
+           "mesa", "carteira", "loja", "saque", "perfil", "ranking",
+           "configuracoes"):
+    check(f"JS da tela {js} responde",
+          anon.get(f"/static/js/{js}.js").status_code == 200)
+check("CSS base responde", anon.get("/static/css/base.css").status_code == 200)
+
+html_mesa = william.get(f"/mesa/{code}").get_data(as_text=True)
+js_mesa = anon.get("/static/js/mesa.js").get_data(as_text=True)
+js_comum = anon.get("/static/js/comum.js").get_data(as_text=True)
+css = anon.get("/static/css/base.css").get_data(as_text=True)
+check("destaque visual SUA VEZ presente", "SUA VEZ" in html_mesa
+      and "faixa-sua-vez" in html_mesa and "minha-vez" in js_mesa
+      and "assentoMinhaVez" in css)
+check("nenhum código de voz falada", "speechSynthesis" not in js_mesa + js_comum)
+check("música liga/desliga presente só em Configurações",
+      "iniciarMusica" in js_comum and "pararMusica" in js_comum
+      and 'id="cfg-musica"' in william.get("/configuracoes").get_data(as_text=True)
+      and 'id="btn-musica"' not in william.get("/lobby").get_data(as_text=True))
+html_lobby = william.get("/lobby").get_data(as_text=True)
+check("botão baixar app com X, prompt PWA e instruções Android/iPhone",
+      "Baixar app" in html_lobby and 'id="btn-fechar-instalar"' in html_lobby
+      and '<link rel="manifest" href="/manifest.json">' in html_lobby
+      and "beforeinstallprompt" in js_comum
+      and "convite.prompt()" in js_comum
+      and "abrirInstrucoesInstalar" in js_comum
+      and "Android (Chrome)" in html_lobby
+      and "iPhone (Safari)" in html_lobby
+      and "poker-instalar-dispensado" in js_comum
+      and "display-mode: standalone" in js_comum
+      and 'navigator.serviceWorker.register("/sw.js"' in js_comum)
+html_ranking = william.get("/ranking").get_data(as_text=True)
+js_ranking = anon.get("/static/js/ranking.js").get_data(as_text=True)
+check("nome visível só Poker e ranking com troféus/foto abaixo",
+      "<strong>Poker</strong>" in html_lobby
+      and "Poker da Família" not in html_lobby + html_ranking
+      and "<title>Ranking — Poker</title>" in html_ranking
+      and "trofeuSvg" in js_ranking and "podio-trofeu" in js_ranking
+      and "podio-foto" in js_ranking and "podio-posicao" in js_ranking
+      and ".podio-lugar.ouro" in css and ".podio-lugar.prata" in css
+      and ".podio-lugar.bronze" in css)
+check("mesa deitada no celular, sem rolar para jogar",
+      "Mesa deitada no celular" in css
+      and "orientation:portrait" in css and "orientation:landscape" in css
+      and "[50, 82], [13, 62], [23, 22], [50, 15], [77, 22], [87, 62]" in js_mesa
+      and "POKER DA FAMÍLIA" not in html_mesa
+      and ">POKER<" in html_mesa)
+check("sem anúncio no topo de nenhuma tela",
+      "espaco-anuncio" not in html_lobby
+      and "Espaço reservado para anúncio" not in html_lobby
+      and ".anuncio" not in css)
+html_mesa = william.get(f"/mesa/{code}").get_data(as_text=True)
+html_cfg = william.get("/configuracoes").get_data(as_text=True)
+check("meta viewport com id p/ alternar celular/computador",
+      'id="viewport-meta"' in html_lobby
+      and "width=device-width, initial-scale=1.0" in html_lobby)
+check("botão Versão para Computador visível só no topo",
+      html_lobby.count("data-modo-tela") == 1
+      and html_mesa.count("data-modo-tela") == 1
+      and html_cfg.count("data-modo-tela") == 1
+      and "btn-modo-tela-topo" in html_lobby
+      and 'id="i-monitor"' in html_lobby)
+check("modo computador troca viewport p/ width=1280 e lembra no aparelho",
+      'VIEWPORT_COMPUTADOR = "width=1280"' in js_comum
+      and 'VIEWPORT_CELULAR = "width=device-width, initial-scale=1.0"' in js_comum
+      and "poker-modo-tela" in js_comum
+      and "Voltar para Versão Celular" in js_comum
+      and "alternarModoComputador" in js_comum)
+check("compra sem zoom sozinho: toque duplo desligado e campos >=16px",
+      "touch-action:manipulation" in css.replace(" ", "")
+      and "font-size:max(16px,1rem)" in css.replace(" ", "")
+      and "overflow-x:clip" in css.replace(" ", ""))
+check("card de confirmação em tamanho de celular e restaura a tela",
+      "prepararTelaParaConfirmacao" in js_loja
+      and "restaurarTelaDepoisDaConfirmacao" in js_loja
+      and "aplicarModoTela(\"celular\")" in js_loja
+      and "aplicarModoTela(\"computador\")" in js_loja
+      and "maximum-scale=" not in js_loja + html_lobby)
+check("arquivos da correção com versão p/ o celular não usar cache velho",
+      "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
+      and "poker-v22-compra-botoes" in sw.get_data(as_text=True))
+# navegação enxuta: compra e saque dentro da carteira, sem abas
+menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
+menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
+check("menus sem Loja/Saque: só Início, Mesas, Carteira, Ranking, Perfil",
+      'href="/loja"' not in menu_topo + menu_cel
+      and 'href="/saque"' not in menu_topo + menu_cel
+      and all(rotulo in menu_cel for rotulo in
+              ("Início", "Mesas", "Carteira", "Ranking", "Perfil"))
+      and menu_cel.count("<a ") == 5)
+html_carteira = william.get("/carteira").get_data(as_text=True)
+check("carteira completa sem abas: saldo, comprar, saque e histórico",
+      "carteira-abas" not in html_carteira
+      and "?aba=" not in html_carteira
+      and html_carteira.count('id="saldo"') == 1
+      and html_carteira.count('id="comprar"') == 1
+      and html_carteira.count('id="saque"') == 1
+      and "Histórico da carteira" in html_carteira
+      and "Comprar saldo" in html_carteira
+      and "Sacar saldo da mesa" in html_carteira)
+check("link antigo cai na seção certa da carteira",
+      william.get("/carteira?aba=comprar").headers["Location"].endswith("/carteira#comprar")
+      and william.get("/carteira?aba=saque").headers["Location"].endswith("/carteira#saque")
+      and william.get("/loja").headers["Location"].endswith("/carteira#comprar")
+      and william.get("/saque?sala=ABC123").headers["Location"].endswith("/carteira?sala=ABC123#saque"))
+# auditoria de botões repetidos: cada ação num lugar só
+html_perfil = william.get("/perfil").get_data(as_text=True)
+html_mesas = william.get("/mesas").get_data(as_text=True)
+check("sem botão repetido: comprar/saque só dentro da carteira (+ aviso sem saldo)",
+      "#comprar" not in html_lobby + html_perfil
+      and "#saque" not in html_lobby + html_perfil + html_mesa
+      and html_carteira.count('id="comprar"') == 1
+      and html_carteira.count('id="saque"') == 1
+      and html_mesa.count("/carteira#comprar") == 1
+      and "aviso-sem-fichas" in html_mesa)
+check("sem botão repetido: baixar no topo + caminho em Configurações",
+      html_lobby.count('id="btn-instalar"') == 1
+      and html_lobby.count('id="btn-baixar-app-config"') == 0
+      and html_cfg.count('id="btn-baixar-app-config"') == 1
+      and 'id="btn-sair-topo"' not in html_lobby
+      and html_perfil.count('id="btn-sair-conta"') == 1
+      and 'href="/configuracoes"' not in html_lobby and 'href="/regras"' not in html_lobby
+      and 'href="/configuracoes"' in html_perfil and 'href="/regras"' in html_perfil)
+check("footer alinhado: 5 colunas iguais e mesma altura no celular",
+      "grid-template-columns:repeat(5,minmax(0,1fr))!important" in css.replace(" ", "")
+      and "grid-template-rows:25px auto" in css
+      and "height:calc(68px + env(safe-area-inset-bottom))" in css)
+check("card sem saldo bloqueia com botão Ir para a carteira",
+      "Você está sem saldo" in html_mesa
+      and 'id="sem-fichas-ir-carteira"' in html_mesa
+      and "Ir para a carteira" in html_mesa
+      and "bloqueado_sem_fichas" in js_mesa
+      and "carteira_suficiente_para_comprar" in js_mesa)
+check("chat em botão flutuante redondo, sem mensagens genéricas",
+      'id="btn-chat-flutuante"' in html_mesa
+      and 'id="painel-chat"' in html_mesa
+      and "chat-rapido" not in html_mesa + js_mesa + css
+      and "quick_chat" not in js_mesa
+      and ".chat-flutuante{" in css and "border-radius:50%" in css)
+check("sem botão repetido: criar sala só no início, copiar link só na mesa",
+      'id="btn-solo"' in html_lobby and 'id="btn-criar"' not in html_lobby
+      and "btn-criar-2" not in html_mesas
+      and html_mesa.count('id="btn-copiar"') == 1
+      and "btn-copiar" not in html_lobby)
+saude = anon.get("/api/saude").get_json()
+check("saúde indica modo demonstração sem MONGO_URI",
+      saude["banco"] == "demonstracao")
+
+
+# ---------------------------------------------------------- painel administrador
+# Senha fixa do administrador, montada sem escrever a sequência no arquivo.
+SENHA_ADMIN_FIXA = "".join(str(i) for i in range(1, 9))
+adm = app.test_client()
+html_admin = adm.get("/admin").get_data(as_text=True)
+check("admin: login direto com senha fixa, sem criar senha",
+      adm.get("/admin").status_code == 200
+      and "Entrar no painel" in html_admin
+      and "Criar senha" not in html_admin
+      and "primeiro acesso" not in html_admin.lower())
+check("admin: jogadores sem login do painel retorna 401",
+      adm.get("/api/admin/jogadores").status_code == 401)
+check("admin: rota de criar senha não existe mais",
+      adm.post("/api/admin/criar-senha", json={
+          "senha": "qualquer1", "confirmar": "qualquer1"}).status_code == 404)
+check("admin: senha errada não entra",
+      adm.post("/api/admin/entrar", json={
+          "senha": "senha-errada1"}).status_code == 401)
+check("admin: senha fixa entra no painel",
+      adm.post("/api/admin/entrar", json={
+          "senha": SENHA_ADMIN_FIXA}).status_code == 200
+      and "Painel administrador" in adm.get("/admin").get_data(as_text=True))
+check("admin: rota de trocar senha não existe mais",
+      adm.post("/api/admin/trocar-senha", json={
+          "atual": SENHA_ADMIN_FIXA, "nova": "outra-senha1",
+          "confirmar": "outra-senha1"}).status_code == 404)
+dados_adm = adm.get("/api/admin/jogadores").get_json()
+jog_w = next(j for j in dados_adm["jogadores"]
+             if j["usuario"] == "william@familia.com")
+check("admin: lista jogador com saldo e fora da mesa",
+      jog_w["nome"] == "William" and "carteira_centavos" in jog_w
+      and "fichas" in jog_w and "guardado" in jog_w
+      and jog_w["ultima_atividade_br"] != "—"
+      and dados_adm["totais"]["jogadores"] >= 2)
+antes_cart = jog_w["carteira_centavos"]
+resp = adm.post("/api/admin/ajustar", json={
+    "usuario": "william@familia.com", "campo": "carteira",
+    "operacao": "adicionar", "valor": 500, "motivo": "teste do painel"})
+check("admin: adicionar R$ 5,00 de saldo",
+      resp.status_code == 200
+      and resp.get_json()["jogador"]["carteira_centavos"] == antes_cart + 500)
+resp = adm.post("/api/admin/ajustar", json={
+    "usuario": "william@familia.com", "campo": "carteira",
+    "operacao": "retirar", "valor": 200})
+check("admin: retirar R$ 2,00 de saldo",
+      resp.status_code == 200
+      and resp.get_json()["jogador"]["carteira_centavos"] == antes_cart + 300)
+check("admin: retirar mais que o saldo não deixa negativo",
+      adm.post("/api/admin/ajustar", json={
+          "usuario": "william@familia.com", "campo": "carteira",
+          "operacao": "retirar", "valor": 999999}).status_code == 409)
+antes_fichas = adm.get("/api/admin/jogadores").get_json()
+antes_fichas = next(j for j in antes_fichas["jogadores"]
+                    if j["usuario"] == "william@familia.com")["fichas"]
+resp = adm.post("/api/admin/ajustar", json={
+    "usuario": "william@familia.com", "campo": "fichas",
+    "operacao": "adicionar", "valor": 200, "motivo": "recompra da família"})
+check("admin: adicionar R$ 2,00 de saldo na mesa",
+      resp.status_code == 200
+      and resp.get_json()["jogador"]["fichas"] == antes_fichas + 200)
+resp = adm.post("/api/admin/ajustar", json={
+    "usuario": "william@familia.com", "campo": "fichas",
+    "operacao": "retirar", "valor": 50})
+check("admin: retirar R$ 0,50 de saldo",
+      resp.status_code == 200
+      and resp.get_json()["jogador"]["fichas"] == antes_fichas + 150)
+check("admin: retirar saldo demais é recusado sem negativar",
+      adm.post("/api/admin/ajustar", json={
+          "usuario": "william@familia.com", "campo": "fichas",
+          "operacao": "retirar", "valor": 999999}).status_code == 409)
+resp = adm.post("/api/admin/ajustar", json={
+    "usuario": "william@familia.com", "campo": "guardado",
+    "operacao": "adicionar", "valor": 40})
+check("admin: guardar R$ 0,40 fora da mesa pelo painel",
+      resp.status_code == 200
+      and resp.get_json()["jogador"]["guardado"] >= 40)
+guardado_antes = resp.get_json()["jogador"]["guardado"]
+resp = adm.post("/api/admin/ajustar", json={
+    "usuario": "william@familia.com", "campo": "guardado",
+    "operacao": "zerar"})
+check("admin: zerar o fora da mesa",
+      resp.status_code == 200
+      and resp.get_json()["jogador"]["guardado"] == 0
+      and guardado_antes >= 40)
+eu_w = william.get("/api/conta/eu").get_json()["conta"]
+check("admin: jogador vê o saldo novo",
+      eu_w["carteira"]["saldo_carteira_centavos"] == antes_cart + 450)
+auditoria = adm.get("/api/admin/jogadores").get_json()["auditoria"]
+check("admin: auditoria registra ajustes com data brasileira",
+      any(a["acao"] == "ajustar_saldo" for a in auditoria)
+      and all("/" in a["quando_br"] and "às" in a["quando_br"]
+              for a in auditoria))
+check("admin: link discreto no Perfil",
+      'href="/admin"' in william.get("/perfil").get_data(as_text=True))
+# bloquear / desbloquear (prima, para não derrubar o William dos testes)
+check("admin: bloquear sem motivo é recusado",
+      adm.post("/api/admin/bloquear", json={
+          "usuario": "prima@familia.com",
+          "bloquear": True}).status_code == 400)
+MOTIVO_BLOQUEIO = "Combinou de jogar só no sábado e entrou na sexta."
+check("admin: bloquear conta da prima com motivo real",
+      adm.post("/api/admin/bloquear", json={
+          "usuario": "prima@familia.com", "bloquear": True,
+          "motivo": MOTIVO_BLOQUEIO}).status_code == 200)
+# já estava logada: cai na página de bloqueio com o motivo, sem lobby/API
+resp_bloqueio = prima.get("/lobby")
+html_bloqueio = prima.get("/bloqueio").get_data(as_text=True)
+check("bloqueio: já logada é direcionada p/ página com o motivo",
+      resp_bloqueio.status_code == 302
+      and "/bloqueio" in resp_bloqueio.headers.get("Location", "")
+      and "Conta bloqueada" in html_bloqueio
+      and MOTIVO_BLOQUEIO in html_bloqueio
+      and prima.get("/carteira").status_code == 302)
+resp_api_bloq = prima.get("/api/conta/eu")
+check("bloqueio: API barra e aponta p/ página de bloqueio",
+      resp_api_bloq.status_code == 403
+      and resp_api_bloq.get_json().get("redirect") == "/bloqueio"
+      and resp_api_bloq.get_json().get("motivo") == MOTIVO_BLOQUEIO)
+# tentando entrar de novo com a senha certa: também cai no bloqueio
+prima2 = app.test_client()
+resp_entrar_bloq = prima2.post("/api/conta/entrar", json={
+    "usuario": "prima@familia.com", "senha": "segredo456"})
+check("bloqueio: entrar com senha certa direciona p/ bloqueio c/ motivo",
+      resp_entrar_bloq.status_code == 403
+      and resp_entrar_bloq.get_json().get("redirect") == "/bloqueio"
+      and MOTIVO_BLOQUEIO in prima2.get("/bloqueio").get_data(as_text=True)
+      and prima2.get("/lobby").status_code == 302)
+auditoria_bloq = adm.get("/api/admin/jogadores").get_json()["auditoria"]
+check("admin: auditoria registra bloqueio com motivo e data brasileira",
+      any(a["acao"] == "bloquear_conta"
+          and a["motivo"] == MOTIVO_BLOQUEIO
+          and "/" in a["quando_br"] for a in auditoria_bloq))
+check("admin: desbloquear conta da prima limpa o motivo",
+      adm.post("/api/admin/bloquear", json={
+          "usuario": "prima@familia.com",
+          "bloquear": False}).status_code == 200
+      and prima.get("/lobby").status_code == 200
+      and prima.get("/bloqueio").status_code == 302)
+resp = adm.post("/api/admin/redefinir-senha", json={
+    "usuario": "prima@familia.com"})
+temporaria = resp.get_json().get("senha_temporaria", "")
+check("admin: redefinir senha gera temporária mostrada uma vez",
+      resp.status_code == 200 and len(temporaria) >= 8
+      and temporaria not in str(
+          adm.get("/api/admin/jogadores").get_json()["auditoria"]))
+check("admin: entrar com a senha temporária e antiga falha",
+      app.test_client().post("/api/conta/entrar", json={
+          "usuario": "prima@familia.com",
+          "senha": temporaria}).status_code == 200
+      and app.test_client().post("/api/conta/entrar", json={
+          "usuario": "prima@familia.com",
+          "senha": "segredo456"}).status_code == 401)
+# sair, senha errada e bloqueio por tentativas
+check("admin: sair do painel encerra a sessão",
+      adm.post("/api/admin/sair", json={}).status_code == 200
+      and adm.get("/api/admin/jogadores").status_code == 401)
+check("admin: senha errada não entra",
+      adm.post("/api/admin/entrar", json={
+          "senha": "senha-errada1"}).status_code == 401)
+check("admin: senha fixa entra de novo",
+      adm.post("/api/admin/entrar", json={
+          "senha": SENHA_ADMIN_FIXA}).status_code == 200)
+adm.post("/api/admin/sair", json={})
+for _ in range(5):
+    adm.post("/api/admin/entrar", json={"senha": "chute-errado1"})
+check("admin: 5 senhas erradas bloqueiam novas tentativas",
+      adm.post("/api/admin/entrar", json={
+          "senha": SENHA_ADMIN_FIXA}).status_code == 429)
+admin_mod._ERROS.clear()   # libera p/ o resto da suíte não herdar o bloqueio
+check("admin: depois do bloqueio, a senha fixa entra",
+      adm.post("/api/admin/entrar", json={
+          "senha": SENHA_ADMIN_FIXA}).status_code == 200)
+
+
+# ---------------------------------------------------------- mesas numeradas
+# Mesa 1, 2, 3... conforme lota. Robô NÃO cede lugar: mesa jogando
+# (inclusive sozinho com 5 robôs) continua sem parar e ninguém entra
+# nela pelo caminho automático; quem chega monta a mesa dele.
+def jogador_numerado(nome, usuario):
+    cli = app.test_client()
+    resp = cli.post("/api/conta/registrar", json={
+        "nome": nome, "usuario": usuario, "senha": "segredo123",
+        "avatar": "avatar-02"})
+    assert resp.status_code == 201, resp.get_json()
+    compra = cli.post("/api/loja/comprar", json={**DADOS_COMPRA, "itens": {"saldo-10": 1}})
+    assert compra.status_code == 200, compra.get_json()  # +R$ 10,00 de saldo
+    return cli
+
+
+jogo.ROOMS.clear()
+familia = [jogador_numerado(f"Família {i}", f"familia{i}@familia.com")
+           for i in range(1, 10)]
+entradas = [cli.post("/api/jogar", json={}).get_json() for cli in familia[:7]]
+check("mesas numeradas: 6 primeiros lotam a Mesa 1 aguardando",
+      all(e["numero"] == 1 and e["nome_mesa"] == "Mesa 1"
+          for e in entradas[:6])
+      and len({e["code"] for e in entradas[:6]}) == 1)
+check("mesas numeradas: sétimo cai na Mesa 2 sem esperar acabar",
+      entradas[6]["numero"] == 2 and entradas[6]["nome_mesa"] == "Mesa 2"
+      and entradas[6]["code"] != entradas[0]["code"])
+lista_num = familia[0].get("/api/mesas").get_json()["mesas"]
+check("tela Mesas: Mesa 1 e 2 em ordem, humanos, vagas e status",
+      [m["nome"] for m in lista_num] == ["Mesa 1", "Mesa 2"]
+      and lista_num[0]["humanos"] == 6 and lista_num[0]["vagas"] == 0
+      and lista_num[0]["status"] == "aguardando"
+      and lista_num[0]["pode_entrar"] is False
+      and lista_num[1]["humanos"] == 1 and lista_num[1]["vagas"] == 5
+      and lista_num[1]["pode_entrar"] is True)
+check("uma pessoa, uma mesa: jogar de novo volta para a mesma mesa",
+      familia[0].post("/api/jogar", json={}).get_json()["code"]
+      == entradas[0]["code"])
+# sétimo, sozinho na Mesa 2, inicia com robôs; oitavo monta a Mesa 3
+inicio_m2 = familia[6].post("/api/iniciar", json={
+    "code": entradas[6]["code"],
+    "player_id": entradas[6]["player_id"]}).get_json()
+check("sozinho na Mesa 2 joga com 5 robôs",
+      sum(1 for p in inicio_m2["players"] if p["is_bot"]) == 5
+      and sum(1 for p in inicio_m2["players"] if not p["is_bot"]) == 1)
+oitavo = familia[7].post("/api/jogar", json={}).get_json()
+room_m2 = jogo.ROOMS[entradas[6]["code"]]
+check("quem chega depois monta a Mesa 3, sem interromper a Mesa 2",
+      oitavo["numero"] == 3
+      and sum(1 for p in room_m2["players"] if p["is_bot"]) == 5
+      and sum(1 for p in room_m2["players"] if not p["is_bot"]) == 1)
+convite_m2 = familia[8].post("/api/entrar",
+                             json={"code": entradas[6]["code"]})
+check("convite não entra no lugar de robô em mesa jogando lotada",
+      convite_m2.status_code == 409
+      and sum(1 for p in room_m2["players"] if p["is_bot"]) == 5)
+lista_num = familia[0].get("/api/mesas").get_json()["mesas"]
+m2_lista = next(m for m in lista_num if m["numero"] == 2)
+check("tela Mesas: Mesa 2 jogando, sem vaga e sem entrar por aqui",
+      m2_lista["status"] == "jogando" and m2_lista["vagas"] == 0
+      and m2_lista["pode_entrar"] is False and m2_lista["robos"] == 5)
+
+# sozinho com robôs desde o começo: parente monta a mesa dele
+jogo.ROOMS.clear()
+solo = jogador_numerado("Solo", "solo@familia.com")
+parente = jogador_numerado("Parente", "parente@familia.com")
+mesa_solo = solo.post("/api/jogar", json={}).get_json()
+solo.post("/api/iniciar", json={"code": mesa_solo["code"],
+                                "player_id": mesa_solo["player_id"]})
+ids_antes = [p["id"] for p in jogo.ROOMS[mesa_solo["code"]]["players"]]
+mesa_parente = parente.post("/api/jogar", json={}).get_json()
+check("parente que entra depois monta a Mesa 2 dele",
+      mesa_solo["numero"] == 1 and mesa_parente["numero"] == 2)
+check("partida solo com 5 robôs continua intacta, robô não cedeu lugar",
+      [p["id"] for p in jogo.ROOMS[mesa_solo["code"]]["players"]]
+      == ids_antes
+      and sum(1 for p in jogo.ROOMS[mesa_solo["code"]]["players"]
+              if p["is_bot"]) == 5)
+inicio_parente = parente.post("/api/iniciar", json={
+    "code": mesa_parente["code"],
+    "player_id": mesa_parente["player_id"]}).get_json()
+check("parente escolhe jogar com robôs na mesa dele",
+      sum(1 for p in inicio_parente["players"] if p["is_bot"]) == 5)
+
+# convite com vaga de verdade em mesa aguardando; trocar sem duplicar
+jogo.ROOMS.clear()
+anfitriao = jogador_numerado("Anfitrião", "anfitriao@familia.com")
+convidado = jogador_numerado("Convidado", "convidado@familia.com")
+mesa_convite = anfitriao.post("/api/jogar", json={}).get_json()
+entrada_convite = convidado.post(
+    "/api/entrar", json={"code": mesa_convite["code"]}).get_json()
+check("convite/código entra em mesa aguardando com vaga",
+      entrada_convite["numero"] == 1
+      and len(jogo.humanos(jogo.ROOMS[mesa_convite["code"]])) == 2)
+saldo_antes_troca = convidado.get(
+    "/api/conta/eu").get_json()["conta"]["perfil"]["saldo"]
+mesa_propria = convidado.post("/api/criar-sala", json={}).get_json()
+lugares_convidado = [r for r in jogo.ROOMS.values()
+                     if any(p.get("usuario") == "convidado@familia.com"
+                            for p in r["players"])]
+check("trocar de mesa sai da anterior sem duplicar saldo nem lugar",
+      mesa_propria["numero"] == 2 and len(lugares_convidado) == 1
+      and convidado.get("/api/conta/eu").get_json()
+      ["conta"]["perfil"]["saldo"] == saldo_antes_troca)
+html_mesas_num = anfitriao.get("/mesas").get_data(as_text=True)
+js_mesas_num = anon.get("/static/js/mesas.js").get_data(as_text=True)
+js_lobby_num = anon.get("/static/js/lobby.js").get_data(as_text=True)
+check("telas: Jogar agora automático e Mesas numeradas com status/vagas",
+      '"/api/jogar"' in js_lobby_num
+      and "Mesa 1" in html_mesas_num and "aguardando" in html_mesas_num
+      and "Entrar nesta mesa" in js_mesas_num
+      and "Jogando" in js_mesas_num and "vagas" in js_mesas_num)
+jogo.ROOMS.clear()
+
+
+# ---------------------------------------------------------- camada MongoDB (mock)
+class CursorFalso(list):
+    """Lista com .sort()/.limit() igual ao cursor do pymongo."""
+    def sort(self, campo, direcao=1):
+        return CursorFalso(sorted(self, key=lambda d: d.get(campo, 0),
+                                  reverse=direcao < 0))
+    def limit(self, n):
+        return CursorFalso(self[:n])
+
+
+class ColecaoFalsa:
+    """Coleção MongoDB de mentirinha, só para testar a camada do banco."""
+    def __init__(self):
+        self.docs = {}
+    def create_index(self, *a, **k):
+        pass
+    def find_one(self, filtro, projecao=None):
+        for doc in self.docs.values():
+            if all(doc.get(k) == v for k, v in filtro.items()):
+                return {k: v for k, v in doc.items() if k != "_id"} \
+                    if projecao else dict(doc)
+        return None
+    def replace_one(self, filtro, doc, upsert=False):
+        chave = filtro.get("usuario") or filtro.get("_id")
+        self.docs[chave] = dict(doc)
+    def find(self, filtro, projecao=None):
+        return CursorFalso([{k: v for k, v in d.items() if k != "_id"}
+                            for d in self.docs.values()])
+    def delete_one(self, filtro):
+        self.docs.pop(filtro.get("_id"), None)
+    def delete_many(self, filtro):
+        if not filtro:
+            self.docs.clear(); return
+        if "usuario" in filtro:
+            for chave in [k for k, v in self.docs.items()
+                          if v.get("usuario") == filtro["usuario"]]:
+                del self.docs[chave]
+            return
+        limite = filtro["expira"]["$lte"]
+        for chave in [k for k, v in self.docs.items() if v.get("expira", 0) <= limite]:
+            del self.docs[chave]
+    def insert_one(self, doc):
+        self.docs[len(self.docs)] = dict(doc)
+    def sort(self, campo, direcao=1):
+        self._ordenados = sorted(self.docs.values(),
+                                 key=lambda d: d.get(campo, 0),
+                                 reverse=direcao < 0)
+        return self
+    def limit(self, n):
+        return [{k: v for k, v in d.items() if k != "_id"}
+                for d in getattr(self, "_ordenados",
+                                 list(self.docs.values()))[:n]]
+
+
+mongo = banco.BancoMongo.__new__(banco.BancoMongo)  # sem conectar de verdade
+mongo.contas, mongo.sessoes = ColecaoFalsa(), ColecaoFalsa()
+mongo.carteira_poker = ColecaoFalsa()
+mongo.admin_poker, mongo.sessoes_admin = ColecaoFalsa(), ColecaoFalsa()
+mongo.auditoria_admin = ColecaoFalsa()
+banco._BANCO = mongo
+conta_m, token_m, erro_m, status_m = contas.registrar(
+    "Mongo Teste", "mongo@familia.com", "segredo789", avatar="avatar-02")
+check("MongoDB (mock): registrar grava na coleção contas",
+      status_m == 201 and "mongo@familia.com" in mongo.contas.docs)
+doc_carteira = mongo.carteira_poker.docs.get("mongo@familia.com", {})
+check("MongoDB (mock): carteira_poker nasce com R$ 10,00 de saldo",
+      doc_carteira.get("saldo_carteira_centavos") == 1000
+      and doc_carteira.get("saldo_carteira") == 10.0
+      and doc_carteira.get("modelo") == "saldo_reais"
+      and doc_carteira.get("guardado") == 0
+      and doc_carteira.get("historico"))
+itens_m = [
+    {"id": "saldo-10", "nome": "Saldo R$ 10,00", "cor_nome": "R$ 10,00",
+     "quantidade": 2, "preco_unitario_centavos": 1000,
+     "fichas_unitarias": 1000, "subtotal_centavos": 2000,
+     "subtotal_fichas": 2000},
+]
+carteira.comprar_saldo_direto(
+    conta_m, itens_m, 2000, 2000, "Mongo Teste",
+    "529.982.247-25", "(16) 99999-9999", chave="mongo-compra")
+doc_carteira = mongo.carteira_poker.docs.get("mongo@familia.com", {})
+check("MongoDB (mock): compra de saldo credita R$ 20,00",
+      doc_carteira.get("saldo_carteira_centavos") == 3000
+      and doc_carteira["historico"][-1]["tipo"] == "compra_saldo"
+      and doc_carteira["historico"][-1]["itens"][0]["id"] == "saldo-10")
+check("MongoDB (mock): sessão guardada só como hash",
+      token_m not in mongo.sessoes.docs
+      and contas.hash_token(token_m) in mongo.sessoes.docs)
+conta_m2, _, erro_m2, status_m2 = contas.entrar("mongo@familia.com", "segredo789")
+check("MongoDB (mock): entrar recupera a conta",
+      status_m2 == 200 and conta_m2["perfil"]["avatar"] == "avatar-02")
+check("MongoDB (mock): listar contas p/ ranking",
+      len(mongo.listar_contas()) == 1)
+mongo.salvar_admin({"salt": "aa", "senha_hash": "bb"})
+mongo.registrar_auditoria({"acao": "teste", "quando": 1,
+                           "quando_br": "14/12/2026 às 14:00:00"})
+check("MongoDB (mock): admin_poker e auditoria_admin",
+      mongo.buscar_admin()["senha_hash"] == "bb"
+      and mongo.listar_auditoria(5)[0]["acao"] == "teste")
+banco.reiniciar_banco()
+
+print(f"\n{ok} verificações OK")

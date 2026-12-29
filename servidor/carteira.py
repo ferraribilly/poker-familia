@@ -1,0 +1,451 @@
+# -*- coding: utf-8 -*-
+"""
+carteira.py — Carteira simulada do Poker (coleção carteira_poker).
+
+Modelo do William: SALDO em reais brasileiros, um saldo só.
+- Ao cadastrar, a conta nasce com R$ 10,00 de saldo.
+- Aposta, pote, pilha e compra são todos esse saldo em R$.
+  Não existe ficha, crédito separado nem conversão.
+- Compra uma só: comprar saldo direto (dados + pagamento
+  simulado); aprovou, o saldo cai na conta e joga.
+- "Guardado" é só a parte do saldo fora da mesa; o total é um só.
+
+Simulação de família, sem dinheiro real: sem Pix, cartão, depósito
+real, saque para banco nem prêmio. Valores guardados em centavos
+(inteiro); saldo_carteira_centavos espelha o saldo total do perfil.
+"""
+import re
+import threading
+import time
+
+from . import banco
+from .configuracao import (ABASTECER_MAXIMO_CENTAVOS,
+                           ABASTECER_MINIMO_CENTAVOS,
+                           CARTEIRA_INICIAL_CENTAVOS)
+
+_LOCK = threading.RLock()
+
+
+def fmt_brl(centavos):
+    """Centavos -> 'R$ 10,00' no modelo brasileiro."""
+    centavos = int(centavos or 0)
+    sinal = "-" if centavos < 0 else ""
+    reais, cent = divmod(abs(centavos), 100)
+    return f"{sinal}R$ {reais:,}".replace(",", ".") + f",{cent:02d}"
+
+
+def _data_hora_br(epoch):
+    """Data e hora no modelo brasileiro: 13/12/2026 às 22:58."""
+    return time.strftime("%d/%m/%Y às %H:%M", time.localtime(epoch))
+
+
+def _inteiro(valor, padrao=0):
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        return padrao
+
+
+def _fmt_fichas(numero):
+    """70 / 5.000 no modelo brasileiro."""
+    return f"{int(numero):,}".replace(",", ".")
+
+
+def _itens_limpos(itens):
+    """Detalhe da compra por cor, só com campos conhecidos."""
+    limpos = []
+    if isinstance(itens, list):
+        for item in itens[:12]:
+            if not isinstance(item, dict):
+                continue
+            limpos.append({
+                "id": str(item.get("id", ""))[:20],
+                "nome": str(item.get("nome", ""))[:40],
+                "cor_nome": str(item.get("cor_nome", ""))[:20],
+                "quantidade": max(0, _inteiro(item.get("quantidade"))),
+                "preco_unitario_centavos": max(
+                    0, _inteiro(item.get("preco_unitario_centavos"))),
+                "fichas_unitarias": max(
+                    0, _inteiro(item.get("fichas_unitarias"))),
+                "subtotal_centavos": max(
+                    0, _inteiro(item.get("subtotal_centavos"))),
+                "subtotal_fichas": max(
+                    0, _inteiro(item.get("subtotal_fichas"))),
+            })
+    return limpos
+
+
+def _normalizar(carteira, conta):
+    """Deixa a carteira só com campos conhecidos e valores sãos."""
+    perfil = conta.get("perfil", {}) if isinstance(conta, dict) else {}
+    centavos = max(0, _inteiro(perfil.get("saldo")))
+    historico = []
+    bruto = carteira.get("historico", [])
+    if isinstance(bruto, list):
+        for item in bruto[-100:]:
+            if not isinstance(item, dict):
+                continue
+            historico.append({
+                "tipo": str(item.get("tipo", "movimento"))[:30],
+                "descricao": str(item.get("descricao", ""))[:220],
+                "valor_carteira_centavos": _inteiro(
+                    item.get("valor_carteira_centavos")),
+                "fichas": _inteiro(item.get("fichas")),
+                "pacote": str(item.get("pacote", ""))[:40],
+                "itens": _itens_limpos(item.get("itens")),
+                "sala": str(item.get("sala", ""))[:12],
+                "chave": str(item.get("chave", ""))[:80],
+                # Abastecimento: só confirmação mascarada, nunca o
+                # CPF ou o telefone inteiros.
+                "cpf_mascarado": str(item.get("cpf_mascarado", ""))[:20],
+                "telefone_mascarado": str(
+                    item.get("telefone_mascarado", ""))[:20],
+                "saldo_carteira_centavos_depois": max(
+                    0, _inteiro(item.get("saldo_carteira_centavos_depois"))),
+                "saldo_fichas_depois": max(
+                    0, _inteiro(item.get("saldo_fichas_depois"))),
+                "guardado_depois": max(
+                    0, _inteiro(item.get("guardado_depois"))),
+                "quando": max(0, _inteiro(item.get("quando"))),
+                "quando_br": str(item.get("quando_br", ""))[:40],
+            })
+    agora = int(time.time())
+    criada = max(0, _inteiro(carteira.get("criada_em"), agora)) or agora
+    return {
+        "usuario": conta["usuario"],
+        "nome": conta.get("nome", ""),
+        "saldo_carteira": round(centavos / 100, 2),
+        "saldo_carteira_centavos": centavos,
+        "modelo": "saldo_reais",
+        "saldo_fichas": centavos,
+        "guardado": max(0, _inteiro(perfil.get("guardado"))),
+        "historico": historico,
+        "criada_em": criada,
+        "criada_em_br": carteira.get("criada_em_br") or _data_hora_br(criada),
+        "atualizada_em": max(0, _inteiro(carteira.get("atualizada_em"), agora)),
+        "atualizada_em_br": carteira.get("atualizada_em_br")
+        or _data_hora_br(agora),
+    }
+
+
+def _salvar(carteira, conta):
+    """Espelha o saldo total (centavos) e o fora-da-mesa; grava."""
+    perfil = conta.get("perfil", {})
+    carteira["nome"] = conta.get("nome", carteira.get("nome", ""))
+    carteira["modelo"] = "saldo_reais"
+    carteira["saldo_carteira_centavos"] = max(
+        0, _inteiro(perfil.get("saldo")))
+    carteira["saldo_carteira"] = round(
+        carteira["saldo_carteira_centavos"] / 100, 2)
+    carteira["saldo_fichas"] = max(0, _inteiro(perfil.get("saldo")))
+    carteira["guardado"] = max(0, _inteiro(perfil.get("guardado")))
+    agora = int(time.time())
+    carteira["atualizada_em"] = agora
+    carteira["atualizada_em_br"] = _data_hora_br(agora)
+    banco.get_banco().salvar_carteira(carteira)
+    return carteira
+
+
+def garantir_carteira(conta, registrar_cadastro=False):
+    """Busca a carteira; conta nova nasce com R$ 10,00 de saldo.
+
+    Conta do modelo antigo (ficha + carteira separados) migra uma
+    vez só, sem perder valor: fichas viram centavos (1 ficha era
+    R$ 0,10) e somam com o que tinha na carteira. Depois disso é
+    um saldo só em R$, sem conversão nenhuma no jogo.
+    """
+    with _LOCK:
+        db = banco.get_banco()
+        existente = db.buscar_carteira(conta["usuario"])
+        if existente:
+            if existente.get("modelo") != "saldo_reais":
+                perfil = conta.setdefault("perfil", {})
+                perfil["saldo"] = (
+                    max(0, _inteiro(perfil.get("saldo"))) * 10
+                    + max(0, _inteiro(
+                        existente.get("saldo_carteira_centavos"))))
+                perfil["guardado"] = (
+                    max(0, _inteiro(perfil.get("guardado"))) * 10)
+                db.salvar_conta(conta)
+            carteira = _normalizar(existente, conta)
+            # Só grava de volta se fichas/guardado mudaram fora daqui
+            # (fim de mão, saque etc.), para não escrever à toa.
+            if (existente.get("modelo") != "saldo_reais"
+                    or carteira["saldo_carteira_centavos"]
+                    != existente.get("saldo_carteira_centavos")
+                    or carteira["guardado"] != existente.get("guardado")
+                    or carteira["nome"] != existente.get("nome")):
+                return _salvar(carteira, conta)
+            return carteira
+        agora = int(time.time())
+        carteira = _normalizar({
+            "saldo_carteira_centavos": CARTEIRA_INICIAL_CENTAVOS,
+            "historico": [{
+                "tipo": "cadastro",
+                "descricao": "Saldo inicial de R$ 10,00 ao cadastrar.",
+                "valor_carteira_centavos": CARTEIRA_INICIAL_CENTAVOS,
+                "fichas": 0,
+                "saldo_carteira_centavos_depois": CARTEIRA_INICIAL_CENTAVOS,
+                "saldo_fichas_depois": max(
+                    0, _inteiro(conta.get("perfil", {}).get("saldo"))),
+                "guardado_depois": max(
+                    0, _inteiro(conta.get("perfil", {}).get("guardado"))),
+                "quando": agora,
+                "quando_br": _data_hora_br(agora),
+            }],
+            "criada_em": agora,
+            "criada_em_br": _data_hora_br(agora),
+        }, conta)
+        return _salvar(carteira, conta)
+
+
+def sincronizar(conta, movimento=None):
+    """Espelha o saldo na carteira e registra movimento."""
+    with _LOCK:
+        carteira = garantir_carteira(conta)
+        if movimento:
+            agora = int(time.time())
+            registro = {
+                "tipo": str(movimento.get("tipo", "movimento"))[:30],
+                "descricao": str(movimento.get("descricao", ""))[:220],
+                "valor_carteira_centavos": _inteiro(
+                    movimento.get("valor_carteira_centavos")),
+                "fichas": _inteiro(movimento.get("fichas")),
+                "pacote": str(movimento.get("pacote", ""))[:40],
+                "itens": _itens_limpos(movimento.get("itens")),
+                "sala": str(movimento.get("sala", ""))[:12],
+                "chave": str(movimento.get("chave", ""))[:80],
+                "cpf_mascarado": str(movimento.get("cpf_mascarado", ""))[:20],
+                "telefone_mascarado": str(
+                    movimento.get("telefone_mascarado", ""))[:20],
+                "saldo_carteira_centavos_depois":
+                    carteira["saldo_carteira_centavos"],
+                "saldo_fichas_depois": max(
+                    0, _inteiro(conta.get("perfil", {}).get("saldo"))),
+                "guardado_depois": max(
+                    0, _inteiro(conta.get("perfil", {}).get("guardado"))),
+                "quando": agora,
+                "quando_br": _data_hora_br(agora),
+            }
+            carteira["historico"] = (carteira.get("historico", [])
+                                     + [registro])[-100:]
+        return _salvar(carteira, conta)
+
+
+def carteira_publica(conta):
+    """O que pode ir para o navegador, já formatado em português."""
+    carteira = garantir_carteira(conta)
+    publica = dict(carteira)
+    publica["saldo_carteira_formatado"] = fmt_brl(
+        carteira["saldo_carteira_centavos"])
+    publica["saldo_formatado"] = publica["saldo_carteira_formatado"]
+    publica["guardado_formatado"] = fmt_brl(carteira.get("guardado", 0))
+    publica["historico"] = list(reversed(carteira.get("historico", [])))[:30]
+    return publica
+
+
+def creditar_bonus_carteira(conta, centavos):
+    """Bônus do dia entra direto no saldo (parte fora da mesa)."""
+    with _LOCK:
+        carteira = garantir_carteira(conta)
+        perfil = conta.setdefault("perfil", {})
+        perfil["saldo"] = max(0, _inteiro(perfil.get("saldo"))) + int(centavos)
+        perfil["guardado"] = (max(0, _inteiro(perfil.get("guardado")))
+                              + int(centavos))
+        banco.get_banco().salvar_conta(conta)
+        carteira["saldo_carteira_centavos"] = perfil["saldo"]
+        agora = int(time.time())
+        carteira["historico"] = (carteira.get("historico", []) + [{
+            "tipo": "bonus_dia",
+            "descricao": f"Bônus do dia: +{fmt_brl(centavos)} de saldo "
+                         ".",
+            "valor_carteira_centavos": int(centavos),
+            "fichas": 0,
+            "pacote": "", "itens": [], "sala": "", "chave": "",
+            "saldo_carteira_centavos_depois":
+                carteira["saldo_carteira_centavos"],
+            "saldo_fichas_depois": max(
+                0, _inteiro(conta.get("perfil", {}).get("saldo"))),
+            "guardado_depois": max(
+                0, _inteiro(conta.get("perfil", {}).get("guardado"))),
+            "quando": agora,
+            "quando_br": _data_hora_br(agora),
+        }])[-100:]
+        return _salvar(carteira, conta)
+
+
+def ajustar_saldo_carteira(conta, delta_centavos, descricao):
+    """Ajuste do administrador no saldo da carteira, com registro.
+
+    Devolve (carteira, antes, depois, erro). Nunca deixa negativo:
+    retirar mais do que tem devolve erro e não mexe em nada.
+    """
+    delta = _inteiro(delta_centavos)
+    with _LOCK:
+        carteira = garantir_carteira(conta)
+        antes = max(0, _inteiro(conta["perfil"].get("saldo")))
+        depois = antes + delta
+        if depois < 0:
+            return carteira, antes, antes, (
+                f"O saldo é {fmt_brl(antes)}; não dá para retirar "
+                f"{fmt_brl(abs(delta))} sem ficar negativo.")
+        conta["perfil"]["saldo"] = depois
+        conta["perfil"]["guardado"] = max(
+            0, min(depois, _inteiro(conta["perfil"].get("guardado"))
+                   + delta))
+        banco.get_banco().salvar_conta(conta)
+        carteira["saldo_carteira_centavos"] = depois
+        agora = int(time.time())
+        carteira["historico"] = (carteira.get("historico", []) + [{
+            "tipo": "ajuste_admin",
+            "descricao": str(descricao or "")[:220],
+            "valor_carteira_centavos": delta,
+            "fichas": 0, "pacote": "", "itens": [], "sala": "",
+            "chave": "",
+            "saldo_carteira_centavos_depois": depois,
+            "saldo_fichas_depois": max(
+                0, _inteiro(conta.get("perfil", {}).get("saldo"))),
+            "guardado_depois": max(
+                0, _inteiro(conta.get("perfil", {}).get("guardado"))),
+            "quando": agora, "quando_br": _data_hora_br(agora),
+        }])[-100:]
+        return _salvar(carteira, conta), antes, depois, None
+
+
+# ---------------------------------------------------------------- compra
+# Comprar saldo: nome completo, CPF e telefone, pagamento simulado.
+# Simulação da família, sem dinheiro real, sem Pix, sem cartão e sem
+# cobrança: aprovou, o saldo cai na conta e joga. O CPF inteiro NÃO
+# é guardado nem mostrado depois: só mascarado. Telefone idem.
+
+
+def _so_digitos(texto):
+    return re.sub(r"\D", "", str(texto or ""))
+
+
+def cpf_valido(cpf):
+    """Confere o CPF pelos dois dígitos verificadores."""
+    digitos = _so_digitos(cpf)
+    if len(digitos) != 11 or len(set(digitos)) == 1:
+        return False
+    for posicao in (9, 10):
+        soma = sum(int(digitos[i]) * (posicao + 1 - i)
+                   for i in range(posicao))
+        resto = (soma * 10) % 11
+        if resto == 10:
+            resto = 0
+        if resto != int(digitos[posicao]):
+            return False
+    return True
+
+
+def telefone_valido(telefone):
+    """Telefone brasileiro com DDD; devolve só os dígitos ou ''.
+
+    Aceita com ou sem +55. Celular: DDD + 9 + 8 dígitos. Fixo:
+    DDD + 8 dígitos começando de 2 a 5.
+    """
+    digitos = _so_digitos(telefone)
+    if len(digitos) in (12, 13) and digitos.startswith("55"):
+        digitos = digitos[2:]
+    if len(digitos) not in (10, 11):
+        return ""
+    ddd = int(digitos[:2])
+    if ddd < 11 or digitos[0] == "0":
+        return ""
+    if len(digitos) == 11 and digitos[2] != "9":
+        return ""
+    if len(digitos) == 10 and digitos[2] not in "2345":
+        return ""
+    return digitos
+
+
+def mascarar_cpf(cpf):
+    """***.***.***-XX: só os dois últimos dígitos, para conferência."""
+    digitos = _so_digitos(cpf)
+    return f"***.***.***-{digitos[-2:]}" if len(digitos) == 11 else ""
+
+
+def mascarar_telefone(telefone):
+    """(16) *****-6280: DDD e os quatro últimos dígitos."""
+    digitos = telefone_valido(telefone)
+    if not digitos:
+        return ""
+    return f"({digitos[:2]}) *****-{digitos[-4:]}"
+
+
+def valor_para_centavos(valor):
+    """Aceita centavos (inteiro), reais (número) ou texto '25,50'.
+
+    Devolve centavos inteiros ou None se não der para entender.
+    Quem chama manda valor_centavos; o texto é aceito por segurança.
+    """
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, float):
+        return int(round(valor * 100)) if valor >= 0 else None
+    texto = str(valor or "").strip().replace("R$", "").strip()
+    if not texto:
+        return None
+    if "," in texto:            # 1.234,56 -> 1234.56
+        texto = texto.replace(".", "").replace(",", ".")
+    try:
+        numero = float(texto)
+    except ValueError:
+        return None
+    return int(round(numero * 100)) if numero >= 0 else None
+
+
+def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
+                         nome, cpf, telefone, chave=""):
+    """Comprar saldo direto: dados + pagamento simulado = saldo cai.
+
+    Compra uma só, sem ficha nem crédito antes. Simulação, sem
+    dinheiro real. CPF/telefone só mascarados.
+    Devolve (carteira, erro, status, campo, repetida).
+    """
+    nome_limpo = " ".join(str(nome or "").split())[:80]
+    preco = max(0, _inteiro(preco_total_centavos))
+    total_fichas = max(0, _inteiro(total_fichas))
+    itens = _itens_limpos(itens)
+    with _LOCK:
+        carteira = garantir_carteira(conta)
+        chave = str(chave or "")[:80]
+        if chave and any(i.get("chave") == chave for i in carteira.get("historico", [])):
+            return carteira, None, 200, "", True
+        if len(nome_limpo.split()) < 2:
+            return carteira, "Preencha o nome completo.", 400, "nome", False
+        if not cpf_valido(cpf):
+            return carteira, "CPF inválido. Confira os números.", 400, "cpf", False
+        tel = telefone_valido(telefone)
+        if not tel:
+            return carteira, "Telefone inválido. Use DDD + número.", 400, "telefone", False
+        conta["perfil"]["saldo"] = max(0, _inteiro(conta["perfil"].get("saldo"))) + total_fichas
+        conta["perfil"]["stats"]["compras"] = _inteiro(conta["perfil"].get("stats", {}).get("compras")) + 1
+        banco.get_banco().salvar_conta(conta)
+        agora = int(time.time())
+        detalhe = ", ".join(f"{i['quantidade']}× {i['cor_nome']}" for i in itens)
+        carteira["historico"] = (carteira.get("historico", []) + [{
+            "tipo": "compra_saldo",
+            "descricao": (f"Compra de saldo: {detalhe}. Pagamento "
+                          f"simulado aprovado de {fmt_brl(preco)} "
+                          f"({nome_limpo}, CPF {mascarar_cpf(cpf)}, "
+                          f"tel. {mascarar_telefone(tel)}). "
+                          f"Saldo agora: "
+                          f"{fmt_brl(conta['perfil']['saldo'])}."),
+            "valor_carteira_centavos": total_fichas, "fichas": total_fichas,
+            "pacote": ",".join(i["id"] for i in itens)[:40], "itens": itens,
+            "sala": "", "chave": chave,
+            "cpf_mascarado": mascarar_cpf(cpf),
+            "telefone_mascarado": mascarar_telefone(tel),
+            "saldo_carteira_centavos_depois": carteira["saldo_carteira_centavos"],
+            "saldo_fichas_depois": conta["perfil"]["saldo"],
+            "guardado_depois": max(0, _inteiro(conta["perfil"].get("guardado"))),
+            "quando": agora, "quando_br": _data_hora_br(agora),
+        }])[-100:]
+        return _salvar(carteira, conta), None, 200, "", False
+
+
+comprar_fichas_direto = comprar_saldo_direto

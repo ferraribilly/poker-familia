@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{# registro.html — Tela de criar conta: nome, usuário, senha, foto de
+   perfil opcional e avatares prontos.
+   A foto é validada e reduzida no servidor (servidor/contas.py). #}
+{% block titulo %}Criar conta — Poker{% endblock %}
+{% block conteudo %}
+<section class="view-conta" aria-label="Criar conta">
+  <div class="conta-caixa" style="max-width:560px">
+    <div class="conta-marca"><span class="ficha-logo">♠</span>
+      <div><strong>Poker</strong>
+      <small>Criar conta grátis. Você começa com R$ 10,00 de saldo pra jogar</small></div>
+    </div>
+    <form id="form-registro" autocomplete="on" enctype="multipart/form-data">
+      <div class="conta-foto-linha">
+        <div id="foto-previa" class="conta-foto-previa" aria-hidden="true">?</div>
+        <div style="flex:1">
+          <label style="margin-top:0">Foto de perfil (opcional)
+            <input id="registro-foto" name="foto" type="file"
+                   accept="image/jpeg,image/png,image/webp">
+          </label>
+          <small class="texto">Foto pequena, JPG ou PNG. Sem foto, vale o avatar pronto abaixo.</small>
+        </div>
+      </div>
+      <label>Ou escolha um avatar pronto</label>
+      <div id="avatares-prontos" class="avatares-prontos" role="radiogroup"
+           aria-label="Avatares prontos"></div>
+      <input type="hidden" id="registro-avatar" name="avatar" value="avatar-01">
+      <label>Seu nome de jogador
+        <input id="registro-nome" name="nome" maxlength="24"
+               placeholder="Ex.: William" autocomplete="name" required>
+      </label>
+      <label>E-mail ou usuário
+        <input id="registro-usuario" name="usuario" maxlength="60"
+               placeholder="Ex.: william@email.com" autocomplete="username" required>
+      </label>
+      <label>Senha
+        <input id="registro-senha" name="senha" type="password" maxlength="72"
+               placeholder="Mínimo 6 caracteres" autocomplete="new-password" required>
+      </label>
+      <p id="erro-registro" class="erro" role="alert"></p>
+      <button class="btn-grande dourado" type="submit"><svg class="icone" aria-hidden="true"><use href="#i-check"></use></svg> Criar conta e jogar</button>
+    </form>
+    <a class="btn-grande azul" href="/login"
+       style="text-align:center;text-decoration:none"><svg class="icone" aria-hidden="true"><use href="#i-logout"></use></svg> Já tenho conta — entrar</a>
+  </div>
+</section>
+{% endblock %}
+{% block js_extra %}<script src="/static/js/registro.js"></script>{% endblock %}

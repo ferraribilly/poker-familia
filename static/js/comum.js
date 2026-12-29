@@ -1,0 +1,487 @@
+/* ============================================================
+   comum.js — O que TODAS as telas usam:
+   - avatar (foto ou desenho SVG pronto com as iniciais)
+   - musiquinha de fundo discreta, ligável (sem voz falada!)
+   - botão Versão para Computador / Voltar para Versão Celular
+   - botão instalar app (PWA) com X para dispensar, sair, avisos
+   - formatar números e chamar a API já tratando 401 (sem login)
+   ============================================================ */
+"use strict";
+
+/* ---------- utilidades ---------- */
+/* Ícone SVG profissional (sprite no base.html), no lugar de emoji. */
+const icone = (nome, classe = "icone") =>
+  `<svg class="${classe}" aria-hidden="true"><use href="#i-${nome}"></use></svg>`;
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => [...document.querySelectorAll(sel)];
+/* Números no modelo brasileiro: ponto de milhar (5.000) e vírgula
+   decimal quando houver centavos (R$ 4,99). */
+const fmt = (n) => Number(n || 0).toLocaleString("pt-BR");
+/* Saldo em centavos -> R$ 10,00 (dinheiro brasileiro, um saldo só). */
+const fmtBRL = (centavos) => {
+  const v = Math.round(Number(centavos || 0));
+  const sinal = v < 0 ? "-" : "";
+  const reais = Math.floor(Math.abs(v) / 100);
+  const cent = String(Math.abs(v) % 100).padStart(2, "0");
+  return `${sinal}R$ ${reais.toLocaleString("pt-BR")},${cent}`;
+};
+/* Data e hora no modelo brasileiro: 13/12/2026 às 21:57. */
+const fmtDataHoraBR = (epochSegundos) => {
+  const data = new Date(Number(epochSegundos || 0) * 1000);
+  if (isNaN(data)) return "";
+  return data.toLocaleDateString("pt-BR") + " às " +
+    data.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+};
+const escapar = (s) => String(s ?? "").replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* Card flutuante de alerta bem visível (sem saldo, perdeu,
+   acabou o dinheiro): flutua por cima da tela, com ação clara
+   e X pra fechar. Um de cada vez; chave evita repetir o mesmo. */
+let alertaFlutuanteChave = "";
+/* Chaves já vistas neste aparelho: card com chave (ex.: perdeu a
+   mão X) aparece UMA vez só. Fechar/Continuar não reabre no
+   polling seguinte nem ao recarregar a mesma mão — antes o fechar
+   limpava a chave e o polling de 1,5s recriava o card sem parar. */
+const CHAVE_ALERTAS_VISTOS = "poker-alertas-vistos";
+function alertasVistos() {
+  try { return JSON.parse(localStorage.getItem(CHAVE_ALERTAS_VISTOS) || "[]"); }
+  catch { return []; }
+}
+function marcarAlertaVisto(chave) {
+  if (!chave) return;
+  try {
+    const vistos = alertasVistos().filter((c) => c !== chave);
+    vistos.push(chave);
+    localStorage.setItem(CHAVE_ALERTAS_VISTOS,
+      JSON.stringify(vistos.slice(-50)));
+  } catch { /* sem localStorage, vale a trava em memória */ }
+}
+function fecharAlertaFlutuante() {
+  document.getElementById("alerta-flutuante")?.remove();
+  alertaFlutuanteChave = "";
+}
+function alertaFlutuante({ chave = "", titulo, texto, acaoTexto = "",
+                           acaoHref = "", fecharTexto = "Entendi" }) {
+  if (chave && (chave === alertaFlutuanteChave
+      || alertasVistos().includes(chave))) return;
+  fecharAlertaFlutuante();
+  alertaFlutuanteChave = chave;
+  marcarAlertaVisto(chave);
+  const card = document.createElement("div");
+  card.id = "alerta-flutuante";
+  card.className = "alerta-flutuante";
+  card.setAttribute("role", "alertdialog");
+  card.setAttribute("aria-label", titulo);
+  card.innerHTML = `
+    <button type="button" class="alerta-flutuante-x" aria-label="Fechar alerta">
+      <svg class="icone" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    <span class="alerta-flutuante-icone" aria-hidden="true">
+      <svg class="icone"><use href="#i-coin"></use></svg></span>
+    <strong class="alerta-flutuante-titulo"></strong>
+    <p class="alerta-flutuante-texto"></p>
+    <div class="alerta-flutuante-acoes">
+      ${acaoTexto ? `<a class="btn-grande dourado alerta-flutuante-acao"></a>` : ""}
+      <button type="button" class="alerta-flutuante-fechar"></button>
+    </div>`;
+  card.querySelector(".alerta-flutuante-titulo").textContent = titulo;
+  card.querySelector(".alerta-flutuante-texto").textContent = texto;
+  const acao = card.querySelector(".alerta-flutuante-acao");
+  if (acao) { acao.textContent = acaoTexto; acao.href = acaoHref || "#"; }
+  card.querySelector(".alerta-flutuante-fechar").textContent = fecharTexto;
+  card.querySelector(".alerta-flutuante-x")
+    .addEventListener("click", fecharAlertaFlutuante);
+  card.querySelector(".alerta-flutuante-fechar")
+    .addEventListener("click", fecharAlertaFlutuante);
+  document.body.appendChild(card);
+  if (typeof somCurto === "function") somCurto(220);
+}
+
+function toast(texto) {
+  const el = $("#toast");
+  if (!el) return;
+  el.textContent = texto;
+  el.classList.remove("oculto");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add("oculto"), 3600);
+}
+
+/* Chama a API; se a sessão caiu (401), manda para o login. */
+async function api(caminho, opcoes = {}) {
+  const resp = await fetch(caminho, {
+    headers: { "Content-Type": "application/json" },
+    ...opcoes,
+  });
+  const dados = await resp.json().catch(() => ({}));
+  if (dados.redirect) {   // conta bloqueada: página de bloqueio c/ motivo
+    location.href = dados.redirect;
+    throw new Error(dados.error || "Conta bloqueada.");
+  }
+  if (resp.status === 401 && !caminho.includes("/api/conta/entrar")
+      && !caminho.includes("/api/conta/registrar")) {
+    location.href = "/login?proxima=" + encodeURIComponent(location.pathname);
+    throw new Error(dados.error || "Entre na sua conta.");
+  }
+  if (!resp.ok) {
+    const erro = new Error(dados.error || "Algo deu errado. Tente de novo.");
+    if (dados.campo) erro.campo = dados.campo;   // erro no campo certo
+    throw erro;
+  }
+  return dados;
+}
+const apiPost = (caminho, corpo) =>
+  api(caminho, { method: "POST", body: JSON.stringify(corpo || {}) });
+
+/* ---------- avatar: foto ou desenho pronto em SVG ---------- */
+function iniciais(nome) {
+  const partes = String(nome || "?").trim().split(/\s+/);
+  return ((partes[0]?.[0] || "?") + (partes[1]?.[0] || "")).toUpperCase();
+}
+
+/* Avatar pronto: personagem sem fundo (static/img/avatares/). */
+function avatarImg(avatarId) {
+  const av = (window.AVATARES || []).find((a) => a.id === avatarId)
+    || (window.AVATARES || [])[0] || { img: "/static/img/avatares/avatar-01.png", nome: "Avatar" };
+  return `<img class="avatar-img avatar-personagem" src="${av.img}" alt="${escapar(av.nome)}" loading="lazy">`;
+}
+const avatarSvg = avatarImg;  // nome antigo usado na prévia do registro
+
+/* HTML do avatar de uma pessoa: foto se tiver, senão o desenho pronto. */
+function avatarHtml(pessoa) {
+  if (pessoa?.foto) return `<img class="avatar-img" src="${pessoa.foto}" alt="Foto de ${escapar(pessoa.nome || pessoa.name || "")}">`;
+  return avatarSvg(pessoa?.avatar, pessoa?.nome || pessoa?.name);
+}
+
+/* Preenche todos os espaços [data-meu-avatar] com a minha foto/avatar. */
+function pintarMeuAvatar() {
+  if (!window.CONTA) return;
+  const eu = { nome: window.CONTA.nome, avatar: window.CONTA.perfil.avatar,
+               foto: window.CONTA.perfil.foto };
+  $$("[data-meu-avatar]").forEach((el) => { el.innerHTML = avatarHtml(eu); });
+  ["saldo-topo", "saldo-lobby", "saldo-loja", "saldo-perfil"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = `${fmtBRL(window.CONTA.perfil.saldo)}`;
+  });
+  // Um saldo só em R$.
+  const carteira = window.CONTA.carteira || {};
+  ["carteira-topo", "carteira-lobby", "carteira-loja", "carteira-saldo",
+     "carteira-perfil"]
+    .forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = carteira.saldo_carteira_formatado
+        || fmtBRL(carteira.saldo_carteira_centavos);
+    });
+}
+
+/* Atualiza o saldo do topo na hora, piscando verde quando sobe e
+   vermelho quando desce. É o total ao vivo vindo do servidor
+   (guardado + pilha + apostado na mão), não o valor congelado de
+   quando a tela abriu. */
+let ultimoSaldoTopo = null;
+function atualizarSaldoTopo(total) {
+  const el = document.getElementById("saldo-topo");
+  if (!el || total == null) return;
+  const valor = Number(total);
+  if (window.CONTA?.perfil) window.CONTA.perfil.saldo = valor;
+  if (ultimoSaldoTopo !== null && valor !== ultimoSaldoTopo) {
+    const caixa = el.closest(".saldo-topo") || el;
+    caixa.classList.remove("saldo-sobe", "saldo-desce");
+    void caixa.offsetWidth;   // reinicia a animação
+    caixa.classList.add(valor > ultimoSaldoTopo ? "saldo-sobe" : "saldo-desce");
+  }
+  ultimoSaldoTopo = valor;
+  el.textContent = `${fmtBRL(valor)}`;
+}
+
+/* Atualiza o saldo do topo e da carteira (é o mesmo saldo). */
+function atualizarCarteiraTopo(centavos) {
+  if (centavos == null) return;
+  const valor = Math.max(0, Math.round(Number(centavos) || 0));
+  if (window.CONTA) {
+    window.CONTA.carteira = window.CONTA.carteira || {};
+    window.CONTA.carteira.saldo_carteira_centavos = valor;
+    window.CONTA.carteira.saldo_carteira_formatado = fmtBRL(valor);
+  }
+  ["carteira-topo", "carteira-lobby", "carteira-loja", "carteira-saldo",
+   "carteira-perfil"]
+    .forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = fmtBRL(valor);
+    });
+}
+
+/* Escolha de avatar: botão com o escolhido que abre um card (modal)
+   com todos os avatares em grade rolável; escolheu, fecha. */
+function montarEscolhaAvatar(container, campoOculto, nomeAtual, selecionado) {
+  if (!container) return;
+  const valido = (window.AVATARES || []).some((a) => a.id === selecionado);
+  campoOculto.value = valido ? selecionado : (window.AVATARES[0]?.id || "");
+  container.innerHTML = `
+    <button type="button" class="avatar-abrir" aria-haspopup="dialog">
+      <span class="mini">${avatarImg(campoOculto.value)}</span>
+      <span class="avatar-abrir-texto"><strong>Escolher avatar</strong>
+      <small>${(window.AVATARES || []).length} personagens pra escolher</small></span>
+      <span class="avatar-abrir-seta" aria-hidden="true">›</span>
+    </button>`;
+  container.querySelector(".avatar-abrir").addEventListener("click", () => {
+    document.querySelector(".avatar-modal-fundo")?.remove();
+    const fundo = document.createElement("div");
+    fundo.className = "avatar-modal-fundo";
+    fundo.innerHTML = `
+      <div class="avatar-modal" role="dialog" aria-modal="true" aria-label="Escolher avatar">
+        <div class="avatar-modal-topo"><strong>Escolha seu avatar</strong>
+          <button type="button" class="avatar-modal-fechar" aria-label="Fechar">✕</button></div>
+        <div class="avatar-modal-grade" role="radiogroup" aria-label="Avatares prontos">
+          ${(window.AVATARES || []).map((av) => `
+            <button type="button" class="avatar-opcao ${av.id === campoOculto.value ? "selecionado" : ""}"
+                    data-avatar="${av.id}" role="radio"
+                    aria-checked="${av.id === campoOculto.value}" aria-label="${escapar(av.nome)}">
+              <span class="mini">${avatarImg(av.id)}</span>
+            </button>`).join("")}
+        </div>
+      </div>`;
+    document.body.appendChild(fundo);
+    const fechar = () => fundo.remove();
+    fundo.addEventListener("click", (e) => { if (e.target === fundo) fechar(); });
+    fundo.querySelector(".avatar-modal-fechar").addEventListener("click", fechar);
+    fundo.querySelector(".avatar-modal-grade").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-avatar]");
+      if (!btn) return;
+      campoOculto.value = btn.dataset.avatar;
+      container.querySelector(".avatar-abrir .mini").innerHTML = avatarImg(btn.dataset.avatar);
+      fechar();
+      container.dispatchEvent(new CustomEvent("avatar-escolhido",
+        { detail: btn.dataset.avatar, bubbles: true }));
+    });
+  });
+}
+
+/* ---------- nível/XP (só enfeite fictício) ---------- */
+function nivelDe(xp) {
+  const nivel = Math.floor(Math.sqrt((xp || 0) / 100)) + 1;
+  const titulos = ["Estreante", "Jogador do fim de semana",
+    "Blefeiro oficial", "Tubarão da resenha", "Lenda do Poker"];
+  return { nivel, titulo: titulos[Math.min(titulos.length - 1, nivel - 1)],
+           progresso: Math.min(100, ((xp || 0) % 100)) };
+}
+function pintarNivel(prefixo) {
+  if (!window.CONTA) return;
+  const { nivel, titulo, progresso } = nivelDe(window.CONTA.perfil.xp);
+  const selo = $("#nivel-" + prefixo), tit = $("#titulo-" + prefixo);
+  const barra = prefixo === "lobby" ? $("#xp-preenchimento") : $("#xp-preenchimento-perfil");
+  const texto = prefixo === "lobby" ? $("#xp-texto") : $("#xp-texto-perfil");
+  if (selo) selo.innerHTML = `${icone("star")} Nível ${nivel}`;
+  if (tit) tit.textContent = titulo;
+  if (barra) barra.style.width = progresso + "%";
+  if (texto) texto.textContent = `${fmt(window.CONTA.perfil.xp)} XP`;
+}
+
+/* ---------- preferências deste aparelho ---------- */
+const Prefs = {
+  ler() {
+    try { return { musica: false, volume: 35, som: true, animacao: true,
+                   chat: true, ...JSON.parse(localStorage.getItem("poker-prefs") || "{}") }; }
+    catch { return { musica: false, volume: 35, som: true, animacao: true, chat: true }; }
+  },
+  salvar(p) { localStorage.setItem("poker-prefs", JSON.stringify(p)); },
+};
+
+/* ---------- musiquinha de fundo (WebAudio, sem arquivo e sem voz) ---------- */
+let audioCtx = null, musicaTimer = null, ganhoMusica = null;
+const NOTAS = [261.6, 329.6, 392, 523.3, 392, 329.6, 293.7, 349.2, 440, 349.2];
+let notaAtual = 0;
+
+function tocarNota() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+  osc.type = "sine";
+  osc.frequency.value = NOTAS[notaAtual++ % NOTAS.length];
+  g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.5, audioCtx.currentTime + 0.08);
+  g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.9);
+  osc.connect(g).connect(ganhoMusica);
+  osc.start(); osc.stop(audioCtx.currentTime + 1);
+}
+function iniciarMusica() {
+  const prefs = Prefs.ler();
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+  if (!ganhoMusica) { ganhoMusica = audioCtx.createGain(); ganhoMusica.connect(audioCtx.destination); }
+  ganhoMusica.gain.value = (prefs.volume / 100) * 0.12;  // bem discreta
+  audioCtx.resume();
+  if (!musicaTimer) { tocarNota(); musicaTimer = setInterval(tocarNota, 950); }
+}
+function pararMusica() {
+  clearInterval(musicaTimer); musicaTimer = null;
+}
+/* Sons curtinhos do jogo (saldo/carta), também sem voz. */
+function somCurto(freq = 880) {
+  if (!Prefs.ler().som) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+    osc.type = "triangle"; osc.frequency.value = freq;
+    g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.18);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+  } catch { /* sem som, sem problema */ }
+}
+
+
+/* ---------- modo computador / modo celular ----------
+   Igual ao exemplo que o William mandou: o botão troca a meta
+   viewport entre width=1280 (layout de computador, com zoom e
+   rolagem lateral no celular) e width=device-width (celular
+   responsivo). A escolha fica guardada neste aparelho e vale
+   para todas as telas; o script no <head> do base.html já
+   reaplica antes de desenhar, aqui só sincronizamos os botões.
+   Não mexe em login, mesa nem rolagem automática da vez: no
+   modo computador a página só fica mais larga/alta em pixels
+   de layout, e a rolagem da vez continua calculando normal. */
+const CHAVE_MODO_TELA = "poker-modo-tela";
+const VIEWPORT_CELULAR = "width=device-width, initial-scale=1.0";
+const VIEWPORT_COMPUTADOR = "width=1280";
+
+function modoComputadorAtivo() {
+  try { return localStorage.getItem(CHAVE_MODO_TELA) === "computador"; }
+  catch { return document.documentElement.classList.contains("modo-computador"); }
+}
+
+/* Aplica o modo na meta viewport e atualiza o botão
+   [data-modo-tela], que mora só no topo das telas logadas. */
+function aplicarModoTela(modo) {
+  const computador = modo === "computador";
+  const meta = document.getElementById("viewport-meta");
+  if (meta) meta.setAttribute("content",
+    computador ? VIEWPORT_COMPUTADOR : VIEWPORT_CELULAR);
+  document.documentElement.classList.toggle("modo-computador", computador);
+  document.body?.classList.toggle("modo-computador", computador);
+  $$("[data-modo-tela]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", computador);
+    btn.innerHTML = computador
+      ? `${icone("phone")} Voltar para Versão Celular`
+      : `${icone("monitor")} Versão para Computador`;
+  });
+  return computador;
+}
+
+/* Clique do botão: alterna, guarda a escolha e avisa. */
+function alternarModoComputador() {
+  const novoModo = modoComputadorAtivo() ? "celular" : "computador";
+  try { localStorage.setItem(CHAVE_MODO_TELA, novoModo); } catch { /* segue sem guardar */ }
+  aplicarModoTela(novoModo);
+  toast(novoModo === "computador"
+    ? "Versão para computador ligada. Dê zoom com os dedos para aproximar."
+    : "Versão celular de volta.");
+  return novoModo;
+}
+window.alternarModoComputador = alternarModoComputador;
+window.aplicarModoTela = aplicarModoTela;
+
+/* ---------- baixar/instalar app (PWA), com X para dispensar ---------- */
+/* O manifest.json + service worker fazem o navegador reconhecer o
+   Poker como app. O botão "Baixar app" do topo tem um X:
+   fechou, some e fica lembrado neste aparelho; o caminho para baixar
+   depois mora em Configurações, sem repetir botão em toda tela.
+   Já aberto como app instalado, nenhum dos dois aparece. */
+const CHAVE_INSTALAR_DISPENSADO = "poker-instalar-dispensado";
+let promptInstalar = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  // Guarda o convite do navegador para abrir só quando a pessoa tocar
+  // em "Baixar app" (o Chrome só deixa usar esse convite uma vez).
+  e.preventDefault(); promptInstalar = e;
+});
+function jaInstalado() {
+  return window.matchMedia("(display-mode: standalone)").matches
+    || window.navigator.standalone === true;
+}
+function aplicarEstadoInstalar() {
+  const instalado = jaInstalado();
+  let dispensado = false;
+  try { dispensado = localStorage.getItem(CHAVE_INSTALAR_DISPENSADO) === "1"; }
+  catch { /* sem localStorage, mostra o botão */ }
+  $("#instalar-wrap")?.classList.toggle("oculto", instalado || dispensado);
+  // Em Configurações o botão continua disponível mesmo se o do topo
+  // foi dispensado pelo X; some só quando já está instalado.
+  $("#baixar-app-config")?.classList.toggle("oculto", instalado);
+}
+function dispensarInstalar() {
+  try { localStorage.setItem(CHAVE_INSTALAR_DISPENSADO, "1"); } catch { /* segue */ }
+  aplicarEstadoInstalar();
+  toast("Botão escondido. Para baixar depois: Perfil → Configurações.");
+}
+function abrirInstrucoesInstalar() {
+  const modal = $("#dica-instalar");
+  if (!modal) return;
+  // Sem HTTPS (ex.: http://192.168... na rede local) o navegador
+  // bloqueia instalar: avisa na cara, em vez de fingir que instala.
+  $("#instalar-inseguro")?.classList.toggle("oculto", window.isSecureContext);
+  modal.classList.remove("oculto");
+  document.body.classList.add("sem-rolagem");
+  $("#btn-entendi-instalar")?.focus();
+}
+function fecharInstrucoesInstalar() {
+  $("#dica-instalar")?.classList.add("oculto");
+  document.body.classList.remove("sem-rolagem");
+}
+window.addEventListener("appinstalled", () => {
+  promptInstalar = null;
+  fecharInstrucoesInstalar();
+  aplicarEstadoInstalar();
+  toast("Poker instalado. Abra pelo ícone do aparelho.");
+});
+async function instalarApp() {
+  if (jaInstalado()) { aplicarEstadoInstalar(); return; }
+  if (promptInstalar) {
+    const convite = promptInstalar;
+    promptInstalar = null;
+    try {
+      await convite.prompt();
+      await convite.userChoice.catch(() => {});
+    } catch { abrirInstrucoesInstalar(); }
+    aplicarEstadoInstalar();
+  } else {
+    // iPhone/Safari e navegadores sem convite automático: passo a passo.
+    abrirInstrucoesInstalar();
+  }
+}
+window.instalarApp = instalarApp;
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" })
+      .then((reg) => reg.update()).catch(() => {});
+  });
+}
+
+/* ---------- sair da conta ---------- */
+async function sairDaConta() {
+  await apiPost("/api/conta/sair").catch(() => {});
+  localStorage.removeItem("poker-mesa");
+  location.href = "/login";
+}
+
+/* ---------- ligações comuns ao abrir qualquer tela ---------- */
+document.addEventListener("DOMContentLoaded", () => {
+  pintarMeuAvatar();
+  aplicarModoTela(modoComputadorAtivo() ? "computador" : "celular");
+  $$("[data-modo-tela]").forEach((btn) =>
+    btn.addEventListener("click", alternarModoComputador));
+  aplicarEstadoInstalar();
+  $("#btn-instalar")?.addEventListener("click", instalarApp);
+  $("#btn-baixar-app-config")?.addEventListener("click", instalarApp);
+  $("#btn-fechar-instalar")?.addEventListener("click", dispensarInstalar);
+  $("#btn-fechar-dica-instalar")?.addEventListener("click", fecharInstrucoesInstalar);
+  $("#btn-entendi-instalar")?.addEventListener("click", fecharInstrucoesInstalar);
+  $("#dica-instalar")?.addEventListener("click", (e) => {
+    if (e.target.id === "dica-instalar") fecharInstrucoesInstalar();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") fecharInstrucoesInstalar();
+  });
+  $("#btn-sair-conta")?.addEventListener("click", sairDaConta);
+  if (!Prefs.ler().animacao) document.body.classList.add("sem-animacao");
+  // Música só começa depois de um toque (regra dos navegadores).
+  if (Prefs.ler().musica) {
+    document.addEventListener("pointerdown", () => iniciarMusica(), { once: true });
+  }
+});

@@ -1,0 +1,716 @@
+/* ============================================================
+   mesa.js — Tela do jogo em tempo real.
+   - Entra na sala pelo código da URL (link compartilhável).
+   - Pergunta o estado ao servidor a cada ~1,5s (polling): cartas,
+     pote, vez de cada um, chat e histórico chegam sincronizados.
+   - Destaque visual SUA VEZ piscando quando é a minha vez
+     (sem voz falada, como o William pediu).
+   - Rolagem automática só na mudança de vez: começou a minha,
+     desce para o card de jogar; joguei, volta para a mesa. Nas
+     atualizações seguintes a tela não rola sozinha.
+   - Foto/avatar de cada jogador aparece no assento.
+   ============================================================ */
+"use strict";
+
+const codigo = document.getElementById("mesa-wrap").dataset.codigo;
+let meuId = null;
+let estadoAtual = null;
+let eraMinhaVez = false;
+let rolagemDaVezPendente = false;
+let chatAberto = false;
+let totalChatConhecido = null;
+const htmlDesenhado = new Map();
+
+/* Posições dos 6 assentos ao redor da mesa oval DEITADA (x%, y%):
+   eu embaixo no centro (maior), um de cada lado, dois nos cantos
+   de cima e um no topo. Medido em 390px para nenhum assento
+   sobrepor outro, o centro nem as cartas comunitárias. */
+const POSICOES = [
+  [50, 82], [13, 62], [23, 22], [50, 15], [77, 22], [87, 62],
+];
+const NAIPES = { s: "♠", h: "♥", d: "♦", c: "♣" };
+const FASES = { aguardando: "aguardando", preflop: "pré-flop", flop: "flop",
+                turn: "turn", river: "river", showdown: "showdown" };
+
+/* Hora curta (HH:MM:SS) para o terminal e o chat. */
+function horaDe(epoch) {
+  if (!epoch) return "--:--:--";
+  return new Date(epoch * 1000).toLocaleTimeString("pt-BR", { hour12: false });
+}
+
+/* Saldo em R$ (centavos por dentro, reais na tela). */
+function fmtCurto(n) { return fmtBRL(n); }
+/* Campo de aposta digitado em reais (ex.: 2,50) -> centavos. */
+function raiseCentavos() {
+  const v = parseFloat(String(
+    document.getElementById("raise-valor")?.value || "0")
+    .replace(",", "."));
+  return Number.isFinite(v) ? Math.round(v * 100) : 0;
+}
+
+/* Só redesenha um pedaço da tela quando o conteúdo realmente muda.
+   Isso evita piscada, reinício de animação e pulo de rolagem a cada
+   atualização de 1,5s do tempo real. */
+function definirHtmlSeMudou(elemento, html) {
+  if (!elemento || htmlDesenhado.get(elemento.id) === html) return false;
+  htmlDesenhado.set(elemento.id, html);
+  elemento.innerHTML = html;
+  return true;
+}
+
+/* Redesenha chat/histórico sem arrancar a pessoa de onde ela estava
+   lendo: se já estava no fim, acompanha a novidade; se estava lendo
+   para cima, mantém a posição. */
+function definirHtmlComRolagem(elemento, html) {
+  if (!elemento || htmlDesenhado.get(elemento.id) === html) return;
+  const estavaNoFim = elemento.scrollHeight - elemento.scrollTop
+    - elemento.clientHeight < 56;
+  const posicao = elemento.scrollTop;
+  definirHtmlSeMudou(elemento, html);
+  elemento.scrollTop = estavaNoFim ? elemento.scrollHeight : posicao;
+}
+
+function comportamentoDaRolagem() {
+  const semAnimacao = document.body.classList.contains("sem-animacao")
+    || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return semAnimacao ? "auto" : "smooth";
+}
+
+/* Rola a página uma única vez, já descontando o menu fixo do rodapé
+   do celular para ele nunca cobrir os botões de ação. */
+function rolarPaginaPara(destino) {
+  const maximo = Math.max(0,
+    document.documentElement.scrollHeight - window.innerHeight);
+  window.scrollTo({
+    top: Math.max(0, Math.min(destino, maximo)),
+    behavior: comportamentoDaRolagem(),
+  });
+}
+
+/* Quando começa a minha vez: se os botões já estão visíveis na
+   tela (mesa deitada no celular cabe tudo sem rolar), não rola
+   nada. Só desce quando algum botão ficou abaixo do rodapé. */
+function rolarParaCardDeJogar() {
+  if (document.hidden) { rolagemDaVezPendente = true; return; }
+  rolagemDaVezPendente = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const controles = document.getElementById("controles");
+    if (!controles || controles.classList.contains("oculto")) return;
+    const menuCelular = document.querySelector(".menu-celular");
+    const alturaRodape = menuCelular
+      && getComputedStyle(menuCelular).display !== "none"
+      ? menuCelular.offsetHeight : 0;
+    const caixa = controles.getBoundingClientRect();
+    if (caixa.top >= 0
+        && caixa.bottom <= window.innerHeight - alturaRodape) return;
+    const fimDosControles = caixa.bottom + window.scrollY;
+    const destino = fimDosControles
+      - (window.innerHeight - alturaRodape - 12);
+    rolarPaginaPara(destino);
+  }));
+}
+
+/* Depois que eu jogo e a vez passa: volta para a mesa só se ela
+   não estiver visível; na mesa deitada ela já está na tela. */
+function rolarParaMesa() {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const mesa = document.getElementById("mesa");
+    if (!mesa) return;
+    const caixa = mesa.getBoundingClientRect();
+    if (caixa.top >= 0 && caixa.bottom <= window.innerHeight) return;
+    rolarPaginaPara(caixa.top + window.scrollY - 10);
+  }));
+}
+
+/* Carta bonita estilo profissional: valor+ naipe nos cantos e naipe
+   grande no meio. Nas cartinhas dos outros o CSS esconde os cantos. */
+function cartaHtml(carta) {
+  if (carta === "back") {
+    return `<div class="carta verso" aria-label="Carta virada"><span class="verso-arte">♠</span></div>`;
+  }
+  const valor = carta[0] === "T" ? "10" : carta[0];
+  const naipe = NAIPES[carta[1]] || "";
+  const vermelha = carta[1] === "h" || carta[1] === "d";
+  return `<div class="carta ${vermelha ? "vermelha" : ""}" aria-label="${valor} de ${naipe}">
+    <span class="canto">${valor}<i>${naipe}</i></span>
+    <span class="naipe">${naipe}</span>
+    <span class="canto baixo">${valor}<i>${naipe}</i></span></div>`;
+}
+
+/* Painel "Meu saldo" + saldo do topo ao vivo.
+   Apostar tira da pilha e põe no pote (total não muda); ganhar,
+   perder, comprar, bônus e sacar mexem no total/guardado na hora.
+   A variação mostra quanto a pilha mexeu desde a última atualização
+   e, no fim da mão, o resultado líquido (+/-) fica em destaque. */
+let pilhaAnterior = null;
+let denominacoesAnteriores = "";
+/* Saldo na mesa quebrado em valores de R$ para leitura rápida. */
+const DENOMINACOES = [
+  { valor: 5000, rotulo: "R$ 50", cor: "#7d3c98", borda: "#ffffff", texto: "#ffffff" },
+  { valor: 1000, rotulo: "R$ 10", cor: "#171717", borda: "#f2c14e", texto: "#ffffff" },
+  { valor: 500, rotulo: "R$ 5", cor: "#178a4c", borda: "#ffffff", texto: "#ffffff" },
+  { valor: 200, rotulo: "R$ 2", cor: "#1d6fd1", borda: "#ffffff", texto: "#ffffff" },
+  { valor: 100, rotulo: "R$ 1", cor: "#c0392b", borda: "#ffffff", texto: "#ffffff" },
+  { valor: 50, rotulo: "R$ 0,50", cor: "#f8fafc", borda: "#c0392b", texto: "#1e293b" },
+];
+function desenharDenominacoes(pilha) {
+  const caixa = document.getElementById("pilha-denominacoes");
+  if (!caixa) return;
+  let resto = Math.max(0, Math.trunc(Number(pilha) || 0));
+  const partes = [];
+  for (const d of DENOMINACOES) {
+    const qtd = Math.floor(resto / d.valor);
+    if (qtd > 0) {
+      partes.push({ ...d, qtd });
+      resto -= qtd * d.valor;
+    }
+  }
+  const chave = partes.map((d) => d.valor + "x" + d.qtd).join(",") + "|" + resto;
+  if (chave === denominacoesAnteriores) return;
+  denominacoesAnteriores = chave;
+  caixa.innerHTML = partes.map((d) =>
+    `<span class="denom" title="${d.qtd}× ${d.rotulo}">`
+    + `<span class="denom-ficha" style="--ficha-cor:${d.cor};--ficha-borda:${d.borda};--ficha-texto:${d.texto}">${d.rotulo}</span>`
+    + `${d.qtd}×</span>`).join("")
+    + (resto > 0 ? `<span class="denom">+ ${fmtBRL(resto)}</span>` : "");
+}
+function desenharMinhasFichas(estado) {
+  const eu = estado.players.find((p) => p.mine);
+  const f = estado.minhas_fichas || (eu ? {
+    pilha: eu.chips, apostado_na_mao: eu.total_bet || 0,
+    guardado_na_conta: 0, total: eu.chips + (eu.total_bet || 0),
+    resultado_mao: eu.resultado_mao || 0,
+    investido_mao: eu.investido_mao || 0, ganhou_mao: eu.won || 0,
+  } : null);
+  if (!f) return;
+  const por = (id, valor) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = fmtBRL(valor);
+  };
+  por("fichas-pilha", f.pilha);
+  por("fichas-apostado", f.apostado_na_mao);
+  por("fichas-pote", estado.pot);
+  por("fichas-guardado", f.guardado_na_conta);
+  por("fichas-total", f.total);
+  desenharDenominacoes(f.pilha);
+  atualizarSaldoTopo(estado.saldo_topo ?? f.total);
+  atualizarCarteiraTopo(estado.saldo_carteira_centavos
+    ?? f.saldo_carteira_centavos);
+  // Sem saldo: card de bloqueio por cima da mesa até comprar
+  // saldo na Carteira (ou levar de volta o de fora da mesa).
+  const bloqueio = document.getElementById("aviso-sem-fichas");
+  if (bloqueio) {
+    const bloqueado = !!f.bloqueado_sem_fichas;
+    bloqueio.classList.toggle("oculto", !bloqueado);
+    document.body.classList.toggle("sem-fichas-bloqueado", bloqueado);
+    if (bloqueado) {
+      const texto = document.getElementById("sem-fichas-texto");
+      const botao = document.getElementById("sem-fichas-ir-carteira");
+      document.getElementById("sem-fichas-carteira").textContent =
+        f.saldo_carteira_formatado || "R$ 0,00";
+      document.getElementById("sem-fichas-guardado").textContent =
+        `${fmtBRL(f.guardado_na_conta)}`;
+      const titulo = document.getElementById("sem-fichas-titulo");
+      if (f.guardado_na_conta > 0) {
+        titulo.textContent = "Você está sem saldo na mesa";
+        texto.textContent = `Você tem ${fmtBRL(f.guardado_na_conta)} de saldo fora da mesa. Leve de volta para a mesa na Carteira ou compre saldo para voltar a jogar.`;
+        botao.textContent = "Levar saldo pra mesa";
+        botao.href = "/carteira#saque";
+        botao.classList.add("destaque-carteira");
+      } else if (f.carteira_suficiente_para_comprar) {
+        titulo.textContent = "Você está sem saldo";
+        texto.textContent = `Compre saldo: escolha o pacote, preencha os dados, pagamento simulado aprovado e o saldo cai pra jogar.`;
+        botao.textContent = "Comprar saldo";
+        botao.href = "/carteira#comprar";
+        botao.classList.add("destaque-carteira");
+      } else {
+        titulo.textContent = "Sem saldo";
+        texto.textContent = "Você está sem saldo. Compre saldo: escolha o pacote, preencha os dados, pagamento simulado aprovado e o saldo cai pra jogar.";
+        botao.textContent = "Comprar saldo";
+        botao.href = "/carteira#comprar";
+        botao.classList.remove("destaque-carteira");
+      }
+    }
+  }
+  const variacao = document.getElementById("fichas-variacao");
+  if (variacao && pilhaAnterior !== null && f.pilha !== pilhaAnterior) {
+    const delta = f.pilha - pilhaAnterior;
+    variacao.textContent = `saldo na mesa ${delta > 0 ? "+" : "−"}${fmtBRL(Math.abs(delta))}`;
+    variacao.className = "fichas-variacao " + (delta > 0 ? "sobe" : "desce");
+  }
+  pilhaAnterior = f.pilha;
+  const resultado = document.getElementById("fichas-resultado");
+  if (resultado) {
+    const mostrar = estado.street === "showdown"
+      && (f.investido_mao > 0 || f.ganhou_mao > 0);
+    resultado.classList.toggle("oculto", !mostrar);
+    if (mostrar) {
+      const r = f.resultado_mao;
+      resultado.className = "fichas-resultado " + (r > 0 ? "sobe" : r < 0 ? "desce" : "");
+      resultado.textContent = r > 0
+        ? `Você ganhou ${fmtBRL(r)} nesta mão (investiu ${fmtBRL(f.investido_mao)}, levou ${fmtBRL(f.ganhou_mao)}). Saldo na mesa agora: ${fmtBRL(f.pilha)}.`
+        : r < 0
+          ? `Você perdeu ${fmtBRL(Math.abs(r))} nesta mão (investiu ${fmtBRL(f.investido_mao)}). Saldo na mesa agora: ${fmtBRL(f.pilha)}.`
+          : `Empate nesta mão: investiu ${fmtBRL(f.investido_mao)} e levou ${fmtBRL(f.ganhou_mao)}. Saldo na mesa agora: ${fmtBRL(f.pilha)}.`;
+      // Perdeu a mão: card flutuante bem visível, uma vez por mão
+      // (se ficou sem saldo, quem aparece é o card de bloqueio).
+      if (r < 0 && !f.bloqueado_sem_fichas) {
+        alertaFlutuante({
+          chave: `perdeu-${codigo}-${estado.hand_no}`,
+          titulo: f.pilha > 0 ? "Você perdeu esta mão" : "Você perdeu tudo",
+          texto: `Perdeu ${fmtBRL(Math.abs(r))} nesta mão. `
+            + `Seu saldo na mesa agora é ${fmtBRL(f.pilha)}.`,
+          acaoTexto: f.pilha > 0 ? "" : "Comprar saldo",
+          acaoHref: "/carteira#comprar",
+          fecharTexto: f.pilha > 0 ? "Continuar jogando" : "Voltar pra mesa",
+        });
+      }
+    }
+  }
+}
+
+
+/* ===== Animações da mesa (só visual/som, nenhuma regra muda) =====
+   Disparam só na MUDANÇA de estado entre atualizações: mão nova
+   embaralha e distribui voando, carta comunitária nova vira em 3D,
+   aposta maior manda saldo voando pro pote, all-in treme e brilha,
+   ganhador recebe confete. Respeita o liga/desliga de
+   animação e de som das preferências. */
+function animacaoLigada() {
+  return !document.body.classList.contains("sem-animacao")
+    && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+function ruido(duracao, freqInicio, freqFim, volume, atraso = 0) {
+  if (!Prefs.ler().som) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime + atraso;
+    const amostras = Math.max(1, Math.floor(audioCtx.sampleRate * duracao));
+    const buffer = audioCtx.createBuffer(1, amostras, audioCtx.sampleRate);
+    const dados = buffer.getChannelData(0);
+    for (let i = 0; i < amostras; i++) dados[i] = Math.random() * 2 - 1;
+    const fonte = audioCtx.createBufferSource(); fonte.buffer = buffer;
+    const filtro = audioCtx.createBiquadFilter(); filtro.type = "bandpass";
+    filtro.frequency.setValueAtTime(freqInicio, t);
+    filtro.frequency.exponentialRampToValueAtTime(freqFim, t + duracao);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(volume, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duracao);
+    fonte.connect(filtro).connect(g).connect(audioCtx.destination);
+    fonte.start(t);
+  } catch { /* sem som, sem problema */ }
+}
+const somCarta = (atraso = 0) => ruido(0.16, 2600, 900, 0.10, atraso);
+const somEmbaralhar = () => { for (let i = 0; i < 5; i++) ruido(0.09, 1800, 700, 0.09, i * 0.13); };
+function somFicha(atraso = 0) {
+  ruido(0.05, 5200, 3800, 0.12, atraso);
+  ruido(0.05, 4600, 3200, 0.10, atraso + 0.07);
+  ruido(0.06, 5800, 4200, 0.08, atraso + 0.15);
+}
+function voar(classe, de, para, atrasoMs, duracaoMs = 620) {
+  const camada = document.getElementById("animacoes-mesa");
+  const mesa = document.getElementById("mesa");
+  if (!camada || !mesa) return;
+  const el = document.createElement("div");
+  el.className = "voando " + classe;
+  camada.appendChild(el);
+  const w = mesa.clientWidth, h = mesa.clientHeight;
+  const x0 = de[0] / 100 * w, y0 = de[1] / 100 * h;
+  const x1 = para[0] / 100 * w, y1 = para[1] / 100 * h;
+  el.animate([
+    { transform: `translate(${x0}px,${y0}px) translate(-50%,-50%) rotate(0deg) scale(.8)`, opacity: 0 },
+    { opacity: 1, offset: 0.15 },
+    { transform: `translate(${(x0 + x1) / 2}px,${(y0 + y1) / 2 - 34}px) translate(-50%,-50%) rotate(160deg) scale(1.05)`, opacity: 1, offset: 0.55 },
+    { transform: `translate(${x1}px,${y1}px) translate(-50%,-50%) rotate(320deg) scale(.9)`, opacity: 0.9 },
+  ], { duration: duracaoMs, delay: atrasoMs, easing: "cubic-bezier(.25,.7,.3,1)", fill: "backwards" })
+    .onfinish = () => el.remove();
+  setTimeout(() => el.remove(), atrasoMs + duracaoMs + 400);
+}
+function posicaoDoAssento(estado, indice) {
+  const jogadores = estado.players;
+  const meuIndice = Math.max(0, jogadores.findIndex((p) => p.mine));
+  const slot = (indice - meuIndice + jogadores.length) % jogadores.length;
+  return POSICOES[slot] || POSICOES[indice % POSICOES.length];
+}
+function animarMudancas(anterior, estado) {
+  // Anel de tempo da vez: atualiza sem redesenhar os assentos.
+  const assentoVez = document.querySelector(".assento.vez");
+  if (assentoVez && estado.turn_seconds) {
+    assentoVez.style.setProperty("--tempo",
+      Math.max(0, Math.min(100, estado.turn_left / estado.turn_seconds * 100)));
+  }
+  if (!anterior || !animacaoLigada()) return;
+  const camada = document.getElementById("animacoes-mesa");
+  const maoNova = estado.hand_no && estado.hand_no !== anterior.hand_no
+    && estado.players.some((p) => p.cards.length);
+  if (maoNova) {
+    if (camada) {
+      const baralho = document.createElement("div");
+      baralho.className = "baralho-embaralhando";
+      camada.appendChild(baralho);
+      setTimeout(() => baralho.remove(), 900);
+    }
+    somEmbaralhar();
+    estado.players.forEach((p, i) => {
+      if (!p.cards.length) return;
+      for (let rodada = 0; rodada < 2; rodada++) {
+        const atraso = 750 + rodada * estado.players.length * 130 + i * 130;
+        voar("carta-voando", [50, 46], posicaoDoAssento(estado, i), atraso, 520);
+        somCarta(atraso / 1000);
+      }
+    });
+  }
+  // Carta comunitária nova: vira em 3D, uma atrás da outra.
+  const antes = (anterior.community || []).length;
+  const agora = (estado.community || []).length;
+  if (agora > antes) {
+    document.querySelectorAll("#cartas-comunitarias .carta")
+      .forEach((el, i) => {
+        if (i >= antes && i < agora) {
+          el.classList.add("virando");
+          el.style.animationDelay = ((i - antes) * 180) + "ms";
+          somCarta((i - antes) * 0.18);
+        }
+      });
+  }
+  // Aposta que cresceu: ficha voa do assento pro pote.
+  estado.players.forEach((p, i) => {
+    const antesP = anterior.players.find((q) => q.name === p.name);
+    if (antesP && p.bet > antesP.bet && !maoNova) {
+      voar("ficha-voando", posicaoDoAssento(estado, i), [50, 58], 0, 560);
+      voar("ficha-voando", posicaoDoAssento(estado, i), [52, 60], 110, 560);
+      somFicha();
+    }
+    const eraAllin = antesP && antesP.chips === 0 && (antesP.total_bet || 0) > 0;
+    if (!eraAllin && p.chips === 0 && (p.total_bet || 0) > 0
+        && estado.street !== "showdown") {
+      const mesa = document.getElementById("mesa");
+      mesa?.classList.remove("allin-treme"); void mesa?.offsetWidth;
+      mesa?.classList.add("allin-treme");
+      document.querySelectorAll(".assento")[i]?.classList.add("allin");
+      somFicha(); somFicha(0.22);
+    }
+  });
+  // Ganhador: confete de fichas caindo sobre a mesa.
+  if (estado.street === "showdown" && anterior.street !== "showdown"
+      && estado.players.some((p) => p.won > 0) && camada) {
+    const cores = ["#c0392b", "#1d6fd1", "#178a4c", "#171717", "#7d3c98", "#f2c14e"];
+    for (let i = 0; i < 36; i++) {
+      const f = document.createElement("span");
+      f.className = "confete-ficha";
+      f.style.left = (Math.random() * 96) + "%";
+      f.style.background = cores[i % cores.length];
+      f.style.animationDuration = (1.6 + Math.random() * 1.4) + "s";
+      f.style.animationDelay = (Math.random() * 0.7) + "s";
+      camada.appendChild(f);
+      setTimeout(() => f.remove(), 4200);
+    }
+    somFicha(); somFicha(0.3); somFicha(0.6);
+  }
+}
+
+function desenhar(estado) {
+  const anterior = estadoAtual;
+  const poteAnterior = estadoAtual ? estadoAtual.pot : 0;
+  estadoAtual = estado;
+  document.getElementById("sala-codigo").textContent = estado.code;
+  document.getElementById("mesa-nome").textContent = estado.nome_mesa || ("Mesa " + (estado.numero || ""));
+  document.getElementById("mao-num").textContent = estado.hand_no || "-";
+  document.getElementById("fase").textContent = FASES[estado.street] || estado.street;
+  document.getElementById("relogio-turno").textContent = estado.turn_left;
+  const poteEl = document.getElementById("pote");
+  if (estado.pot > poteAnterior) {
+    poteEl.closest(".pote")?.classList.remove("cresceu");
+    void poteEl.offsetWidth;  // reinicia a animação do pote
+    poteEl.closest(".pote")?.classList.add("cresceu");
+  }
+  poteEl.textContent = `${fmtBRL(estado.pot)}`;
+  desenharMinhasFichas(estado);
+  const faixaMsg = document.getElementById("mensagem");
+  faixaMsg.textContent = estado.message || "";
+  faixaMsg.classList.toggle("oculto", !estado.message);
+  faixaMsg.classList.toggle("vitoria", estado.street === "showdown");
+
+  // Cartas comunitárias (com espaços vazios para o que ainda vai abrir)
+  const comunitarias = [...estado.community];
+  while (comunitarias.length < 5) comunitarias.push(null);
+  definirHtmlSeMudou(document.getElementById("cartas-comunitarias"),
+    comunitarias.map((c) => c ? cartaHtml(c) : `<div class="carta vazia"></div>`).join(""));
+
+  // Assentos ao redor da mesa oval, estilo referência do William:
+  // foto/avatar grande em anel neon, nome e saldo na placa embaixo,
+  // aposta em selo losango ao lado e cartinhas ao lado do avatar.
+  // Eu fico embaixo no centro, maior, com as cartas grandes na frente.
+  const jogadores = estado.players;
+  const meuIndice = Math.max(0, jogadores.findIndex((p) => p.mine));
+  definirHtmlSeMudou(document.getElementById("assentos"),
+    jogadores.map((p, i) => {
+    const slot = (i - meuIndice + jogadores.length) % jogadores.length;
+    const pos = POSICOES[slot] || POSICOES[i % POSICOES.length];
+    const classes = ["assento", `slot-${slot}`,
+      p.mine ? "eu" : "",
+      p.is_turn ? "vez" : "",
+      p.mine && p.is_turn ? "minha-vez" : "",
+      p.folded && p.cards.length ? "desistiu" : "",
+      p.won > 0 ? "vencedor" : ""].join(" ");
+    const etiqueta = p.hand_name
+      ? `<span class="acao mao">${escapar(p.hand_name)}${p.won ? ` +${fmtCurto(p.won)}` : ""}</span>`
+      : p.last_action
+        ? `<span class="acao">${escapar(p.last_action)}</span>` : "";
+    // Losango da aposta da rodada, virado para o centro da mesa.
+    const losango = p.bet > 0
+      ? `<span class="aposta-losango" title="Apostou ${fmtBRL(p.bet)} nesta rodada">
+           <span>${fmtCurto(p.bet)}</span></span>` : "";
+    const cartas = p.cards.length
+      ? `<div class="cartas ${p.mine ? "cartas-heroi" : "mini-cartas"}">`
+        + p.cards.map(cartaHtml).join("") + "</div>" : "";
+    return `<div class="${classes}" style="left:${pos[0]}%;top:${pos[1]}%">
+      ${p.is_turn ? `<span class="selo-vez">${p.mine ? "SUA VEZ" : "VEZ"}</span>` : ""}
+      <div class="avatar-anel">
+        <div class="avatar">${avatarHtml({ nome: p.name, avatar: p.avatar, foto: p.foto })}</div>
+        ${p.is_dealer ? `<span class="dealer" title="Dealer">D</span>` : ""}
+      </div>
+      ${cartas}
+      ${losango}
+      <div class="placa">
+        <span class="nome" title="${escapar(p.name)}">${escapar(p.name)}</span>
+        <span class="fichas" title="Saldo na mesa: ${fmtBRL(p.chips)}">${icone("coin")} ${fmtBRL(p.chips)}</span>
+      </div>
+      ${etiqueta}
+    </div>`;
+    }).join(""));
+
+  // Destaque SUA VEZ + controles só aparecem na minha vez.
+  // A rolagem automática acontece SÓ na mudança de vez: começou a
+  // minha, desce para o card de jogar; joguei e a vez passou, volta
+  // para a mesa. Nas atualizações seguintes nada rola sozinho, então
+  // posso rolar manualmente para o histórico/chat sem ser puxado.
+  const faixa = document.getElementById("faixa-sua-vez");
+  const controles = document.getElementById("controles");
+  const comecouMinhaVez = !!estado.my_turn && !eraMinhaVez;
+  const terminouMinhaVez = !estado.my_turn && eraMinhaVez;
+  faixa.classList.toggle("oculto", !estado.my_turn);
+  controles.classList.toggle("oculto", !estado.my_turn);
+  document.body.classList.toggle("minha-vez-ativa", !!estado.my_turn);
+  if (comecouMinhaVez) somCurto(990);
+  eraMinhaVez = estado.my_turn;
+  if (estado.my_turn) {
+    document.getElementById("sua-vez").textContent =
+      `Sua vez! ${estado.to_call > 0
+        ? `Para continuar, iguale ${fmtBRL(estado.to_call)}.`
+        : "Ninguém apostou: pode passar ou apostar (mínimo R$ 1,00)."}`;
+    document.getElementById("btn-check").disabled = estado.to_call > 0;
+    const btnCall = document.getElementById("btn-call");
+    btnCall.disabled = estado.to_call === 0;
+    btnCall.textContent = estado.to_call > 0 ? `Igualar ${fmtBRL(estado.to_call)}` : "Igualar";
+    const campo = document.getElementById("raise-valor");
+    if (raiseCentavos() < estado.min_raise_to) {
+      campo.value = (estado.min_raise_to / 100).toFixed(2);
+    }
+    campo.min = (estado.min_raise_to / 100).toFixed(2);
+    // All-in incompleto não reabre a aposta para quem já agiu:
+    // nesse caso só igualar ou desistir (regra do poker real).
+    const eu = estado.players.find((p) => p.mine);
+    const meuTotalAllin = (eu ? eu.bet : 0) + estado.my_chips;
+    const semAumentar = estado.pode_aumentar === false;
+    document.getElementById("btn-raise").disabled = semAumentar;
+    campo.disabled = semAumentar;
+    document.getElementById("btn-allin").disabled =
+      semAumentar && meuTotalAllin > estado.current_bet;
+    if (semAumentar) {
+      document.getElementById("sua-vez").textContent +=
+        " O all-in incompleto não reabriu a aposta: só igualar ou desistir.";
+    }
+    document.getElementById("btn-raise").textContent =
+      `Aumentar para ${fmtBRL(raiseCentavos())}`;
+    const pct = Math.max(0, Math.min(100,
+      (estado.turn_left / estado.turn_seconds) * 100));
+    document.getElementById("timer-preenchimento").style.width = pct + "%";
+  }
+
+  // Botão iniciar: só o anfitrião, entre uma mão e outra
+  const iniciar = document.getElementById("btn-iniciar");
+  const podeIniciar = estado.is_host
+    && !(estado.minhas_fichas && estado.minhas_fichas.bloqueado_sem_fichas)
+    && ["aguardando", "showdown"].includes(estado.street);
+  iniciar.classList.toggle("oculto", !podeIniciar);
+  document.getElementById("btn-iniciar-texto").textContent =
+    estado.hand_no ? "Iniciar próxima mão" : "Iniciar mão";
+
+  // Chat flutuante: só mensagens escritas pela família, com
+  // foto/avatar, nome e hora. Sem mensagens genéricas/modelo.
+  const mensagensChat = estado.chat || [];
+  definirHtmlComRolagem(document.getElementById("chat-mensagens"),
+    mensagensChat.map((m) => `
+    <div class="chat-msg">
+      <span class="chat-avatar">${avatarHtml({ nome: m.name, avatar: m.avatar, foto: m.foto })}</span>
+      <span class="chat-texto"><strong>${escapar(m.name)}</strong>
+      <time>${horaDe(m.hora)}</time><br>${escapar(m.text)}</span>
+    </div>`).join("")
+    || `<p class="chat-vazio">Nenhuma mensagem ainda. Escreva sua mensagem.</p>`);
+  const seloChat = document.getElementById("chat-nao-lidas");
+  if (totalChatConhecido === null || chatAberto) {
+    totalChatConhecido = mensagensChat.length;
+  }
+  const naoLidas = Math.max(0, mensagensChat.length - totalChatConhecido);
+  if (seloChat) {
+    seloChat.textContent = naoLidas > 9 ? "9+" : String(naoLidas);
+    seloChat.classList.toggle("oculto", naoLidas === 0);
+  }
+  // Histórico em terminal colorido: foto do jogador, hora e ação colorida.
+  const terminal = document.getElementById("log");
+  const eventos = estado.eventos && estado.eventos.length
+    ? estado.eventos
+    : (estado.log || []).map((texto) => ({ texto, tipo: "sistema", nome: "Mesa" }));
+  definirHtmlComRolagem(terminal, eventos.map((ev) => `
+    <div class="terminal-linha tipo-${escapar(ev.tipo || "sistema")}">
+      <span class="terminal-avatar">${avatarHtml({ nome: ev.nome, avatar: ev.avatar, foto: ev.foto })}</span>
+      <time>${horaDe(ev.hora)}</time>
+      <span class="terminal-texto">${escapar(ev.texto)}</span>
+    </div>`).join("")
+    || `<div class="terminal-vazio">Aguardando a primeira jogada…</div>`);
+  const meuNome = estado.players.find((p) => p.mine)?.name;
+  definirHtmlSeMudou(document.getElementById("historico"),
+    estado.history.map((h) => {
+      const meu = h.resultados && meuNome in h.resultados
+        ? h.resultados[meuNome] : null;
+      const meuTexto = meu === null ? ""
+        : ` · <strong class="${meu > 0 ? "resultado-sobe" : meu < 0 ? "resultado-desce" : ""}">você ${meu > 0 ? "+" : meu < 0 ? "−" : ""}${fmtBRL(Math.abs(meu))}</strong>`;
+      return `<li><strong>Mão #${h.hand_no}</strong> · pote ${fmtBRL(h.pot)} — ` +
+        h.winners.map((w) => `${escapar(w.name)} (${escapar(w.hand)})`).join(", ") +
+        meuTexto + `</li>`;
+    }).join("") || "<li>Nenhuma mão terminou ainda.</li>");
+  if (!Prefs.ler().chat) {
+    document.getElementById("painel-chat").classList.add("oculto");
+    document.getElementById("btn-chat-flutuante").classList.add("oculto");
+  }
+
+  // Rolagem automática só na virada da vez (ver comentário acima).
+  animarMudancas(anterior, estado);
+  if (comecouMinhaVez) rolarParaCardDeJogar();
+  else if (terminouMinhaVez) rolarParaMesa();
+}
+
+async function atualizar() {
+  if (!meuId) return;
+  try {
+    desenhar(await api(`/api/estado?code=${codigo}&player_id=${meuId}`));
+  } catch (err) {
+    document.getElementById("erro-mesa").textContent = err.message;
+  }
+}
+
+async function agir(acao, amount) {
+  const erro = document.getElementById("erro-mesa");
+  erro.textContent = "";
+  try {
+    desenhar(await apiPost("/api/acao",
+      { code: codigo, player_id: meuId, action: acao, amount: amount || 0 }));
+    somCurto(660);
+  } catch (err) { erro.textContent = err.message; atualizar(); }
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const erro = document.getElementById("erro-mesa");
+  try {
+    // Entra (ou volta) na sala: o servidor reconhece pela conta logada.
+    const dados = await apiPost("/api/entrar", { code: codigo });
+    meuId = dados.player_id;
+    localStorage.setItem("poker-mesa",
+      JSON.stringify({ code: codigo, player_id: meuId }));
+    desenhar(dados.state);
+  } catch (err) {
+    erro.textContent = err.message + " Volte ao lobby e confira o código.";
+    return;
+  }
+  setInterval(atualizar, 1500);
+
+  // Se a minha vez começou com a aba escondida, a rolagem para o
+  // card de jogar acontece uma vez quando eu volto para a tela.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && rolagemDaVezPendente
+        && estadoAtual && estadoAtual.my_turn) {
+      rolarParaCardDeJogar();
+    }
+  });
+
+  document.getElementById("btn-iniciar")?.addEventListener("click", async () => {
+    try {
+      desenhar(await apiPost("/api/iniciar", { code: codigo, player_id: meuId }));
+      somCurto(780);
+    } catch (err) { erro.textContent = err.message; }
+  });
+  document.getElementById("btn-copiar")?.addEventListener("click", async () => {
+    const link = location.origin + "/mesa/" + codigo;
+    try { await navigator.clipboard.writeText(link); toast("Link da sala copiado: " + link); }
+    catch { toast("Link da sala: " + link); }
+  });
+
+  // Botões de ação e atalhos de aposta
+  $$("#controles [data-acao]").forEach((btn) =>
+    btn.addEventListener("click", () =>
+      agir(btn.dataset.acao,
+           btn.dataset.acao === "raise" ? raiseCentavos() : 0)));
+  const campo = document.getElementById("raise-valor");
+  const sincronizarRaise = () => {
+    document.getElementById("btn-raise").textContent =
+      `Aumentar para ${fmtBRL(raiseCentavos())}`;
+  };
+  campo.addEventListener("input", sincronizarRaise);
+  document.getElementById("raise-menos")?.addEventListener("click", () => {
+    campo.value = (Math.max(Number(campo.min || 1),
+      (raiseCentavos() - 100) / 100)).toFixed(2);
+    sincronizarRaise();
+  });
+  document.getElementById("raise-mais")?.addEventListener("click", () => {
+    campo.value = ((raiseCentavos() + 100) / 100).toFixed(2); sincronizarRaise();
+  });
+  $$("#controles [data-aposta]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      if (!estadoAtual) return;
+      const v = btn.dataset.aposta;
+      const centavos = v === "min" ? estadoAtual.min_raise_to
+        : v === "pote" ? Math.max(estadoAtual.min_raise_to, estadoAtual.pot)
+        : v === "2pote" ? Math.max(estadoAtual.min_raise_to, estadoAtual.pot * 2)
+        : Math.max(estadoAtual.min_raise_to, Number(v) * 100);
+      campo.value = (centavos / 100).toFixed(2);
+      sincronizarRaise();
+    }));
+
+  // Chat flutuante: botão redondo abre/fecha o container por cima
+  // da mesa, sem ocupar espaço fixo e sem mensagens prontas.
+  const painelChat = document.getElementById("painel-chat");
+  const botaoChat = document.getElementById("btn-chat-flutuante");
+  const alternarChat = (abrir) => {
+    chatAberto = abrir;
+    painelChat.classList.toggle("oculto", !abrir);
+    botaoChat.setAttribute("aria-expanded", String(abrir));
+    botaoChat.setAttribute("aria-label",
+      abrir ? "Fechar chat" : "Abrir chat");
+    if (abrir) {
+      totalChatConhecido = estadoAtual ? (estadoAtual.chat || []).length : 0;
+      document.getElementById("chat-nao-lidas")?.classList.add("oculto");
+      const lista = document.getElementById("chat-mensagens");
+      lista.scrollTop = lista.scrollHeight;
+      document.getElementById("chat-texto").focus({ preventScroll: true });
+    }
+  };
+  botaoChat?.addEventListener("click", () => alternarChat(!chatAberto));
+  document.getElementById("btn-fechar-chat")?.addEventListener("click",
+    () => alternarChat(false));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && chatAberto) alternarChat(false);
+  });
+  document.getElementById("chat-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const campoTexto = document.getElementById("chat-texto");
+    if (!campoTexto.value.trim()) return;
+    try {
+      desenhar(await apiPost("/api/chat",
+        { code: codigo, player_id: meuId, text: campoTexto.value }));
+      campoTexto.value = "";
+      const lista = document.getElementById("chat-mensagens");
+      lista.scrollTop = lista.scrollHeight;
+    } catch (err) { erro.textContent = err.message; }
+  });
+});

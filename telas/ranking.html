@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{# ranking.html — Ranking pelo saldo em R$. #}
+{% block titulo %}Ranking — Poker{% endblock %}
+{% block conteudo %}
+<section class="painel ranking-painel">
+  <div class="ranking-cabecalho">
+    <span class="ranking-cabecalho-icone" aria-hidden="true">
+      <svg class="icone"><use href="#i-trophy"></use></svg>
+    </span>
+    <div>
+      <h1>Ranking</h1>
+      <p class="texto">Os jogadores com mais saldo ficam no topo.</p>
+    </div>
+  </div>
+  <div id="podio" class="podio" aria-label="Pódio dos três primeiros"></div>
+  <ol id="lista-ranking" class="lista-ranking"><li class="texto">Carregando…</li></ol>
+</section>
+{% endblock %}
+{% block js_extra %}<script src="/static/js/ranking.js?v=20261228-compra-botoes"></script>{% endblock %}

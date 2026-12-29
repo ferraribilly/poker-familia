@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{# admin_login.html — Entrada do painel administrador (/admin).
+   Login separado do jogador: só a senha fixa do administrador,
+   conferida no servidor contra o hash guardado. #}
+{% block titulo %}Painel administrador — Poker{% endblock %}
+{% block conteudo %}
+<section class="view-conta" aria-label="Painel administrador">
+  <div class="conta-caixa">
+    <div class="conta-marca"><span class="ficha-logo">♠</span>
+      <div><strong>Painel administrador</strong>
+      <small>Controle de saldo dos jogadores</small></div>
+    </div>
+
+    <form id="form-admin-entrar" autocomplete="off">
+      <label>Senha do administrador
+        <input id="admin-senha" type="password" maxlength="72"
+               placeholder="Sua senha de administrador"
+               autocomplete="current-password" required>
+      </label>
+      <p id="erro-admin" class="erro" role="alert"></p>
+      <button class="btn-grande dourado" type="submit">
+        <svg class="icone" aria-hidden="true"><use href="#i-lock"></use></svg>
+        Entrar no painel</button>
+    </form>
+
+    <button class="btn-modo-tela btn-modo-tela-topo" type="button" data-modo-tela
+            aria-pressed="false" style="width:100%;justify-content:center">
+      <svg class="icone" aria-hidden="true"><use href="#i-monitor"></use></svg>
+      Versão para Computador</button>
+    <p class="texto centro"><a href="/login" style="color:inherit">
+      Voltar para a entrada dos jogadores</a></p>
+  </div>
+</section>
+{% endblock %}
+{% block js_extra %}<script src="/static/js/admin.js?v=20261228-compra-botoes"></script>{% endblock %}

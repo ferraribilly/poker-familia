@@ -1,0 +1,5 @@
+# Dependências do Poker (pip install -r requirements.txt)
+Flask>=3.0
+gunicorn>=21.2
+pymongo>=4.6
+Pillow>=10.0

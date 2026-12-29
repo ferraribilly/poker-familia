@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{# mesa.html — Tela do jogo, reorganizada para o celular:
+   1) topo da sala compacto; 2) faixa de resultado FORA da mesa;
+   3) mesa oval neon: jogadores ao redor com avatar em anel
+      brilhante, placa de nome/saldo, losango da aposta e
+      cartinhas ao lado; eu embaixo no centro, maior, com as
+      cartas grandes na frente (static/js/mesa.js desenha);
+   4) controles de aposta neon; 5) histórico em terminal
+   colorido abaixo e chat em botão flutuante redondo.
+   Tempo real: /api/estado a cada ~1,5s (static/js/mesa.js). #}
+{% block titulo %}Mesa {{ codigo }} — Poker{% endblock %}
+{% block conteudo %}
+<section id="mesa-wrap" data-codigo="{{ codigo }}">
+  <div class="sala-info">
+    <div class="sala-linha">
+      <span class="sala-codigo"><strong id="mesa-nome">Mesa</strong> • código <strong id="sala-codigo">{{ codigo }}</strong></span>
+      <button id="btn-copiar" type="button" class="btn-mini"><svg class="icone" aria-hidden="true"><use href="#i-copy"></use></svg> Copiar link</button>
+    </div>
+    <div class="sala-linha sala-meta">
+      <span>Mão <strong id="mao-num">-</strong></span>
+      <span class="sala-fase" id="fase">aguardando</span>
+      <span><svg class="icone" aria-hidden="true"><use href="#i-clock"></use></svg> <span id="relogio-turno">30</span>s</span>
+    </div>
+  </div>
+
+  <div id="faixa-sua-vez" class="faixa-sua-vez oculto" role="status">SUA VEZ!<small>É você quem joga agora</small></div>
+  {# Resultado/status em faixa própria: nunca por cima dos jogadores. #}
+  <p id="mensagem" class="resultado-faixa" role="status"></p>
+
+  <div id="mesa" class="mesa">
+    <div class="mesa-marca" aria-hidden="true">POKER</div>
+    <div class="mesa-centro">
+      <div id="cartas-comunitarias" class="comunitarias"></div>
+      <div class="pote"><svg class="icone" aria-hidden="true"><use href="#i-trophy"></use></svg> Pote <strong id="pote">0</strong></div>
+    </div>
+    <div id="assentos"></div>
+    <div id="animacoes-mesa" aria-hidden="true"></div>
+  </div>
+
+  {# Painel Meu saldo: na mesa, apostado, pote, fora da mesa e
+     total — tudo em R$, mexendo na hora a cada aposta. #}
+  <section id="painel-fichas" class="painel-fichas" aria-label="Meu saldo">
+    <div class="fichas-titulo"><svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg>
+      <strong>Meu saldo</strong>
+      <span id="fichas-variacao" class="fichas-variacao" role="status"></span></div>
+    <div class="fichas-grade">
+      <div><small>Saldo na mesa</small><strong id="fichas-pilha">–</strong></div>
+      <div><small>Apostado nesta mão</small><strong id="fichas-apostado">–</strong></div>
+      <div><small>Pote</small><strong id="fichas-pote">–</strong></div>
+      <div><small>Fora da mesa</small><strong id="fichas-guardado">–</strong></div>
+      <div class="fichas-total"><small>Meu saldo total</small><strong id="fichas-total">–</strong></div>
+    </div>
+    <div id="pilha-denominacoes" class="pilha-denominacoes" aria-label="Meu saldo na mesa em valores"></div>
+    <p id="fichas-resultado" class="fichas-resultado oculto" role="status"></p>
+  </section>
+
+  <div id="controles" class="controles oculto">
+    <div class="timer-barra"><div id="timer-preenchimento"></div></div>
+    <p id="sua-vez" class="sua-vez"></p>
+    <div class="botoes-acao">
+      <button data-acao="fold" class="btn-acao vermelho" type="button">Desistir</button>
+      <button data-acao="check" id="btn-check" class="btn-acao cinza" type="button">Passar</button>
+      <button data-acao="call" id="btn-call" class="btn-acao azul" type="button">Igualar</button>
+      <button data-acao="allin" id="btn-allin" class="btn-acao roxo" type="button">ALL-IN <svg class="icone" aria-hidden="true"><use href="#i-flame"></use></svg></button>
+    </div>
+    <div class="aumentar">
+      <button id="raise-menos" type="button" aria-label="Diminuir aumento">−</button>
+      <input id="raise-valor" type="number" min="1" step="0.50" value="2.00" inputmode="decimal" aria-label="Valor do aumento em reais">
+      <button id="raise-mais" type="button" aria-label="Aumentar aumento">+</button>
+      <button data-acao="raise" id="btn-raise" class="btn-acao verde" type="button">Aumentar para R$ 2,00</button>
+    </div>
+    <div class="atalhos-aposta">
+      <button type="button" data-aposta="min">Mínimo</button>
+      <button type="button" data-aposta="5">R$ 5</button>
+      <button type="button" data-aposta="10">R$ 10</button>
+      <button type="button" data-aposta="pote">Pote</button>
+      <button type="button" data-aposta="2pote">2× Pote</button>
+    </div>
+    <p class="texto centro">Aposta mínima: R$ 1,00</p>
+  </div>
+
+  {# Bloqueio sem saldo: card por cima da mesa até comprar saldo
+     (ou levar de volta o de fora da mesa). #}
+  <div id="aviso-sem-fichas" class="bloqueio-sem-fichas oculto" role="dialog"
+       aria-modal="true" aria-labelledby="sem-fichas-titulo">
+    <div class="bloqueio-sem-fichas-card">
+      <span class="bloqueio-sem-fichas-icone" aria-hidden="true">
+        <svg class="icone"><use href="#i-lock"></use></svg></span>
+      <h2 id="sem-fichas-titulo">Você está sem saldo</h2>
+      <p id="sem-fichas-texto">Para continuar jogando, compre saldo na Carteira.</p>
+      <p class="bloqueio-sem-fichas-saldos">
+        <span>Seu saldo <strong id="sem-fichas-carteira">R$ 0,00</strong></span>
+        <span>Fora da mesa <strong id="sem-fichas-guardado">R$ 0,00</strong></span>
+      </p>
+      <a id="sem-fichas-ir-carteira" class="btn-grande dourado"
+         href="/carteira#comprar">Ir para a carteira</a>
+      <a class="bloqueio-sem-fichas-voltar" href="/lobby">Voltar ao início</a>
+    </div>
+  </div>
+  <button id="btn-iniciar" class="btn-grande verde oculto" type="button"><svg class="icone" aria-hidden="true"><use href="#i-play"></use></svg> <span id="btn-iniciar-texto">Iniciar mão</span></button>
+  <p id="erro-mesa" class="erro" role="alert"></p>
+
+  {# Histórico separado abaixo; chat só no botão flutuante. #}
+  <div class="abaixo-mesa">
+    <section class="terminal" id="painel-historico" aria-label="Histórico da mesa">
+      <header class="terminal-topo">
+        <span class="terminal-pontos" aria-hidden="true"><i></i><i></i><i></i></span>
+        <strong><svg class="icone" aria-hidden="true"><use href="#i-terminal"></use></svg> Histórico da mesa</strong>
+        <span class="terminal-selo">ao vivo</span>
+      </header>
+      <div id="log" class="terminal-corpo" role="log" aria-live="polite"></div>
+      <div class="terminal-anteriores">
+        <h3><svg class="icone" aria-hidden="true"><use href="#i-trophy"></use></svg> Mãos anteriores</h3>
+        <ul id="historico" class="historico-lista"></ul>
+      </div>
+    </section>
+
+  </div>
+
+  {# Chat: botão flutuante redondo abre o container por
+     cima da mesa. Sem mensagens genéricas/modelo prontas: só o
+     que a família escrever. #}
+  <button id="btn-chat-flutuante" class="chat-flutuante" type="button"
+          aria-label="Abrir chat" aria-expanded="false"
+          aria-controls="painel-chat">
+    <svg class="icone" aria-hidden="true"><use href="#i-chat"></use></svg>
+    <span id="chat-nao-lidas" class="chat-nao-lidas oculto" aria-label="mensagens não lidas"></span>
+  </button>
+  <section class="painel-chat-flutuante oculto" id="painel-chat"
+           aria-label="Chat">
+    <header class="chat-flutuante-topo">
+      <h3><svg class="icone" aria-hidden="true"><use href="#i-chat"></use></svg> Chat</h3>
+      <button id="btn-fechar-chat" type="button" aria-label="Fechar chat">
+        <svg class="icone" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </header>
+    <div id="chat-mensagens" class="chat-mensagens" aria-live="polite"></div>
+    <form id="chat-form" class="chat-form">
+      <input id="chat-texto" maxlength="80" placeholder="Escreva sua mensagem…" autocomplete="off" aria-label="Sua mensagem">
+      <button type="submit" class="btn-mini dourado" aria-label="Enviar mensagem"><svg class="icone" aria-hidden="true"><use href="#i-send"></use></svg> Enviar</button>
+    </form>
+  </section>
+</section>
+{% endblock %}
+{% block js_extra %}<script src="/static/js/mesa.js?v=20261228-compra-botoes"></script>{% endblock %}

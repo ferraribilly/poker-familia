@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{# regras.html — Como joga, rapidinho, e a força das mãos. #}
+{% block titulo %}Regras — Poker{% endblock %}
+{% block conteudo %}
+<section class="painel">
+  <h1><svg class="icone" aria-hidden="true"><use href="#i-book"></use></svg> Como joga (rapidinho)</h1>
+  <ol class="regras">
+    <li>Texas Hold'em pelas regras reais: baralho de <strong>52 cartas</strong>, cada jogador recebe <strong>2 cartas</strong> só dele e na mesa abrem 5 para todos — flop (3), turn (1) e river (1), queimando uma carta antes de cada rua.</li>
+    <li>O botão de dealer roda a cada mão. Small blind <strong>R$ 0,50</strong> e big blind <strong>R$ 1,00</strong>. <strong>Aposta mínima: R$ 1,00.</strong> O jogo é com saldo em reais: aposta, pote e saldo são em R$. Com 2 jogadores, o dealer é o small blind e fala primeiro antes do flop; nas outras ruas fala primeiro quem está à esquerda do dealer.</li>
+    <li>Quem entra numa mesa já começada <strong>espera a vez do big blind</strong> para entrar no jogo, como no poker de verdade.</li>
+    <li>Na sua vez: <strong>Desistir</strong> (fold), <strong>Passar</strong> (check, só sem aposta para igualar), <strong>Igualar</strong> (call), <strong>Aumentar</strong> (raise) ou <strong>All-in</strong> (todo o saldo na mesa). Se ninguém aumentou, o big blind tem a opção de passar ou aumentar.</li>
+    <li>O <strong>aumento mínimo</strong> é do tamanho do último aumento completo. All-in menor que isso não reabre a aposta para quem já agiu: essas pessoas só podem igualar ou desistir.</li>
+    <li>All-in cria <strong>pote lateral</strong>: cada um só pode ganhar a parte do pote que cobriu. Empate divide o pote e o centavo ímpar vai para o vencedor à esquerda do dealer.</li>
+    <li>No showdown mostra primeiro quem fez a última aposta; quem perde para a mão já mostrada pode esconder as cartas. Quem vence porque todos desistiram não precisa mostrar. Se alguém está all-in, todas as mãos são mostradas.</li>
+    <li>Saldo comprado (ou bônus) só entra na mesa <strong>entre uma mão e outra</strong>, nunca no meio da mão. O relógio da vez é só visual: ninguém é expulso nem perde a vez automaticamente.</li>
+    <li>Robôs completam a mesa quando faltar gente e jogam só com as cartas deles. Compartilhe o código ou o link da sala com os jogadores.</li>
+    <li><strong>Comprar saldo:</strong> na Carteira, escolha o pacote, preencha os dados e gere o pagamento simulado — aprovou, o saldo cai e você joga. <strong>Sacar da mesa:</strong> entre uma mão e outra, você pode tirar saldo da mesa e deixar guardado fora dela, e levar de volta depois. No meio da mão não pode, para não quebrar a regra.</li>
+    <li>Jogo de família, sem valor em dinheiro.</li>
+  </ol>
+  <h2><svg class="icone" aria-hidden="true"><use href="#i-medal"></use></svg> Força das mãos (da maior para a menor)</h2>
+  <ol class="regras maos">
+    <li><strong>Straight Flush</strong> — sequência do mesmo naipe</li>
+    <li><strong>Quadra</strong> — 4 cartas iguais</li>
+    <li><strong>Full House</strong> — trinca + par</li>
+    <li><strong>Flush</strong> — 5 cartas do mesmo naipe</li>
+    <li><strong>Sequência</strong> — 5 cartas em ordem</li>
+    <li><strong>Trinca</strong> — 3 cartas iguais</li>
+    <li><strong>Dois Pares</strong></li>
+    <li><strong>Um Par</strong></li>
+    <li><strong>Carta Alta</strong> — vale a maior carta</li>
+  </ol>
+</section>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{# carteira.html — Carteira do Poker: UM saldo em R$.
+   Comprar saldo, sacar da mesa e histórico numa tela só, sem
+   abas nem botão repetido. Simulação: sem dinheiro real. #}
+{% block titulo %}Minha carteira — Poker{% endblock %}
+{% block conteudo %}
+<section id="saldo" class="carteira-hero carteira-secao">
+  <h1><svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg> Minha carteira</h1>
+  <p>Seu saldo em reais: compre saldo, preencha os dados, pagamento simulado aprovado e o saldo cai pra jogar.</p>
+
+  <div class="carteira-saldos">
+    <div class="carteira-saldo principal">
+      <small>Seu saldo</small>
+      <strong id="carteira-saldo">{{ conta.carteira.saldo_carteira_formatado }}</strong>
+      <span>saldo total em reais</span>
+    </div>
+    <div class="carteira-saldo">
+      <small>Fora da mesa</small>
+      <strong id="carteira-guardado">{{ conta.carteira.guardado_formatado }}</strong>
+      <span>saldo guardado fora da mesa</span>
+    </div>
+  </div>
+
+  <p id="erro-carteira" class="erro" role="alert"></p>
+</section>
+
+{% include "_comprar_fichas.html" %}
+
+{% include "_saque_moedas.html" %}
+
+<section class="painel pequeno carteira-historico-painel">
+  <h2><svg class="icone" aria-hidden="true"><use href="#i-clock"></use></svg> Histórico da carteira</h2>
+  <p class="texto">Compras de saldo, bônus e saques da mesa, com data e hora no modelo brasileiro.</p>
+  <ul id="carteira-historico" class="carteira-historico">
+    {% for item in conta.carteira.historico %}
+    <li>
+      <span class="carteira-hist-icone"><svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg></span>
+      <span class="carteira-hist-texto">
+        <strong>{{ item.descricao }}</strong>
+        <small>{{ item.quando_br }}{% if item.sala %} • Sala {{ item.sala }}{% endif %}</small>
+      </span>
+    </li>
+    {% else %}
+    <li class="texto">Nenhum movimento ainda.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}
+{% block js_extra %}
+<script src="/static/js/carteira.js?v=20261228-compra-botoes"></script>
+<script src="/static/js/loja.js?v=20261228-compra-botoes"></script>
+<script src="/static/js/saque.js?v=20261228-compra-botoes"></script>
+{% endblock %}

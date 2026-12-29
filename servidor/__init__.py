@@ -1,0 +1,31 @@
+# -*- coding: utf-8 -*-
+"""
+servidor/__init__.py — Monta o aplicativo Flask juntando as peças.
+
+criar_app() é chamado pelo app.py da raiz. As telas ficam em telas/
+(uma por função) e os arquivos do navegador em static/ (css/js/img).
+"""
+import os
+
+from flask import Flask
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def criar_app():
+    app = Flask(
+        __name__,
+        template_folder=os.path.join(RAIZ, "telas"),
+        static_folder=os.path.join(RAIZ, "static"),
+        static_url_path="/static",
+    )
+    # Limite de upload (foto de perfil pequena); acima disso, erro 413.
+    app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
+
+    from .admin import admin_api
+    from .rotas_api import api
+    from .rotas_paginas import paginas
+    app.register_blueprint(paginas)
+    app.register_blueprint(api)
+    app.register_blueprint(admin_api)
+    return app

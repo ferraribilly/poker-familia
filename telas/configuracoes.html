@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{# configuracoes.html — Único lugar de música, sons, luzes e chat.
+   Versão para Computador/Celular mora no topo. Baixar app mora no
+   topo com X; aqui fica só o caminho para baixar depois de dispensar.
+   As preferências ficam guardadas neste aparelho (localStorage). #}
+{% block titulo %}Configurações — Poker{% endblock %}
+{% block conteudo %}
+<section class="painel">
+  <h1><svg class="icone" aria-hidden="true"><use href="#i-gear"></use></svg> Configurações</h1>
+  <label class="interruptor"><input type="checkbox" id="cfg-musica"> <svg class="icone" aria-hidden="true"><use href="#i-music"></use></svg> Musiquinha de fundo suave</label>
+  <label class="volume-musica">Volume da música
+    <input type="range" id="cfg-volume" min="0" max="100" value="35">
+  </label>
+  <label class="interruptor"><input type="checkbox" id="cfg-som"> <svg class="icone" aria-hidden="true"><use href="#i-volume"></use></svg> Sons curtos do jogo (cartas e saldo)</label>
+  <label class="interruptor"><input type="checkbox" id="cfg-animacao"> <svg class="icone" aria-hidden="true"><use href="#i-spark"></use></svg> Luzes e animações premium</label>
+  <label class="interruptor"><input type="checkbox" id="cfg-chat"> <svg class="icone" aria-hidden="true"><use href="#i-chat"></use></svg> Mostrar botão flutuante do chat</label>
+  <p class="texto"><svg class="icone" aria-hidden="true"><use href="#i-monitor"></use></svg>
+  <strong>Versão para Computador</strong> fica no botão visível do topo da tela.
+  No modo computador a tela abre larga (1280px), igual site de computador:
+  dá para dar zoom com os dedos e rolar para os lados. A escolha fica
+  guardada neste aparelho.</p>
+  <div id="baixar-app-config" class="baixar-app-config">
+    <p class="texto"><strong>Baixar app</strong><br>
+    Coloque o Poker na tela do aparelho e abra pelo ícone,
+    igual aplicativo.</p>
+    <button id="btn-baixar-app-config" class="btn-instalar" type="button"><svg class="icone" aria-hidden="true"><use href="#i-phone"></use></svg> Baixar app</button>
+  </div>
+  <p class="texto">O destaque da sua vez é visual (faixa SUA VEZ piscando) — o jogo
+  não usa voz falada.</p>
+</section>
+{% endblock %}
+{% block js_extra %}<script src="/static/js/configuracoes.js"></script>{% endblock %}

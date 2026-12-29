@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{# perfil.html — Tela do perfil: foto/avatar, nível, saldo, estatísticas,
+   trocar foto ou avatar pronto e sair da conta. #}
+{% block titulo %}Meu perfil — Poker{% endblock %}
+{% block conteudo %}
+<section class="painel">
+  <h1><svg class="icone" aria-hidden="true"><use href="#i-user"></use></svg> Meu perfil</h1>
+  <div class="perfil-card">
+    <div class="avatar-grande" data-meu-avatar></div>
+    <div class="perfil-info">
+      <strong class="perfil-nome">{{ conta.nome }}</strong>
+      <div class="texto">{{ conta.usuario }}</div>
+      <div class="nivel-linha"><span id="nivel-perfil" class="nivel-selo"><svg class="icone" aria-hidden="true"><use href="#i-star"></use></svg> Nível 1</span>
+        <span id="titulo-perfil" class="titulo-jogador">Estreante</span></div>
+      <div class="xp-barra"><div id="xp-preenchimento-perfil"></div></div>
+      <small id="xp-texto-perfil" class="texto"></small>
+    </div>
+    <div class="saldo-card">
+      <div><small>Seu saldo</small>
+        <strong id="saldo-perfil">{{ conta.carteira.saldo_carteira_formatado }}</strong></div>
+    </div>
+  </div>
+
+  <div class="stats-grid" id="stats-grid"></div>
+
+  <h2><svg class="icone" aria-hidden="true"><use href="#i-camera"></use></svg> Foto e avatar</h2>
+  <form id="form-perfil" enctype="multipart/form-data">
+    <label>Trocar a foto de perfil
+      <input id="perfil-foto" name="foto" type="file"
+             accept="image/jpeg,image/png,image/webp">
+    </label>
+    <label class="interruptor"><input type="checkbox" id="perfil-remover-foto">
+      Remover a foto e usar o avatar pronto</label>
+    <label>Avatar pronto</label>
+    <div id="avatares-prontos" class="avatares-prontos" role="radiogroup"
+         aria-label="Avatares prontos"></div>
+    <input type="hidden" id="perfil-avatar" name="avatar" value="{{ conta.perfil.avatar }}">
+    <label>Nome de jogador
+      <input id="perfil-nome" name="nome" maxlength="24" value="{{ conta.nome }}">
+    </label>
+    <p id="erro-perfil" class="erro" role="alert"></p>
+    <button class="btn-grande verde" type="submit">Salvar perfil</button>
+  </form>
+
+  <div class="botoes-duplos">
+    <a class="btn-grande azul" href="/configuracoes" style="text-align:center;text-decoration:none"><svg class="icone" aria-hidden="true"><use href="#i-gear"></use></svg> Configurações</a>
+    <a class="btn-grande" href="/regras" style="text-align:center;text-decoration:none"><svg class="icone" aria-hidden="true"><use href="#i-book"></use></svg> Regras do poker</a>
+  </div>
+
+  <p class="texto centro"><a href="/admin" style="color:inherit;opacity:.75">
+    <svg class="icone" aria-hidden="true"><use href="#i-lock"></use></svg>
+    Painel administrador</a></p>
+
+  <button id="btn-sair-conta" class="btn-grande vermelho" type="button"><svg class="icone" aria-hidden="true"><use href="#i-logout"></use></svg> Sair da conta</button>
+</section>
+{% endblock %}
+{% block js_extra %}<script src="/static/js/perfil.js?v=20261228-compra-botoes"></script>{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{# mesas.html — Mesas numeradas automáticas: Mesa 1, Mesa 2, Mesa 3...
+   conforme vai lotando. Mesa jogando não recebe gente nova por
+   aqui e robô não cede lugar; convite é pelo código/link. #}
+{% block titulo %}Mesas — Poker{% endblock %}
+{% block conteudo %}
+<section class="painel">
+  <h1><svg class="icone" aria-hidden="true"><use href="#i-cards"></use></svg> Mesas</h1>
+  <p class="texto"><strong>Mesa 1, Mesa 2, Mesa 3…</strong> conforme vai
+  lotando, até <strong>6 jogadores</strong> cada. Mesa
+  <strong>aguardando</strong> com vaga dá para entrar; mesa
+  <strong>jogando</strong> continua sem parar.</p>
+  <button id="btn-atualizar-mesas" class="btn-grande azul" type="button"><svg class="icone" aria-hidden="true"><use href="#i-refresh"></use></svg> Atualizar mesas</button>
+  <div id="lista-mesas" class="lista-mesas"><p class="texto">Carregando mesas…</p></div>
+  <p id="erro-mesas" class="erro" role="alert"></p>
+</section>
+{% endblock %}
+{% block js_extra %}<script src="/static/js/mesas.js?v=20261228-compra-botoes"></script>{% endblock %}

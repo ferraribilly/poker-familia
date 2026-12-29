@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{# bloqueio.html — Página de bloqueio da conta.
+   Quem foi bloqueado pelo administrador cai aqui (tentando entrar
+   ou já logado) e vê o motivo real do bloqueio. Sem acesso a
+   lobby, mesa, carteira ou jogo até o administrador desbloquear. #}
+{% block titulo %}Conta bloqueada — Poker{% endblock %}
+{% block conteudo %}
+<section class="view-conta" aria-label="Conta bloqueada">
+  <div class="conta-caixa bloqueio-caixa">
+    <div class="conta-marca"><span class="ficha-logo">♠</span>
+      <div><strong>Conta bloqueada</strong>
+      <small>Poker</small></div>
+    </div>
+    <p class="texto">{{ nome }}, sua conta foi bloqueada pelo
+    administrador{% if bloqueado_em_br %} em {{ bloqueado_em_br }}{% endif %}.</p>
+    <div class="bloqueio-motivo">
+      <small>Motivo do bloqueio</small>
+      <strong>{{ motivo if motivo else "Motivo não informado. Fale com quem organiza o jogo." }}</strong>
+    </div>
+    <p class="texto">Enquanto estiver bloqueada, sua conta não entra
+    no lobby, nas mesas nem na carteira. Fale com quem organiza o
+    jogo para resolver.</p>
+    <button id="btn-sair-conta" class="btn-grande azul" type="button">
+      <svg class="icone" aria-hidden="true"><use href="#i-logout"></use></svg>
+      Sair desta conta</button>
+  </div>
+</section>
+{% endblock %}

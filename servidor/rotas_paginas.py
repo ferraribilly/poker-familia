@@ -1,0 +1,243 @@
+# -*- coding: utf-8 -*-
+"""
+rotas_paginas.py — Uma rota (endereço) para CADA tela do sistema.
+
+Telas públicas (sem login):  / (abertura), /login, /registro
+Conta bloqueada:            /bloqueio (mostra o motivo real)
+Telas que exigem login:      /lobby, /mesas, /mesa/<código>, /carteira,
+                             /perfil, /ranking, /regras, /configuracoes
+                             (/loja e /saque são links antigos que caem
+                             nas seções da própria Carteira)
+Quem está deslogado e tenta abrir uma tela protegida é mandado para
+/login (guardando para onde queria ir). Não existe visitante.
+"""
+from urllib.parse import quote
+
+from flask import Blueprint, redirect, render_template, request, send_from_directory
+
+from . import admin, banco, carteira, contas
+from .configuracao import AVATARES, FICHAS_LOJA
+
+paginas = Blueprint("paginas", __name__)
+
+
+def _contexto(tela, conta=None, **extra):
+    """Dados que toda tela recebe: quem sou eu, modo do banco, etc."""
+    db = banco.get_banco()
+    ctx = {
+        "tela": tela,
+        "conta": contas.conta_publica(conta) if conta else None,
+        "modo_banco": db.modo,          # "mongodb" ou "demonstracao"
+        "avatares": AVATARES,
+    }
+    ctx.update(extra)
+    return ctx
+
+
+def _protegida(tela, **extra):
+    """Renderiza a tela só se estiver logado; senão manda para o login.
+
+    Conta bloqueada (já logada ou tentando entrar) cai na página de
+    bloqueio com o motivo real, sem lobby, mesa, carteira ou jogo.
+    """
+    if contas.conta_bloqueada_atual():
+        return redirect("/bloqueio")
+    conta = contas.conta_atual()
+    if not conta:
+        return redirect("/login?proxima=" + request.path)
+    return render_template(tela + ".html", **_contexto(tela, conta, **extra))
+
+
+# ---------------------------------------------------------- telas públicas
+@paginas.route("/")
+def abertura():
+    """Tela de abertura (splash) animada; depois leva ao lobby ou login."""
+    if contas.conta_bloqueada_atual():
+        return redirect("/bloqueio")
+    conta = contas.conta_atual()
+    destino = "/lobby" if conta else "/login"
+    return render_template("abertura.html", **_contexto("abertura", conta,
+                                                        destino=destino))
+
+
+@paginas.route("/login")
+def login():
+    if contas.conta_bloqueada_atual():
+        return redirect("/bloqueio")
+    if contas.conta_atual():
+        return redirect("/lobby")
+    return render_template("login.html", **_contexto("login"))
+
+
+@paginas.route("/registro")
+def registro():
+    if contas.conta_bloqueada_atual():
+        return redirect("/bloqueio")
+    if contas.conta_atual():
+        return redirect("/lobby")
+    return render_template("registro.html", **_contexto("registro"))
+
+
+# ---------------------------------------------------------- telas com login
+@paginas.route("/lobby")
+def lobby():
+    return _protegida("lobby")
+
+
+@paginas.route("/mesas")
+def mesas():
+    return _protegida("mesas")
+
+
+@paginas.route("/mesa/<code>")
+def mesa(code):
+    return _protegida("mesa", codigo=code.upper())
+
+
+@paginas.route("/sala/<code>")   # link antigo continua funcionando
+def sala_antiga(code):
+    return redirect("/mesa/" + code.upper())
+
+
+def _fichas_para_comprar(conta):
+    """Cards de cada cor já desenhados no servidor, com pode_comprar
+    calculado pela carteira: a seção abre pronta, sem "carregando"
+    repetido. Pacotes de saldo em R$."""
+    saldo = carteira.garantir_carteira(conta)["saldo_carteira_centavos"]
+    return [{
+        **ficha,
+        "preco_formatado": carteira.fmt_brl(int(ficha["preco_centavos"])),
+        "pode_comprar": True,
+    } for ficha in FICHAS_LOJA]
+
+
+def _ir_para_secao_carteira(secao):
+    """Link antigo cai na seção certa da Carteira, sem aba repetida.
+
+    Deslogado vai ao login guardando a seção, para voltar direto
+    ao comprar/sacar depois de entrar.
+    """
+    if contas.conta_bloqueada_atual():
+        return redirect("/bloqueio")
+    sala = request.args.get("sala") or request.args.get("code")
+    destino = "/carteira"
+    if sala:
+        destino += "?sala=" + quote(str(sala), safe="")
+    destino += "#" + secao
+    if not contas.conta_atual():
+        return redirect("/login?proxima=" + quote(destino, safe=""))
+    return redirect(destino)
+
+
+@paginas.route("/carteira")
+def carteira_pagina():
+    """Carteira simulada completa, numa tela só e sem abas no topo.
+
+    A Carteira administra o saldo em R$, compra de saldo,
+    compra por cor, saque de moedas e histórico/movimentação no
+    próprio conteúdo. Links antigos com ?aba=comprar ou ?aba=saque
+    caem rolando até a seção certa da mesma Carteira.
+    """
+    aba = request.args.get("aba")
+    if aba in ("comprar", "saque", "saldo"):
+        return _ir_para_secao_carteira(aba)
+    if contas.conta_bloqueada_atual():
+        return redirect("/bloqueio")
+    conta = contas.conta_atual()
+    if not conta:
+        return redirect("/login?proxima=/carteira")
+    return render_template(
+        "carteira.html",
+        **_contexto("carteira", conta, fichas=_fichas_para_comprar(conta)))
+
+
+@paginas.route("/loja")   # link antigo: seção Comprar saldo da Carteira
+def loja():
+    return _ir_para_secao_carteira("comprar")
+
+
+@paginas.route("/saque")  # link antigo: seção Saque de moedas da Carteira
+def saque():
+    return _ir_para_secao_carteira("saque")
+
+
+@paginas.route("/perfil")
+def perfil():
+    return _protegida("perfil")
+
+
+@paginas.route("/ranking")
+def ranking():
+    return _protegida("ranking")
+
+
+@paginas.route("/regras")
+def regras():
+    return _protegida("regras")
+
+
+@paginas.route("/configuracoes")
+def configuracoes():
+    return _protegida("configuracoes")
+
+
+@paginas.route("/bloqueio")
+def bloqueio():
+    """Página de bloqueio: conta bloqueada vê o motivo real aqui.
+
+    Só abre para quem tem sessão de conta bloqueada (tentou entrar
+    com a senha certa ou já estava logado quando foi bloqueado).
+    Quem está liberado volta ao lobby; deslogado vai ao login.
+    """
+    bloqueada = contas.conta_bloqueada_atual()
+    if not bloqueada:
+        if contas.conta_atual():
+            return redirect("/lobby")
+        return redirect("/login")
+    return render_template(
+        "bloqueio.html",
+        **_contexto("bloqueio", None,
+                    nome=bloqueada.get("nome", ""),
+                    motivo=str(bloqueada.get("bloqueio_motivo") or ""),
+                    bloqueado_em_br=str(
+                        bloqueada.get("bloqueio_em_br") or "")))
+
+
+@paginas.route("/admin")
+def painel_admin():
+    """Painel administrador: login próprio, separado do jogador.
+
+    Sem sessão de administrador mostra a tela de entrar com a senha
+    fixa. Com sessão, mostra o painel.
+    """
+    if admin.admin_logado():
+        return render_template("admin.html", **_contexto("admin"))
+    return render_template("admin_login.html", **_contexto("admin"))
+
+
+# ---------------------------------------------------------- PWA
+@paginas.route("/manifest.json")
+@paginas.route("/manifest.webmanifest")  # endereço antigo, compatibilidade
+def manifest():
+    """Manifesto do PWA (static/manifest.json): vira app instalável.
+
+    O arquivo de verdade mora em static/manifest.json para o William
+    achar fácil; aqui só servimos ele na raiz, que é onde o navegador
+    procura, com o tipo certo de manifesto.
+    """
+    from flask import current_app
+    resp = send_from_directory(current_app.static_folder, "manifest.json",
+                               mimetype="application/manifest+json")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@paginas.route("/sw.js")
+def service_worker():
+    """Service worker do PWA (precisa ficar na raiz para valer no site todo)."""
+    from flask import current_app
+    resp = send_from_directory(current_app.static_folder, "sw.js",
+                               mimetype="application/javascript")
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    return resp

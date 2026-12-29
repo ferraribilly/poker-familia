@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+{# base.html — Molde comum de todas as telas: topo compacto, menu,
+   rodapé e scripts. Sem anúncio e sem botão repetido: o topo é só
+   logo, saldos (mostrador, sem clique), instalar (com X) e o
+   botão visível Versão para Computador/Celular, cada um num
+   lugar só. Música mora em Configurações, sair
+   mora no Perfil, comprar/saque moram dentro da Carteira.
+   Cada tela (lobby.html, carteira.html...) só preenche o
+   bloco "conteudo". Sem conta, o menu nem aparece: deslogado só vê
+   abertura, login e registro. #}
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+{# Meta viewport com id: o botão "Versão para Computador" troca o
+   content entre celular (width=device-width) e computador
+   (width=1280), igual ao exemplo que o William mandou. O script
+   logo abaixo reaplica a escolha guardada neste aparelho antes
+   de desenhar a tela, para não piscar no modo errado. #}
+<meta name="viewport" id="viewport-meta" content="width=device-width, initial-scale=1.0">
+<script>
+  try {
+    if (localStorage.getItem("poker-modo-tela") === "computador") {
+      document.getElementById("viewport-meta")
+        .setAttribute("content", "width=1280");
+      document.documentElement.classList.add("modo-computador");
+    }
+  } catch (e) { /* sem localStorage, fica no modo celular */ }
+</script>
+<title>{% block titulo %}Poker{% endblock %}</title>
+<meta name="theme-color" content="#05070d">
+<meta name="description" content="Poker Texas Hold'em em tempo real.">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/static/icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Poker">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/static/css/base.css?v=20261228-compra-botoes">
+{% block css_extra %}{% endblock %}
+</head>
+<body>
+{# Ícones profissionais em SVG (sprite local, sem emoji e sem internet).
+   Uso: <svg class="icone"><use href="#i-home"></use></svg> #}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10.5 9-7.5 9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></symbol>
+<symbol id="i-cards" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="12" height="17" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h9"/><path d="M14 8.5c.8-1.2 3-.6 3 1 0 1.8-3 3.4-3 3.4s-3-1.6-3-3.4c0-1.6 2.2-2.2 3-1Z"/></symbol>
+<symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h2.2l2.3 12.4a1.6 1.6 0 0 0 1.6 1.3h8.7a1.6 1.6 0 0 0 1.6-1.3L21 7H6"/><circle cx="10" cy="21" r="1.3"/><circle cx="18" cy="21" r="1.3"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M7 5H4a3 3 0 0 0 3.2 5M17 5h3a3 3 0 0 1-3.2 5"/><path d="M12 14v3M8.5 21h7M10 17h4l.7 4H9.3Z"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c1.4-3.8 4.2-5.5 7.5-5.5s6.1 1.7 7.5 5.5"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5Z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+<symbol id="i-coin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.6" stroke-dasharray="3 3"/></symbol>
+<symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l11-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="15" r="2.5"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></symbol>
+<symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="m16 17 5-5-5-5M21 12H9"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14.5a2.5 2.5 0 0 1-2.5 2.5H8l-5 4V5.5A2.5 2.5 0 0 1 5.5 3h13A2.5 2.5 0 0 1 21 5.5Z"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3.5 3L7 15M13 16h5"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M7 4.5v15l13-7.5Z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13M12 8a3 3 0 1 1 3-3c0 2-3 3-3 3Zm0 0a3 3 0 1 0-3-3c0 2 3 3 3 3Z"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 8Z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8Z"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3.5-3.5 5-3.5 9a3.5 3.5 0 0 0 7 0c0-1.5-.8-2.6-1.6-3.8 2.3 1.2 4.1 3.6 4.1 6.3A6 6 0 0 1 6 14.5C6 9 11 7 12 3Z"/></symbol>
+<symbol id="i-medal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="5.5"/><path d="m8.5 9.5-3-6h5l1.5 3 1.5-3h5l-3 6"/></symbol>
+<symbol id="i-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l6 5V5l-6 5Z"/><path d="M17 9a4.5 4.5 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 3-9.5 9.5M21 3l-6.8 18-2.7-8.5L3 9.8Z"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-saque" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-6 9 6"/><path d="M4 9v10M9.3 9v10M14.7 9v10M20 9v10"/><path d="M2.5 21h19M2.5 9h19"/></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M9 21h6M12 17v4"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+</defs></svg>
+{% if conta %}
+<header class="topo">
+  <a class="marca" href="/lobby" style="color:inherit;text-decoration:none">
+    <span class="ficha-logo">♠</span>
+    <span><strong>Poker</strong><small>Texas Hold'em</small></span>
+  </a>
+  <div class="topo-acoes">
+    <span class="avatar-topo" data-meu-avatar title="{{ conta.nome }}"></span>
+    {# Um saldo só em R$, só mostrador: quem leva à carteira é o menu. #}
+    <span class="saldo-topo"><svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg>
+       <span class="saldo-rotulo">Saldo</span>
+       <strong id="saldo-topo">{{ conta.carteira.saldo_carteira_formatado }}</strong></span>
+    <button class="btn-modo-tela btn-modo-tela-topo" type="button" data-modo-tela
+            aria-pressed="false"
+            title="Alternar entre a versão para computador e a versão celular"><svg class="icone" aria-hidden="true"><use href="#i-monitor"></use></svg> Versão para Computador</button>
+    <span class="instalar-wrap" id="instalar-wrap">
+      <button id="btn-instalar" class="btn-instalar" type="button"><svg class="icone" aria-hidden="true"><use href="#i-phone"></use></svg> Baixar app</button>
+      <button id="btn-fechar-instalar" class="btn-fechar-instalar" type="button"
+              aria-label="Esconder o botão Baixar app" title="Esconder este botão"><svg class="icone" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </span>
+  </div>
+</header>
+
+
+{# Menu enxuto (pedido do William: muito botão repetido). Comprar
+   comprar saldo e sacar moram dentro da Carteira, sem abas
+   no topo dela. Regras e Configurações: dentro do Perfil. #}
+<nav class="menu-topo" aria-label="Menu principal">
+  <a href="/lobby" class="{{ 'ativo' if tela == 'lobby' }}"><svg class="icone" aria-hidden="true"><use href="#i-home"></use></svg> Início</a>
+  <a href="/mesas" class="{{ 'ativo' if tela == 'mesas' }}"><svg class="icone" aria-hidden="true"><use href="#i-cards"></use></svg> Mesas</a>
+  <a href="/carteira" class="{{ 'ativo' if tela == 'carteira' }}"><svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg> Carteira</a>
+  <a href="/ranking" class="{{ 'ativo' if tela == 'ranking' }}"><svg class="icone" aria-hidden="true"><use href="#i-trophy"></use></svg> Ranking</a>
+  <a href="/perfil" class="{{ 'ativo' if tela == 'perfil' }}"><svg class="icone" aria-hidden="true"><use href="#i-user"></use></svg> Perfil</a>
+</nav>
+{% endif %}
+
+<main>
+{% block conteudo %}{% endblock %}
+</main>
+
+<footer>
+  <p>Poker. +18.
+  {% if modo_banco == 'demonstracao' %}<span class="selo-demo">modo demonstração local</span>{% endif %}</p>
+</footer>
+
+  <div id="dica-instalar" class="instalar-modal oculto" role="dialog"
+       aria-modal="true" aria-labelledby="instalar-titulo">
+    <div class="instalar-card">
+      <button id="btn-fechar-dica-instalar" class="instalar-fechar" type="button"
+              aria-label="Fechar instruções de instalação"><svg class="icone" aria-hidden="true"><use href="#i-x"></use></svg></button>
+      <span class="ficha-logo instalar-logo" aria-hidden="true">♠</span>
+      <h2 id="instalar-titulo">Baixar o Poker</h2>
+      <p><strong>Android (Chrome):</strong> toque no menu <strong>⋮</strong> do navegador
+      e depois em <strong>“Instalar app”</strong> ou <strong>“Adicionar à tela inicial”</strong>.</p>
+      <p><strong>iPhone (Safari):</strong> toque em <strong>Compartilhar</strong>
+      e depois em <strong>“Adicionar à Tela de Início”</strong>.</p>
+      <p id="instalar-inseguro" class="instalar-inseguro oculto"><strong>Neste endereço o app não instala:</strong> endereço local sem cadeado (http://192.168...). Abra o Poker pelo link com <strong>https://</strong> (Render) e toque em Baixar app — aí instala de verdade.</p>
+      <p class="instalar-nota">Depois de baixar, o Poker abre pelo ícone,
+      igual aplicativo.</p>
+      <button id="btn-entendi-instalar" class="btn-instalar instalar-entendi" type="button">Entendi</button>
+    </div>
+  </div>
+
+{% if conta %}
+{# Rodapé do celular: só 5 botões. Comprar saldo e saque ficam
+   dentro da Carteira; Configurações fica no Perfil. #}
+<nav class="menu-celular" aria-label="Menu do celular">
+  <a href="/lobby" class="{{ 'ativo' if tela == 'lobby' }}"><span><svg class="icone" aria-hidden="true"><use href="#i-home"></use></svg></span>Início</a>
+  <a href="/mesas" class="{{ 'ativo' if tela == 'mesas' }}"><span><svg class="icone" aria-hidden="true"><use href="#i-cards"></use></svg></span>Mesas</a>
+  <a href="/carteira" class="{{ 'ativo' if tela == 'carteira' }}"><span><svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg></span>Carteira</a>
+  <a href="/ranking" class="{{ 'ativo' if tela == 'ranking' }}"><span><svg class="icone" aria-hidden="true"><use href="#i-trophy"></use></svg></span>Ranking</a>
+  <a href="/perfil" class="{{ 'ativo' if tela == 'perfil' }}"><span><svg class="icone" aria-hidden="true"><use href="#i-user"></use></svg></span>Perfil</a>
+</nav>
+{% endif %}
+
+<div id="toast" class="toast oculto" role="status"></div>
+<script>
+  window.CONTA = {{ conta | tojson if conta else 'null' }};
+  window.AVATARES = {{ avatares | tojson }};
+</script>
+<script src="/static/js/comum.js?v=20261228-compra-botoes"></script>
+{% block js_extra %}{% endblock %}
+</body>
+</html>
