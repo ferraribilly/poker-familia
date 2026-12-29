@@ -261,6 +261,36 @@ def api_eu():
                     "modo_local": contas.modo_local()})
 
 
+@api.route("/api/conta/saldo")
+def api_saldo_tempo_real():
+    """Saldo leve p/ tempo real: admin mexeu, jogador vê sem recarregar.
+
+    As telas consultam isto a cada 2 segundos (fora da mesa, que já
+    consulta o estado da mão). Devolve o disponível (o do topo, sem
+    o apostado no pote) e o total da carteira.
+    """
+    conta = _exigir_login()
+    if not conta:
+        return _erro("Sessão não encontrada. Entre de novo.", 401)
+    total = max(0, int(conta["perfil"].get("saldo", 0) or 0))
+    disponivel = total
+    with jogo.LOCK:
+        room, player = _minha_mesa(conta)
+        if room:
+            _persistir_fim_da_mao(room)
+            fichas = _minhas_fichas(room, player)
+            if fichas:
+                disponivel = fichas["disponivel"]
+                total = fichas["total"]
+    return jsonify({
+        "ok": True,
+        "saldo_centavos": disponivel,
+        "saldo_formatado": carteira.fmt_brl(disponivel),
+        "saldo_total_centavos": total,
+        "saldo_total_formatado": carteira.fmt_brl(total),
+    })
+
+
 @api.route("/api/conta/backup-local")
 def api_backup_local():
     """Foto atual da conta p/ storage do navegador (só sem Mongo).
