@@ -1,9 +1,16 @@
 /* lobby.js — Tela inicial: jogar contra robôs, criar sala, entrar com
    código, bônus do dia e voltar à mesa em andamento. */
 "use strict";
+let comCasa = localStorage.getItem("poker-com-casa") !== "0";
+function pintarModo() {
+  document.getElementById("modo-casa")?.classList.toggle("ativo", comCasa);
+  document.getElementById("modo-jogadores")?.classList.toggle("ativo", !comCasa);
+  document.getElementById("modo-casa")?.setAttribute("aria-pressed", String(comCasa));
+  document.getElementById("modo-jogadores")?.setAttribute("aria-pressed", String(!comCasa));
+}
 async function criarSalaEIr() {
-  // Entrar para jogar: mesa aguardando com vaga ou próxima numerada.
-  const dados = await apiPost("/api/jogar");
+  // Entrar para jogar no modo escolhido: com a casa ou só jogadores.
+  const dados = await apiPost("/api/jogar", { com_casa: comCasa });
   localStorage.setItem("poker-mesa",
     JSON.stringify({ code: dados.code, player_id: dados.player_id }));
   location.href = "/mesa/" + dados.code;
@@ -15,6 +22,11 @@ document.addEventListener("DOMContentLoaded", () => {
     erro.textContent = "";
     try { await fn(); } catch (err) { erro.textContent = err.message; }
   };
+  pintarModo();
+  document.getElementById("modo-casa")?.addEventListener("click", () => {
+    comCasa = true; localStorage.setItem("poker-com-casa", "1"); pintarModo(); });
+  document.getElementById("modo-jogadores")?.addEventListener("click", () => {
+    comCasa = false; localStorage.setItem("poker-com-casa", "0"); pintarModo(); });
   document.getElementById("btn-solo")?.addEventListener("click", tentar(criarSalaEIr));
   document.getElementById("btn-entrar")?.addEventListener("click", tentar(async () => {
     const code = document.getElementById("codigo").value.trim().toUpperCase();
