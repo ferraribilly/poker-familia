@@ -95,11 +95,12 @@ def _minhas_fichas(room, player):
 
     Total = guardado na conta (sacado) + pilha na mesa + tudo que já
     foi apostado nesta mão (está no pote) + recompra pendente.
-    Apostar não muda o total (sai da pilha e vai para o pote); o
-    total só sobe/desce quando a mão fecha, compra, bônus ou saque
-    de volta — e é esse total que o saldo do topo mostra, atualizado
-    a cada consulta, sem ficar congelado no valor de quando a tela
-    abriu (era o bug: o topo nunca mexia durante o jogo).
+    Disponível = guardado + pilha + recompra pendente (SEM o
+    apostado, que já saiu da mão e está no pote). É o disponível
+    que o saldo do topo mostra: apostou R$ 2,00 de R$ 10,00, o topo
+    desce pra R$ 8,00 na hora; ganhou a mão, sobe com o prêmio;
+    perdeu, fica no valor menor. Mostrar o total no topo era o bug
+    do print: R$ 10,00 congelado a mão inteira.
     """
     if not player or player["is_bot"] or not player.get("usuario"):
         return None
@@ -127,6 +128,7 @@ def _minhas_fichas(room, player):
         "guardado_na_conta": guardado,
         "recompra_pendente": pendente,
         "total": guardado + pilha + apostado + pendente,
+        "disponivel": guardado + pilha + pendente,
         "saldo_carteira_centavos": saldo_carteira,
         "saldo_carteira_formatado": carteira.fmt_brl(saldo_carteira),
         "sem_fichas": sem_fichas,
@@ -153,7 +155,7 @@ def _estado(room, player_id):
     fichas = _minhas_fichas(room, player)
     if fichas:
         estado["minhas_fichas"] = fichas
-        estado["saldo_topo"] = fichas["total"]
+        estado["saldo_topo"] = fichas["disponivel"]
         estado["saldo_carteira_centavos"] = fichas["saldo_carteira_centavos"]
     return estado
 
@@ -212,12 +214,13 @@ def api_eu():
             _persistir_fim_da_mao(room)
             fichas = _minhas_fichas(room, player)
             if fichas:
-                # saldo ao vivo (pilha + apostado + guardado), sem
-                # gravar no banco a cada consulta
+                # saldo vivo disponível (pilha + guardado, sem o
+                # apostado no pote), sem gravar no banco a cada
+                # consulta: é o que o topo mostra em qualquer tela
                 publica = {**publica, "perfil": {
-                    **publica["perfil"], "saldo": fichas["total"]},
+                    **publica["perfil"], "saldo": fichas["disponivel"]},
                     "carteira": {**publica.get("carteira", {}),
-                                 "saldo_fichas": fichas["total"],
+                                 "saldo_fichas": fichas["disponivel"],
                                  "guardado": fichas["guardado_na_conta"]}}
     return jsonify({"ok": True, "conta": publica})
 
