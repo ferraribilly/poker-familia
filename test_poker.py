@@ -1149,6 +1149,18 @@ check("admin: lista jogador com saldo e sacado",
       and "fichas" in jog_w and "guardado" in jog_w
       and jog_w["ultima_atividade_br"] != "—"
       and dados_adm["totais"]["jogadores"] >= 2)
+check("admin: jogador traz historico compra/saque mascarado, sem senha",
+      isinstance(jog_w.get("historico"), list)
+      and all(h["tipo"] in ("compra_saldo", "saque_pix")
+              for h in jog_w["historico"])
+      and "senha_hash" not in jog_w and "salt" not in jog_w
+      and "cpf_mascarado" in jog_w and "chave_pix_mascarada" in jog_w)
+js_admin_lista = adm.get(
+    "/static/js/admin.js?v=20261229-admin-jogadores").get_data(as_text=True)
+check("admin: lista clicavel abre dados e historico, busca mantida",
+      "admin-abrir" in js_admin_lista
+      and "Histórico de compra e saque" in js_admin_lista
+      and "admin-busca" in js_admin_lista)
 antes_cart = jog_w["carteira_centavos"]
 resp = adm.post("/api/admin/ajustar", json={
     "usuario": "william@familia.com", "campo": "carteira",
