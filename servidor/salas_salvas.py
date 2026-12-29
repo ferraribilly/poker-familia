@@ -1,0 +1,156 @@
+# -*- coding: utf-8 -*-
+"""
+salas_salvas.py — As mesas/salas sobrevivem a deploy e reinício.
+
+Antes as salas viviam só na memória (jogo.ROOMS): cada edição
+subida pro Render reiniciava o servidor e todas as salas se
+perdiam — código, jogadores sentados, pilha e mão em andamento.
+
+Agora, depois de cada chamada /api/... (criar sala, sentar,
+iniciar mão, agir, chat, compra, saque, admin mexendo...), a foto
+de cada sala que MUDOU é salva no banco (coleção salas_poker do
+Mongo; sem MONGO_URI, no JSON local do modo demonstração, igual às
+contas). Na subida do servidor as salas voltam pra memória com o
+mesmo código, mesmos jogadores/pilhas e a mão do ponto em que
+estava — entre mãos ou no meio dela. Sala que acabou (todo mundo
+saiu) é apagada do banco também.
+
+Presença/sinais do Live NÃO são salvos: são do momento, câmera
+religa sozinha quando a pessoa volta pra mesa.
+"""
+import copy
+import hashlib
+import json
+import time
+
+from flask import request
+
+from . import banco, jogo
+
+# campos do momento: não vão pro banco (voltam zerados na restauração)
+_EFEMEROS = ("live", "live_sinais", "bot_due", "turn_since")
+
+_hashes = {}       # código -> hash da última foto salva (só grava mudança)
+_restaurado = False
+
+
+def _foto(room):
+    """Cópia serializável da sala, sem o que é só do momento."""
+    foto = {k: copy.deepcopy(v) for k, v in room.items()
+            if k not in _EFEMEROS}
+    return foto
+
+
+def _hash(foto):
+    bruto = json.dumps(foto, sort_keys=True, ensure_ascii=False,
+                       default=str)
+    return hashlib.sha256(bruto.encode("utf-8")).hexdigest()
+
+
+def salvar_todas():
+    """Salva no banco as salas que mudaram e apaga as que acabaram.
+
+    Chamado depois de cada /api/...; sala igual à última foto não
+    gera escrita (polling de estado não martela o Mongo). Falha de
+    banco não derruba o jogo: a foto fica pendente e tenta de novo
+    na próxima chamada.
+    """
+    try:
+        db = banco.get_banco()
+        with jogo.LOCK:
+            atuais = {}
+            for code, room in list(jogo.ROOMS.items()):
+                foto = _foto(room)
+                marca = _hash(foto)
+                atuais[code] = marca
+                if _hashes.get(code) != marca:
+                    foto["_salva_em"] = time.time()
+                    db.salvar_sala(foto)
+                    _hashes[code] = marca
+            for code in [c for c in _hashes if c not in atuais]:
+                db.apagar_sala(code)
+                _hashes.pop(code, None)
+    except Exception as exc:  # banco fora do ar: jogo segue em memória
+        print("[Poker] Não consegui salvar as salas:", exc)
+
+
+def _normalizar(sala):
+    """Completa campos que uma sala salva antiga pode não ter e
+    devolve a sala pronta pra voltar pra memória (ou None)."""
+    if not isinstance(sala, dict):
+        return None
+    code = str(sala.get("code") or "").upper().strip()
+    players = sala.get("players")
+    if not code or not isinstance(players, list) or not players:
+        return None
+    if not any(isinstance(p, dict) and not p.get("is_bot")
+               for p in players):
+        return None  # sala só de robôs não volta: ninguém é dono dela
+    sala = {k: v for k, v in sala.items()
+            if k not in _EFEMEROS and k != "_salva_em"}
+    sala["code"] = code
+    padroes = {
+        "numero": 1, "nome": f"Mesa {sala.get('numero', 1)}",
+        "com_casa": True, "deck": [], "community": [],
+        "street": "aguardando", "dealer": -1, "turn": -1,
+        "current_bet": 0, "min_raise": jogo.MIN_RAISE,
+        "aumento_acumulado": 0, "ultimo_agressor": -1,
+        "revelados": [], "ordem_showdown": [], "queimadas": 0,
+        "hand_no": 0, "persistido_hand": 0, "message": "",
+        "winners": [], "log": [], "chat": [], "eventos": [],
+        "history": [], "created_at": time.time(),
+    }
+    for chave, valor in padroes.items():
+        sala.setdefault(chave, valor)
+    # relógios do momento recomeçam: vez não nasce vencida e robô
+    # na vez joga logo em seguida, como se nada tivesse caído
+    sala["live"] = {}
+    sala["live_sinais"] = []
+    sala["turn_since"] = time.time()
+    sala["bot_due"] = 0
+    if sala["street"] not in ("aguardando", "showdown") \
+            and 0 <= sala["turn"] < len(players) \
+            and players[sala["turn"]].get("is_bot"):
+        sala["bot_due"] = time.time() + 0.6
+    return sala
+
+
+def restaurar(forcar=False):
+    """Traz as salas salvas de volta pra memória (subida do servidor).
+
+    Roda uma vez por processo; forcar=True é p/ teste simular o
+    reinício. Sala que já está viva em memória não é sobrescrita.
+    Devolve quantas salas voltaram.
+    """
+    global _restaurado
+    if _restaurado and not forcar:
+        return 0
+    _restaurado = True
+    voltaram = 0
+    try:
+        salvas = banco.get_banco().listar_salas()
+    except Exception as exc:
+        print("[Poker] Não consegui restaurar as salas:", exc)
+        return 0
+    with jogo.LOCK:
+        for doc in salvas:
+            sala = _normalizar(doc)
+            if not sala or sala["code"] in jogo.ROOMS:
+                continue
+            jogo.ROOMS[sala["code"]] = sala
+            _hashes[sala["code"]] = _hash(_foto(sala))
+            voltaram += 1
+    if voltaram:
+        print(f"[Poker] {voltaram} sala(s) restaurada(s) do banco.")
+    return voltaram
+
+
+def registrar(app):
+    """Restaura na subida e salva depois de cada chamada /api/..."""
+    restaurar()
+
+    @app.after_request
+    def _salvar_salas_depois(resposta):
+        if request.path.startswith("/api/"):
+            salvar_todas()
+        return resposta
