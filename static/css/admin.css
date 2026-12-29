@@ -1,0 +1,140 @@
+/* admin.css — Painel administrador estilo cassino ao vivo:
+   sidebar + mesa no centro + chat à direita + apostas embaixo.
+   Desktop usa a largura toda; celular empilha sem transbordar. */
+.topo,.menu-topo,.menu-celular,.instalar-wrap,footer{display:none!important}
+body{padding-bottom:0;background:#0a0e1a}
+main{max-width:none;margin:0;padding:0}
+.adm-shell{min-height:100vh;background:#0a0e1a;color:#e8ecf6}
+.adm-topbar{display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+  padding:10px 18px;background:#0d1224;border-bottom:1px solid #ffffff14;
+  position:sticky;top:0;z-index:40}
+.adm-marca{font-weight:900;font-style:italic;font-size:1.35rem;letter-spacing:.5px;
+  color:#fff}.adm-marca span{color:#22b8f0;margin-left:6px}
+.adm-topnav{display:flex;gap:8px}
+.adm-topnav a{color:#c6cde0;text-decoration:none;font-weight:700;
+  padding:8px 14px;border-radius:9px}
+.adm-topnav a.ativo{background:#1593c9;color:#fff}
+.adm-topbar-dir{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.adm-saldo-pill{display:flex;align-items:center;gap:8px;background:#131a30;
+  border:1px solid #ffffff1f;border-radius:999px;padding:7px 14px}
+.adm-saldo-dot{width:9px;height:9px;border-radius:50%;background:#2ee06f;
+  display:inline-block;box-shadow:0 0 8px #2ee06f}
+.adm-btn-carteira{background:#1593c9;color:#fff;text-decoration:none;
+  font-weight:800;padding:9px 18px;border-radius:9px}
+.adm-busca-topo input{background:#131a30;border:1px solid #ffffff1f;color:#fff;
+  border-radius:9px;padding:9px 12px;width:170px}
+.adm-btn-sair{background:#1a2242;color:#fff;border:1px solid #ffffff26;
+  border-radius:9px;padding:9px 14px;font-weight:800;cursor:pointer}
+.adm-corpo{display:grid;grid-template-columns:215px minmax(0,1fr) 300px;
+  gap:14px;padding:14px;align-items:start;max-width:1600px;margin:auto}
+.adm-sidebar{display:grid;gap:12px;position:sticky;top:66px}
+.adm-side-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.adm-side-card{border-radius:12px;padding:12px;color:#fff}
+.adm-side-card small{display:block;font-size:.68rem;font-weight:800;
+  text-transform:uppercase;opacity:.9}
+.adm-side-card strong{font-size:1.4rem}
+.adm-side-card.azul{background:linear-gradient(135deg,#0ea5d8,#2563eb)}
+.adm-side-card.roxo{background:linear-gradient(135deg,#a21caf,#6d28d9)}
+.adm-side-nav{display:grid;gap:2px;background:#0d1224;border:1px solid #ffffff12;
+  border-radius:14px;padding:10px}
+.adm-side-nav a{color:#c6cde0;text-decoration:none;font-weight:700;
+  padding:10px 12px;border-radius:9px}
+.adm-side-nav a.ativo{background:linear-gradient(90deg,#0ea5d8,#22d3ee);color:#06202e}
+.adm-side-nav a:hover{background:#182040}
+.adm-totais{display:grid;gap:8px}
+.adm-centro{display:grid;gap:14px;min-width:0}
+.adm-card{background:#0d1224;border:1px solid #ffffff12;border-radius:16px;padding:16px}
+.adm-card h2{margin:0 0 10px;font-size:1.1rem}
+.adm-live-topo{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.adm-mesas-chips{display:flex;gap:6px;flex-wrap:wrap}
+.adm-mesa-chip{background:#182040;color:#c6cde0;border:1px solid #ffffff22;
+  border-radius:999px;padding:6px 13px;font-weight:800;cursor:pointer}
+.adm-mesa-chip.ativo{background:#1593c9;color:#fff}
+.adm-live-selo{margin-left:auto;color:#2ee06f;font-weight:900;font-size:.8rem;
+  display:flex;gap:7px;align-items:center}
+.adm-mesa-wrap{padding:26px 8px 8px}
+.adm-mesa-oval{position:relative;margin:auto;max-width:760px;aspect-ratio:16/8.2;
+  background:radial-gradient(ellipse at center,#1c2a4d 0%,#131c36 62%,#0d1428 100%);
+  border:10px solid #1a2242;border-radius:50%/50%;
+  box-shadow:inset 0 0 60px #000a,0 10px 30px #0008}
+.adm-mesa-centro{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:8px;text-align:center;padding:0 18%}
+.adm-comunitarias{display:flex;gap:6px;justify-content:center;min-height:52px}
+.adm-comunitarias .carta,.adm-assento-cartas .carta{width:38px;height:52px;
+  background:#f8fafc;color:#111;border-radius:6px;position:relative;
+  font-weight:900;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 3px 8px #0009}
+.adm-comunitarias .carta.vermelha,.adm-assento-cartas .carta.vermelha{color:#c0392b}
+.adm-comunitarias .carta .canto,.adm-assento-cartas .carta .canto{position:absolute;
+  top:2px;left:4px;font-size:.62rem;line-height:1}
+.adm-comunitarias .carta .canto i,.adm-assento-cartas .carta .canto i{font-style:normal;display:block}
+.adm-comunitarias .carta .canto.baixo,.adm-assento-cartas .carta .canto.baixo{
+  top:auto;left:auto;bottom:2px;right:4px;transform:rotate(180deg)}
+.adm-comunitarias .carta .naipe,.adm-assento-cartas .carta .naipe{font-size:1.15rem}
+.adm-comunitarias .carta.vazia{background:#ffffff14;border:1px dashed #ffffff33;box-shadow:none}
+.adm-pote{font-weight:900;color:#f2c14e}
+.adm-mesa-msg{color:#aeb8d4;font-size:.85rem;max-width:420px}
+.adm-assento{position:absolute;transform:translate(-50%,-50%);text-align:center;
+  width:104px;z-index:2}
+.adm-assento .adm-avatar{width:46px;height:46px;border-radius:50%;margin:auto;
+  overflow:hidden;border:2px solid #ffffff44;background:#182040;
+  display:flex;align-items:center;justify-content:center;font-weight:900}
+.adm-assento .adm-avatar img,.adm-assento .adm-avatar svg{width:100%;height:100%;object-fit:cover}
+.adm-assento.vez .adm-avatar{border-color:#2ee06f;box-shadow:0 0 0 3px #2ee06f66}
+.adm-assento-nome{font-weight:800;font-size:.78rem;text-shadow:0 1px 3px #000;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm-assento-pilha{color:#f2c14e;font-weight:900;font-size:.78rem;text-shadow:0 1px 3px #000}
+.adm-assento-acao{color:#9fd8f5;font-size:.68rem;min-height:.85em}
+.adm-assento-cartas{display:flex;gap:3px;justify-content:center;margin-top:2px}
+.adm-assento-cartas .carta{width:27px;height:37px}
+.adm-assento-cartas .carta .naipe{font-size:.85rem}
+.adm-assento.folded{opacity:.45}
+.adm-dealer{display:inline-block;background:#fff;color:#111;border-radius:50%;
+  width:17px;height:17px;font-size:.65rem;font-weight:900;line-height:17px}
+.adm-live-rodape{display:flex;justify-content:space-between;gap:10px;
+  flex-wrap:wrap;color:#aeb8d4;font-size:.85rem;margin-top:8px}
+.adm-secao-topo{display:flex;justify-content:space-between;align-items:center}
+.adm-abas .ativo{background:#1593c9;color:#fff;border-radius:8px;
+  padding:6px 14px;font-weight:800;font-size:.85rem}
+.adm-tabela-wrap{overflow-x:auto}
+.adm-tabela{width:100%;border-collapse:collapse;font-size:.9rem}
+.adm-tabela th{text-align:left;color:#8b96b5;font-size:.72rem;
+  text-transform:uppercase;letter-spacing:.06em;padding:8px}
+.adm-tabela td{padding:9px 8px;border-top:1px solid #ffffff10;vertical-align:top}
+.adm-vazio{color:#8b96b5}
+.adm-chat{background:#0d1224;border:1px solid #ffffff12;border-radius:16px;
+  display:flex;flex-direction:column;height:calc(100vh - 96px);
+  position:sticky;top:66px;overflow:hidden}
+.adm-chat-topo{display:flex;justify-content:space-between;padding:13px 15px;
+  border-bottom:1px solid #ffffff12}
+.adm-chat-topo span{color:#8b96b5;font-size:.8rem}
+.adm-chat-msgs{flex:1;overflow-y:auto;padding:12px;display:grid;gap:11px;align-content:start}
+.adm-chat-msg{display:flex;gap:8px;font-size:.86rem}
+.adm-chat-msg .adm-avatar{width:30px;height:30px;border-radius:50%;flex:none;
+  overflow:hidden;background:#182040;display:flex;align-items:center;justify-content:center}
+.adm-chat-msg .adm-avatar img,.adm-chat-msg .adm-avatar svg{width:100%;height:100%;object-fit:cover}
+.adm-chat-msg strong{color:#9fd8f5}
+.adm-chat-msg small{color:#8b96b5}
+.adm-chat-vazio{color:#8b96b5;font-size:.88rem}
+.adm-chat-form{display:flex;gap:8px;padding:11px;border-top:1px solid #ffffff12}
+.adm-chat-form input{flex:1;min-width:0;background:#131a30;border:1px solid #ffffff1f;
+  color:#fff;border-radius:9px;padding:10px}
+.adm-chat-form button{background:#1593c9;color:#fff;border:0;border-radius:9px;
+  padding:0 15px;font-size:1rem;cursor:pointer}
+@media (max-width:1100px){
+  .adm-corpo{grid-template-columns:190px minmax(0,1fr)}
+  .adm-chat{grid-column:1/-1;height:340px;position:static}
+}
+@media (max-width:720px){
+  .adm-corpo{grid-template-columns:minmax(0,1fr);padding:10px}
+  .adm-sidebar{position:static}
+  .adm-side-nav{grid-template-columns:repeat(3,1fr)}
+  .adm-side-nav a{text-align:center;padding:9px 4px;font-size:.82rem}
+  .adm-topnav{display:none}
+  .adm-busca-topo input{width:118px}
+  .adm-mesa-oval{aspect-ratio:4/4.6;border-width:7px}
+  .adm-assento{width:82px}
+  .adm-assento .adm-avatar{width:38px;height:38px}
+  .adm-comunitarias .carta{width:32px;height:44px}
+  .adm-mesa-centro{padding:0 12%}
+}
