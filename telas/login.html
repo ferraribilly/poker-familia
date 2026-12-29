@@ -1,17 +1,10 @@
 {% extends "base.html" %}
 {# login.html — Tela de entrar. Sem conta não joga: quem não tem conta
    vai para /registro. Não existe entrada como visitante. #}
-{% block css_extra %}<link rel="stylesheet" href="/static/css/conta.css?v=20261228-cassino">{% endblock %}
+{% block css_extra %}<link rel="stylesheet" href="/static/css/conta.css?v=20261228-login2">{% endblock %}
 {% block titulo %}Entrar — Poker{% endblock %}
 {% block conteudo %}
 <section class="view-conta" aria-label="Entrar na conta">
-  <div class="conta-cenario" aria-hidden="true">
-    <span class="conta-carta esq"><b>A</b>♠<i>♠</i></span>
-    <span class="conta-carta dir vermelha"><b>K</b>♥<i>♥</i></span>
-    <span class="conta-ficha f1">100</span>
-    <span class="conta-ficha f2">500</span>
-    <span class="conta-ficha f3">♠</span>
-  </div>
   <div class="conta-caixa">
     <div class="conta-marca"><span class="ficha-logo">♠</span>
       <div><strong>POKER</strong><small>Entre para jogar</small></div>
@@ -29,7 +22,7 @@
       <p id="erro-login" class="erro" role="alert"></p>
       <button class="btn-grande dourado" type="submit"><svg class="icone" aria-hidden="true"><use href="#i-play"></use></svg> Entrar e jogar</button>
     </form>
-    <a class="btn-grande azul" href="/registro"
+    <a class="btn-grande verde-conta" href="/registro"
        style="text-align:center;text-decoration:none"><svg class="icone" aria-hidden="true"><use href="#i-plus"></use></svg> Criar conta grátis</a>
     <p class="texto centro">Sua conta guarda seu saldo em reais, foto/avatar,
     nível e estatísticas para a próxima resenha.</p>
