@@ -2361,3 +2361,40 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
   html:not(.modo-computador) #mesa-wrap .fichas-grade small{font-size:.62rem}
   html:not(.modo-computador) #mesa-wrap .fichas-grade strong{font-size:.92rem}
 }
+
+/* Admin: lista de jogadores clicável (linha compacta, dados ao clicar). */
+.admin-jogador{padding:0;overflow:hidden}
+.admin-abrir{width:100%;background:none;border:0;color:inherit;
+  font:inherit;text-align:left;cursor:pointer;padding:14px 16px}
+.admin-abrir:hover{background:#ffffff0d}
+.admin-linha-saldo{display:grid;text-align:right;flex:none}
+.admin-linha-saldo small{opacity:.75}
+.admin-linha-saldo strong{color:var(--dourado);font-size:1.1rem;white-space:nowrap}
+.admin-seta{flex:none;opacity:.8;font-size:1.1rem}
+.admin-detalhes{padding:0 16px 16px;border-top:1px solid #ffffff1f}
+.admin-detalhes h3{margin:16px 0 8px}
+.admin-dados{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:10px;margin-top:14px}
+.admin-dados>div{background:#00000045;border:1px solid #ffffff1f;
+  border-radius:14px;padding:10px;min-width:0}
+.admin-dados small{display:block;opacity:.75}
+.admin-dados strong{overflow-wrap:anywhere}
+.admin-historico{display:grid;gap:8px}
+.admin-historico-item{display:flex;gap:10px;align-items:center;
+  background:#00000040;border:1px solid #ffffff1a;border-radius:12px;
+  padding:10px 12px}
+.admin-historico-tipo{flex:none;border-radius:999px;padding:3px 10px;
+  font-weight:900;font-size:.8rem;color:#fff}
+.admin-historico-tipo.verde{background:#178a4c}
+.admin-historico-tipo.vermelho{background:#c0392b}
+.admin-historico-info{display:grid;min-width:0}
+.admin-historico-info small{opacity:.8;overflow-wrap:anywhere}
+.admin-detalhes .admin-ajuste{margin-top:16px}
+@media(max-width:760px){
+  html:not(.modo-computador) .admin-abrir{flex-wrap:wrap}
+  html:not(.modo-computador) .admin-avatar{width:46px;height:46px}
+}
+@media(max-width:760px){
+  html:not(.modo-computador) .admin-dados{grid-template-columns:1fr 1fr}
+  html:not(.modo-computador) .admin-dados strong{font-size:.92rem}
+}
