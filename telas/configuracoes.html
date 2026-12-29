@@ -7,7 +7,7 @@
 {% block conteudo %}
 <section class="painel">
   <h1><svg class="icone" aria-hidden="true"><use href="#i-gear"></use></svg> Configurações</h1>
-  <label class="interruptor"><input type="checkbox" id="cfg-musica"> <svg class="icone" aria-hidden="true"><use href="#i-music"></use></svg> Musiquinha de fundo suave</label>
+  <label class="interruptor"><input type="checkbox" id="cfg-musica"> <svg class="icone" aria-hidden="true"><use href="#i-music"></use></svg> Som ambiente da mesa</label>
   <label class="volume-musica">Volume da música
     <input type="range" id="cfg-volume" min="0" max="100" value="35">
   </label>
@@ -29,4 +29,4 @@
   não usa voz falada.</p>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/configuracoes.js"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/configuracoes.js?v=20261229-som-mesa"></script>{% endblock %}
