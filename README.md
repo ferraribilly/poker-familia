@@ -9,8 +9,9 @@ em reais brasileiros (R$), um saldo só**: todo mundo começa com
 e aposta, pote e saldo na mesa são todos em R$ — sem ficha e sem
 conversão. Comprar é uma coisa só: **comprar saldo** na Carteira
 (pacote + dados + pagamento simulado aprovado, o saldo cai e joga).
-Não há Pix, cartão, depósito real, saque para banco nem prêmio.
-Sacar da mesa só move saldo para a Carteira, entre mãos. Jogo de
+Saque é via chave Pix cadastrada, com confirmação simulada:
+sacou, saiu — o valor baixa do saldo total. Sem transferência
+Pix real, cartão, depósito real nem prêmio. Jogo de
 cartas para adultos (+18), só por diversão.
 
 ## Como funciona
@@ -33,7 +34,7 @@ cartas para adultos (+18), só por diversão.
   sem abas nem botões repetidos. Bônus do dia: +R$ 2,00 de saldo.
 - **Comprar saldo**: pacote de saldo, nome completo, CPF (validado)
   e telefone com DDD, botão Gerar pagamento e comprar. Simulação,
-  sem Pix, cartão ou cobrança: aprovou, o saldo cai na conta. CPF
+  sem cobrança: aprovou, o saldo cai na conta. CPF
   inteiro não é guardado — só mascarado; telefone idem.
 - **Foto ou avatar pronto**: no registro dá para mandar uma foto pequena
   (validada e reduzida para 256×256 no servidor) ou escolher um avatar
