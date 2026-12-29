@@ -133,6 +133,19 @@
   {# Chat: botão flutuante redondo abre o container por
      cima da mesa. Sem mensagens genéricas/modelo prontas: só o
      que a família escrever. #}
+  {# Live: botão flutuante igual ao de mensagem, acima dele.
+     Liga a câmera no lugar da minha foto; quem está na mesa vê.
+     Clicar num vídeo aumenta o rosto, clicar de novo volta. #}
+  <button id="btn-live-flutuante" class="live-flutuante" type="button"
+          aria-label="Ligar câmera ao vivo" aria-pressed="false">
+    <span class="live-ponto" aria-hidden="true"></span> Live
+  </button>
+  <div id="live-ampliado" class="live-ampliado oculto" role="dialog"
+       aria-label="Vídeo ampliado, toque para voltar">
+    <video id="live-ampliado-video" autoplay playsinline muted></video>
+    <span id="live-ampliado-nome"></span>
+    <small>Toque para voltar</small>
+  </div>
   <button id="btn-chat-flutuante" class="chat-flutuante" type="button"
           aria-label="Abrir chat" aria-expanded="false"
           aria-controls="painel-chat">
@@ -154,4 +167,4 @@
   </section>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/mesa.js?v=20261229-saldo-um-so"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/mesa.js?v=20261229-live-mesa"></script><script src="/static/js/live.js?v=20261229-live-mesa"></script>{% endblock %}
