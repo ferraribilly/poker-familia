@@ -42,7 +42,11 @@
 </section>
 {% endblock %}
 {% block js_extra %}
+{# Página segura Mercado Pago: security.js v2 gera o deviceId
+   (window.MP_DEVICE_SESSION_ID) que vai junto na compra como
+   device_id, pra análise antifraude quando o pagamento for real. #}
+<script src="https://www.mercadopago.com/v2/security.js" view="checkout"></script>
 <script src="/static/js/carteira.js?v=20261229-saque-restaurado"></script>
 <script src="/static/js/saque.js?v=20261229-push-so-valor-id"></script>
-<script src="/static/js/loja.js?v=20261229-botao30-valor-livre"></script>
+<script src="/static/js/loja.js?v=20261229-deviceid-mp"></script>
 {% endblock %}
