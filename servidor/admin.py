@@ -175,6 +175,28 @@ def jogador_admin(conta):
                   + player.get("recompra_pendente", 0))
     ultima = int(conta.get("ultima_atividade", 0) or 0)
     criada = int(conta.get("criada_em", 0) or 0)
+    # Histórico p/ o clique no jogador: só compra e saque, só
+    # campos mascarados — senha/hash e CPF inteiro nunca saem.
+    historico = []
+    for item in reversed(cart.get("historico", [])):
+        if item.get("tipo") not in ("compra_saldo", "saque_pix"):
+            continue
+        historico.append({
+            "tipo": item.get("tipo", ""),
+            "descricao": str(item.get("descricao", ""))[:220],
+            "valor_centavos": int(item.get("fichas", 0) or 0),
+            "quando_br": str(item.get("quando_br", ""))[:40],
+            "saque_id": str(item.get("saque_id", ""))[:20],
+            "chave_pix_mascarada": str(
+                item.get("chave_pix_mascarada", ""))[:80],
+            "cpf_mascarado": str(item.get("cpf_mascarado", ""))[:20],
+            "telefone_mascarado": str(
+                item.get("telefone_mascarado", ""))[:20],
+        })
+        if len(historico) >= 20:
+            break
+    dados_compra = cart.get("dados_compra", {}) or {}
+    dados_saque = cart.get("dados_saque", {}) or {}
     return {
         "usuario": conta["usuario"],
         "nome": conta.get("nome", ""),
@@ -196,6 +218,13 @@ def jogador_admin(conta):
         "sala": room["code"] if room else "",
         "fase": room["street"] if room else "",
         "pilha_na_mesa": player["chips"] if player else 0,
+        "cpf_mascarado": str(dados_compra.get("cpf_mascarado", ""))[:20],
+        "telefone_mascarado": carteira.mascarar_telefone(
+            dados_compra.get("telefone", "")),
+        "chave_pix_mascarada": str(
+            dados_saque.get("chave_pix_mascarada", ""))[:80],
+        "chave_pix_tipo": str(dados_saque.get("chave_pix_tipo", ""))[:20],
+        "historico": historico,
     }
 
 
