@@ -90,11 +90,13 @@
        <strong id="saldo-topo">{{ conta.carteira.saldo_carteira_formatado }}</strong></span></span>
   </div>
 </header>
-<span class="instalar-wrap instalar-flutuante" id="instalar-wrap">
-      <button id="btn-instalar" class="btn-instalar" type="button"><svg class="icone" aria-hidden="true"><use href="#i-phone"></use></svg> Baixar app</button>
-      <button id="btn-fechar-instalar" class="btn-fechar-instalar" type="button"
-              aria-label="Esconder o botão Baixar app" title="Esconder este botão"><svg class="icone" aria-hidden="true"><use href="#i-x"></use></svg></button>
-    </span>
+<div class="instalar-wrap instalar-flutuante baixar-card" id="instalar-wrap" role="complementary" aria-label="Baixar o aplicativo Poker">
+      <button id="btn-fechar-instalar" class="btn-fechar-instalar baixar-card-fechar" type="button"
+              aria-label="Fechar o card Baixar app" title="Fechar"><svg class="icone" aria-hidden="true"><use href="#i-x"></use></svg></button>
+      <img class="baixar-card-icone" src="/static/icons/icon-192.png" alt="" width="56" height="56">
+      <span class="baixar-card-texto"><strong>Poker</strong><small>Baixe o app e jogue direto da tela inicial</small></span>
+      <button id="btn-instalar" class="btn-instalar baixar-card-botao" type="button">Baixar</button>
+    </div>
 
 
 
