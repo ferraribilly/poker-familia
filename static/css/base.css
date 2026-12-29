@@ -2200,3 +2200,21 @@ body.sem-animacao #animacoes-mesa{display:none}
 .escolha-casa button small{display:block;font-weight:600;opacity:.8;margin-top:2px}
 .escolha-casa button.ativo{border-color:#f2c14e;background:rgba(242,193,78,.18)}
 .modo-mesa{font-weight:800}
+
+/* Card de convite: mesa só de jogadores aguardando gente */
+.card-convite{margin:12px 0;padding:18px 16px;border-radius:18px;text-align:center;
+  background:linear-gradient(160deg,rgba(37,211,102,.14),rgba(255,255,255,.04));
+  border:2px solid #25d366;box-shadow:0 14px 34px rgba(0,0,0,.45),0 0 22px rgba(37,211,102,.25)}
+.card-convite h2{margin:0 0 8px;font-size:1.25rem}
+.card-convite p{margin:0 0 10px;line-height:1.45}
+.card-convite-codigo{font-size:1.05rem}
+.card-convite-codigo strong{color:#f2c14e;letter-spacing:.08em}
+.card-convite-botoes{display:grid;grid-template-columns:1fr;gap:10px;margin-top:14px}
+.btn-convite-whatsapp{display:block;padding:16px 12px;border-radius:14px;
+  background:linear-gradient(180deg,#2ee06f,#1da851);color:#fff;text-decoration:none;
+  font-size:1.1rem;font-weight:900;box-shadow:0 8px 20px rgba(37,211,102,.35)}
+.btn-convite-whatsapp:active{transform:scale(.98)}
+.btn-convite-copiar{padding:14px 12px;border-radius:14px;cursor:pointer;
+  background:rgba(255,255,255,.08);color:inherit;font-size:1rem;font-weight:800;
+  border:2px solid rgba(255,255,255,.35)}
+.btn-convite-copiar:active{transform:scale(.98)}
