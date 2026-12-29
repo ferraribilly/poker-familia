@@ -4,6 +4,7 @@
    - musiquinha de fundo discreta, ligável (sem voz falada!)
    - botão Versão para Computador / Voltar para Versão Celular
    - botão instalar app (PWA) com X para dispensar, sair, avisos
+   - notificações do aparelho (ex.: saque Pix confirmado)
    - formatar números e chamar a API já tratando 401 (sem login)
    ============================================================ */
 "use strict";
@@ -539,6 +540,85 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
   });
 }
 
+/* ---------- notificações push do aparelho ----------
+   Botão de ativar mora só em Configurações (sem duplicar).
+   Com permissão concedida, o saque confirmado dispara uma
+   notificação do sistema (service worker) com valor e saldo
+   depois, mesmo com a tela em segundo plano. Permissão negada
+   ou navegador sem suporte: nada quebra — o aviso continua na
+   tela (mensagem de sucesso do saque). Nunca pede permissão
+   sozinho: só no toque do botão em Configurações. */
+function estadoNotificacoes() {
+  if (!("Notification" in window)) return "sem-suporte";
+  return Notification.permission; // granted | denied | default
+}
+async function ativarNotificacoes() {
+  if (!("Notification" in window)) {
+    toast("Este navegador não suporta notificações. O aviso do saque continua na tela.");
+    return "sem-suporte";
+  }
+  let permissao = Notification.permission;
+  if (permissao === "default") {
+    try { permissao = await Notification.requestPermission(); }
+    catch { permissao = Notification.permission; }
+  }
+  if (permissao === "granted") {
+    toast("Notificações ativadas. Você será avisado quando sacar.");
+  } else if (permissao === "denied") {
+    toast("Notificações bloqueadas no navegador. O aviso do saque continua na tela.");
+  }
+  pintarBotaoNotificacoes();
+  return permissao;
+}
+function pintarBotaoNotificacoes() {
+  const btn = document.getElementById("btn-notificacoes-config");
+  if (!btn) return;
+  const estado = estadoNotificacoes();
+  const rotulos = {
+    granted: "Notificações ativadas",
+    denied: "Notificações bloqueadas no navegador",
+    default: "Ativar notificações",
+    "sem-suporte": "Notificações não suportadas neste navegador",
+  };
+  btn.textContent = rotulos[estado] || rotulos.default;
+  btn.disabled = estado !== "default";
+  const ajuda = document.getElementById("notificacoes-config-ajuda");
+  if (ajuda) {
+    ajuda.textContent = estado === "granted"
+      ? "Quando você sacar via Pix, chega uma notificação com o valor e o saldo depois."
+      : estado === "denied"
+        ? "Para ativar, libere as notificações deste site nas configurações do navegador. Sem isso, o aviso do saque aparece só na tela."
+        : "Ative para receber uma notificação quando sacar via Pix, com o valor e o saldo depois.";
+  }
+}
+/* Dispara a notificação do saque (valor + saldo depois).
+   Devolve true se notificou; false = permissão negada/sem
+   suporte, e quem chamou mantém o aviso na tela. */
+async function notificarSaque(valorCentavos, saldoDepoisCentavos) {
+  if (estadoNotificacoes() !== "granted") return false;
+  const titulo = "Saque Pix confirmado";
+  const opcoes = {
+    body: `Você sacou ${fmtBRL(valorCentavos)}. Saldo depois: ${fmtBRL(saldoDepoisCentavos)}.`,
+    icon: "/static/icons/icon-192.png",
+    badge: "/static/icons/icon-192.png",
+    tag: "poker-saque",
+    data: { url: "/carteira" },
+  };
+  try {
+    const registro = "serviceWorker" in navigator
+      ? await navigator.serviceWorker.getRegistration("/") : null;
+    if (registro && registro.showNotification) {
+      await registro.showNotification(titulo, opcoes);
+    } else {
+      new Notification(titulo, opcoes);
+    }
+    return true;
+  } catch { return false; }
+}
+window.ativarNotificacoes = ativarNotificacoes;
+window.notificarSaque = notificarSaque;
+window.estadoNotificacoes = estadoNotificacoes;
+
 /* ---------- sair da conta ---------- */
 async function sairDaConta() {
   await apiPost("/api/conta/sair").catch(() => {});
@@ -565,6 +645,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.key === "Escape") fecharInstrucoesInstalar();
   });
   $("#btn-sair-conta")?.addEventListener("click", sairDaConta);
+  pintarBotaoNotificacoes();
+  $("#btn-notificacoes-config")?.addEventListener("click", ativarNotificacoes);
   if (!Prefs.ler().animacao) document.body.classList.add("sem-animacao");
   if (window.CONTA) {
     sincronizarBackupLocal();
