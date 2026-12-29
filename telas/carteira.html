@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {# carteira.html — Carteira do Poker: UM saldo em R$.
-   Comprar saldo, sacar saldo da mesa e histórico numa tela só,
+   Comprar saldo, sacar via Pix e histórico numa tela só,
    sem abas e sem botão repetido. Simulação: sem dinheiro real. #}
 {% block titulo %}Minha carteira — Poker{% endblock %}
 {% block conteudo %}
 <section id="saldo" class="carteira-hero carteira-secao">
   <h1><svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg> Minha carteira</h1>
-  <p>Seu saldo em reais, um saldo só: compre saldo e o saldo cai pra jogar; saque da mesa quando quiser.</p>
+  <p>Seu saldo em reais, um saldo só: compre saldo e o saldo cai pra jogar; saque via Pix quando quiser — sacou, saiu do saldo.</p>
 
   <div class="carteira-saldos">
     <div class="carteira-saldo principal">
@@ -43,6 +43,6 @@
 {% endblock %}
 {% block js_extra %}
 <script src="/static/js/carteira.js?v=20261229-saque-restaurado"></script>
-<script src="/static/js/saque.js?v=20261229-saque-restaurado"></script>
+<script src="/static/js/saque.js?v=20261229-saque-pix"></script>
 <script src="/static/js/loja.js?v=20261229-botao30-valor-livre"></script>
 {% endblock %}
