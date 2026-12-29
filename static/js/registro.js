@@ -37,6 +37,9 @@ document.addEventListener("DOMContentLoaded", () => {
         { method: "POST", body: new FormData(e.target) });
       const dados = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(dados.error || "Não deu para criar a conta.");
+      if (dados.backup_local && typeof salvarBackupLocal === "function") {
+        salvarBackupLocal(dados.backup_local);
+      }
       location.href = "/lobby";
     } catch (err) { erro.textContent = err.message; }
   });
