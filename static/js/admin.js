@@ -53,6 +53,8 @@ if (caixaJogadores) {
   }
 
   function pintarTotais(totais) {
+    const pill = $("#adm-saldo-total");
+    if (pill) pill.textContent = fmtBRL(totais.carteira_centavos);
     $("#admin-totais").innerHTML = [
       ["Jogadores", fmt(totais.jogadores)],
       ["Saldo total", fmtBRL(totais.carteira_centavos)],
@@ -403,4 +405,117 @@ if (caixaJogadores) {
   }
 
   carregar();
+}
+
+/* ---------- acompanhar ao vivo (mesa, chat, apostas) ---------- */
+if (document.getElementById("adm-mesa-oval")) {
+  const NAIPES_ADM = { s: "♠", h: "♥", d: "♦", c: "♣" };
+  let mesasVivas = [], mesaSel = "";
+  const cartaAdm = (c) => {
+    if (!c || c === "back") return `<div class="carta vazia"></div>`;
+    const v = c[0] === "T" ? "10" : c[0], n = NAIPES_ADM[c[1]] || "";
+    const verm = c[1] === "h" || c[1] === "d";
+    return `<div class="carta ${verm ? "vermelha" : ""}">
+      <span class="canto">${v}<i>${n}</i></span><span class="naipe">${n}</span>
+      <span class="canto baixo">${v}<i>${n}</i></span></div>`;
+  };
+  const horaCurta = (epoch) => epoch
+    ? new Date(epoch * 1000).toLocaleTimeString("pt-BR") : "";
+
+  function pintarMesa() {
+    const mesa = mesasVivas.find((m) => m.codigo === mesaSel) || mesasVivas[0];
+    $("#adm-qtd-mesas").textContent = mesasVivas.length;
+    $("#adm-mesas-chips").innerHTML = mesasVivas.map((m) =>
+      `<button type="button" class="adm-mesa-chip ${mesa && m.codigo === mesa.codigo ? "ativo" : ""}"
+        data-codigo="${escapar(m.codigo)}">${escapar(m.nome)} · ${m.jogadores.length}</button>`).join("");
+    if (!mesa) {
+      $("#adm-mesa-nome").textContent = "Lobby";
+      $("#adm-assentos").innerHTML = "";
+      $("#adm-comunitarias").innerHTML = "";
+      $("#adm-pote").textContent = "";
+      $("#adm-mesa-msg").textContent =
+        "Nenhuma mesa aberta agora. Quando um jogador sentar, a mesa aparece aqui ao vivo.";
+      $("#adm-mesa-info").textContent = "";
+      $("#adm-chat-mesa").textContent = "";
+      $("#adm-chat-msgs").innerHTML =
+        `<p class="adm-chat-vazio">Sem mesa aberta, sem chat.</p>`;
+      return;
+    }
+    mesaSel = mesa.codigo;
+    $("#adm-mesa-nome").textContent = `${mesa.nome} (${mesa.codigo})`;
+    const com = [...mesa.comunitarias];
+    while (com.length < 5) com.push("");
+    $("#adm-comunitarias").innerHTML = com.map(cartaAdm).join("");
+    $("#adm-pote").textContent = mesa.pote
+      ? `Pote ${fmtBRL(mesa.pote)}` : "";
+    $("#adm-mesa-msg").textContent = mesa.mensagem || "";
+    $("#adm-mesa-info").textContent =
+      `Mão ${mesa.mao_no} · ${mesa.rua} · ${mesa.com_casa ? "Com a casa" : "Só jogadores"}` +
+      (mesa.aposta_atual ? ` · aposta atual ${fmtBRL(mesa.aposta_atual)}` : "");
+    const n = mesa.jogadores.length;
+    $("#adm-assentos").innerHTML = mesa.jogadores.map((j, i) => {
+      const ang = (i / Math.max(n, 1)) * Math.PI * 2 + Math.PI / 2;
+      const x = 50 + Math.cos(ang) * 44, y = 50 + Math.sin(ang) * 42;
+      return `<div class="adm-assento ${j.folded ? "folded" : ""} ${j.vez ? "vez" : ""}"
+          style="left:${x}%;top:${y}%">
+        <div class="adm-avatar">${avatarHtml(j)}</div>
+        <div class="adm-assento-nome">${escapar(j.nome)}${j.is_bot ? " 🤖" : ""}
+          ${j.dealer ? `<span class="adm-dealer">D</span>` : ""}</div>
+        <div class="adm-assento-pilha">${fmtBRL(j.pilha)}</div>
+        <div class="adm-assento-cartas">${(j.cartas || []).map(cartaAdm).join("")}</div>
+        <div class="adm-assento-acao">${escapar(j.ultima_acao || "")}${
+          j.aposta ? ` · ${fmtBRL(j.aposta)}` : ""}</div>
+      </div>`;
+    }).join("");
+    $("#adm-chat-mesa").textContent = mesa.nome;
+    const caixa = $("#adm-chat-msgs");
+    const noFim = caixa.scrollTop + caixa.clientHeight >= caixa.scrollHeight - 40;
+    caixa.innerHTML = (mesa.chat || []).length
+      ? mesa.chat.map((m) => `<div class="adm-chat-msg">
+          <span class="adm-avatar">${avatarHtml({ nome: m.name, avatar: m.avatar, foto: m.foto })}</span>
+          <div><strong>${escapar(m.name)}</strong> <small>${horaCurta(m.hora)}</small>
+          <div>${escapar(m.text)}</div></div></div>`).join("")
+      : `<p class="adm-chat-vazio">Nenhuma mensagem nesta mesa ainda.</p>`;
+    if (noFim) caixa.scrollTop = caixa.scrollHeight;
+  }
+
+  async function carregarVivo() {
+    try {
+      const dados = await apiAdmin("/api/admin/ao-vivo");
+      mesasVivas = dados.mesas || [];
+      $("#adm-qtd-online").textContent = dados.online || 0;
+      pintarMesa();
+      $("#adm-apostas").innerHTML = (dados.apostas || []).length
+        ? dados.apostas.map((a) => `<tr>
+            <td>${escapar(a.mesa)}</td>
+            <td><strong>${escapar(a.jogador)}</strong></td>
+            <td>${escapar(a.texto)}</td>
+            <td>${horaCurta(a.hora)}</td></tr>`).join("")
+        : `<tr><td colspan="4" class="adm-vazio">Nenhuma aposta ainda.</td></tr>`;
+    } catch (e) { /* painel segue; próxima rodada tenta de novo */ }
+  }
+  $("#adm-mesas-chips").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-codigo]");
+    if (chip) { mesaSel = chip.dataset.codigo; pintarMesa(); }
+  });
+  $("#adm-chat-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const campo = $("#adm-chat-texto"), texto = campo.value.trim();
+    if (!texto || !mesaSel) return;
+    campo.value = "";
+    try {
+      await apiAdmin("/api/admin/chat", { codigo: mesaSel, texto });
+      await carregarVivo();
+    } catch (err) { toast(err.message); }
+  });
+  const buscaTopo = $("#adm-busca-topo");
+  if (buscaTopo) buscaTopo.addEventListener("input", () => {
+    const busca = $("#admin-busca");
+    busca.value = buscaTopo.value;
+    busca.dispatchEvent(new Event("input"));
+    if (buscaTopo.value) document.getElementById("adm-jogadores-secao")
+      .scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  carregarVivo();
+  setInterval(carregarVivo, 2000);
 }
