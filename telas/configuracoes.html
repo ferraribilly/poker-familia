@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {# configuracoes.html — Único lugar de música, sons, luzes, chat
-   e Versão para Computador/Celular. Baixar app é flutuante; aqui
+   e Versão para Computador/Celular, e o botão de notificações.
+   Baixar app é flutuante; aqui
    fica só o caminho para baixar depois de dispensar o flutuante.
    As preferências ficam guardadas neste aparelho (localStorage). #}
 {% block titulo %}Configurações — Poker{% endblock %}
@@ -21,6 +22,11 @@
   <button class="btn-modo-tela btn-modo-tela-config" type="button" data-modo-tela
           aria-pressed="false"
           title="Alternar entre a versão para computador e a versão celular"><svg class="icone" aria-hidden="true"><use href="#i-monitor"></use></svg> Versão para Computador</button>
+  <div id="notificacoes-config" class="baixar-app-config">
+    <p class="texto"><strong>Notificações</strong><br>
+    <span id="notificacoes-config-ajuda">Ative para receber uma notificação quando sacar via Pix, com o valor e o saldo depois.</span></p>
+    <button id="btn-notificacoes-config" class="btn-instalar" type="button">Ativar notificações</button>
+  </div>
   <div id="baixar-app-config" class="baixar-app-config">
     <p class="texto"><strong>Baixar app</strong><br>
     Coloque o Poker na tela do aparelho e abra pelo ícone,
@@ -31,4 +37,4 @@
   não usa voz falada.</p>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/configuracoes.js?v=20261229-som-mesa"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/configuracoes.js?v=20261229-push-saque"></script>{% endblock %}
