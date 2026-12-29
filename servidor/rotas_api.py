@@ -674,7 +674,7 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
             else conta["usuario"] + "@teste.com"
     corpo = {
         "transaction_amount": round(preco / 100, 2),
-        "description": f"Saldo Poker (teste) {carteira.fmt_brl(total)}",
+        "description": f"Cartão Passaporte {carteira.fmt_brl(total)}",
         "payment_method_id": metodo,
         "external_reference": referencia,
         # Webhook do servidor do William, URL exata que ele passou.
@@ -688,7 +688,9 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
         },
         "additional_info": {
             "items": [{
-                "id": str(i["id"])[:40], "title": str(i["nome"])[:60],
+                "id": str(i["id"])[:40],
+                "title": ("Cartão Passaporte " + carteira.fmt_brl(
+                    int(i["preco_unitario_centavos"])))[:60],
                 "quantity": int(i["quantidade"]),
                 "unit_price": round(
                     int(i["preco_unitario_centavos"]) / 100, 2),
