@@ -1746,6 +1746,8 @@ check("MP teste: corpo leva notification_url exata, device e valor",
       and corpo_mp["description"] == "Cartão Passaporte R$ 10,00"
       and corpo_mp["additional_info"]["items"][0]["title"]
           == "Cartão Passaporte R$ 10,00"
+      and corpo_mp["additional_info"]["items"][0]["id"]
+          == "cartao-passaporte-10"
       and corpo_mp["payment_method_id"] == "pix"
       and _mp_criados[-1]["device_id"] == "device-teste-123"
       and dados_pix["back_urls"]["success"].endswith(
