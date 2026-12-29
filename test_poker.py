@@ -122,7 +122,7 @@ tabela = [(f["id"], f["preco_centavos"], f["fichas"])
           for f in catalogo["fichas"]]
 check("catálogo é pacote de saldo em R$ (paga X, recebe X)",
       tabela == [("saldo-3", 300, 300), ("saldo-10", 1000, 1000),
-                 ("saldo-20", 2000, 2000),
+                 ("saldo-20", 2000, 2000), ("saldo-30", 3000, 3000),
                  ("saldo-50", 5000, 5000), ("saldo-100", 10000, 10000)]
       and catalogo["carteira"]["saldo_carteira_centavos"] == 1000)
 html_loja = william.get("/carteira").get_data(as_text=True)  # compra é seção da Carteira
@@ -132,10 +132,11 @@ check("seção de compra da carteira sem cosméticos", "cosmét" not in html_loj
 check("compra limpa, sem aviso repetido e com carteira",
       "simulação" not in html_loja_min and "fictíci" not in html_loja_min and "carteira" in html_loja_min
       and "Comprar saldo" in html_loja and "R$ 10,00" in html_loja)
-check("compra só 5 botões compactos R$3/10/20/50/100",
+check("compra 6 botões compactos R$3/10/20/30/50/100 + valor digitado",
       "Carregando pacotes" not in html_loja
       and all(f'data-comprar-valor="{c}"' in html_loja for c in
-              ("saldo-3", "saldo-10", "saldo-20", "saldo-50", "saldo-100"))
+              ("saldo-3", "saldo-10", "saldo-20", "saldo-30", "saldo-50", "saldo-100"))
+      and 'id="valor-livre"' in html_loja and "mínimo R$ 3,00" in html_loja
       and "saldo-250" not in html_loja and "saldo-500" not in html_loja
       and "ficha-card" not in html_loja
       and "saldo cai" in html_loja and "Abastecer" not in html_loja
@@ -1448,7 +1449,7 @@ banco.reiniciar_banco()
 # ------------------------------------------------- R$ 3,00 e com/sem casa
 from servidor.configuracao import PACOTES_SALDO
 check("depósito de R$ 3,00 existe junto dos outros valores",
-      [x["preco_centavos"] for x in PACOTES_SALDO] == [300, 1000, 2000, 5000, 10000])
+      [x["preco_centavos"] for x in PACOTES_SALDO] == [300, 1000, 2000, 3000, 5000, 10000])
 sala_sc, host_sc = jogo.make_room("Solo", 1000, usuario="solo@teste",
                                   com_casa=False)
 check("só jogadores: 1 pessoa não inicia e robô não entra",
@@ -1469,6 +1470,28 @@ check("com a casa: robôs completam a mesa",
       and len(sala_cc["players"]) == 6
       and sum(1 for x in sala_cc["players"] if x["is_bot"]) == 5)
 jogo.ROOMS.pop(sala_cc["code"], None)
+
+# ------------------------------------------------- botão R$ 30 + valor livre
+livre_cli = app.test_client()
+livre_cli.post("/api/conta/registrar", json={
+    "nome": "Valor Livre", "usuario": "livre@familia.com",
+    "senha": "segredo123", "avatar": "avatar-03"})
+resp30 = livre_cli.post("/api/loja/comprar",
+                        json={**DADOS_COMPRA, "itens": {"saldo-30": 1}})
+check("botão R$ 30,00 credita saldo",
+      resp30.status_code == 200 and resp30.get_json()["saldo"] == 4000)
+resp_livre = livre_cli.post("/api/loja/comprar",
+                            json={**DADOS_COMPRA, "valor_centavos": 3550})
+check("valor digitado R$ 35,50 credita saldo",
+      resp_livre.status_code == 200
+      and resp_livre.get_json()["saldo"] == 7550
+      and resp_livre.get_json()["itens"][0]["id"] == "saldo-livre")
+resp_abaixo = livre_cli.post("/api/loja/comprar",
+                             json={**DADOS_COMPRA, "valor_centavos": 299})
+check("valor digitado abaixo de R$ 3,00 recusado com aviso",
+      resp_abaixo.status_code == 400
+      and "R$ 3,00" in resp_abaixo.get_json()["error"]
+      and livre_cli.get("/api/conta/eu").get_json()["conta"]["perfil"]["saldo"] == 7550)
 
 print(f"\n{ok} verificações OK")
 
