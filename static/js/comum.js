@@ -358,7 +358,7 @@ function modoComputadorAtivo() {
 }
 
 /* Aplica o modo na meta viewport e atualiza o botão
-   [data-modo-tela], que mora só no topo das telas logadas. */
+   [data-modo-tela], que mora só em Configurações. */
 function aplicarModoTela(modo) {
   const computador = modo === "computador";
   const meta = document.getElementById("viewport-meta");
@@ -390,9 +390,9 @@ window.aplicarModoTela = aplicarModoTela;
 
 /* ---------- baixar/instalar app (PWA), com X para dispensar ---------- */
 /* O manifest.json + service worker fazem o navegador reconhecer o
-   Poker como app. O botão "Baixar app" do topo tem um X:
-   fechou, some e fica lembrado neste aparelho; o caminho para baixar
-   depois mora em Configurações, sem repetir botão em toda tela.
+   Poker como app. O botão flutuante "Baixar app" tem um X:
+   fechou, some e fica lembrado neste aparelho; só então o caminho
+   para baixar aparece em Configurações, sem duplicar na tela.
    Já aberto como app instalado, nenhum dos dois aparece. */
 const CHAVE_INSTALAR_DISPENSADO = "poker-instalar-dispensado";
 let promptInstalar = null;
@@ -411,9 +411,9 @@ function aplicarEstadoInstalar() {
   try { dispensado = localStorage.getItem(CHAVE_INSTALAR_DISPENSADO) === "1"; }
   catch { /* sem localStorage, mostra o botão */ }
   $("#instalar-wrap")?.classList.toggle("oculto", instalado || dispensado);
-  // Em Configurações o botão continua disponível mesmo se o do topo
-  // foi dispensado pelo X; some só quando já está instalado.
-  $("#baixar-app-config")?.classList.toggle("oculto", instalado);
+  // Em Configurações só aparece depois de dispensar o flutuante
+  // (nunca os dois juntos); some quando já está instalado.
+  $("#baixar-app-config")?.classList.toggle("oculto", instalado || !dispensado);
 }
 function dispensarInstalar() {
   try { localStorage.setItem(CHAVE_INSTALAR_DISPENSADO, "1"); } catch { /* segue */ }
