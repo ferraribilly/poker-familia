@@ -2295,3 +2295,21 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
   color:#ffffffb8;background:#0b1220b8;border:1px solid #ffffff2a;
   pointer-events:none;max-width:62vw}
 @media(min-width:761px){.aviso-modo-local{bottom:14px}}
+
+/* Perfil sem explodir (print 29/12/2026): nome/e-mail longos quebram
+   dentro do card, nada vaza pra direita; aviso no fluxo, sem sobrepor. */
+.painel,.perfil-card,.perfil-info{min-width:0;max-width:100%}
+.perfil-card>*{min-width:0}
+.perfil-nome{display:block;overflow-wrap:anywhere;word-break:break-word;line-height:1.2}
+.perfil-usuario{overflow-wrap:anywhere;word-break:break-all}
+.stats-grid{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}
+.stats-grid>*{min-width:0;overflow-wrap:anywhere}
+#form-perfil label,#form-perfil input{max-width:100%}
+.aviso-modo-local{position:static;display:block;width:fit-content;max-width:100%;
+  margin:0 0 10px;pointer-events:auto}
+@media(max-width:760px){
+  .painel{padding:16px 14px}
+  .perfil-card{grid-template-columns:64px minmax(0,1fr)}
+  .perfil-nome{font-size:1.25rem}
+  .perfil-usuario{font-size:.92rem}
+}
