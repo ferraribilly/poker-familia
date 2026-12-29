@@ -74,7 +74,8 @@ if (caixaJogadores) {
       <div class="admin-config-linha">
         <code>${escapar(v.nome)}</code>
         <span class="admin-estado ${v.configurada ? "verde" : "vermelho"}">
-          ${v.configurada ? "Configurada" : "Faltando"}</span>
+          ${v.configurada ? "Configurada" : "Faltando"}${
+            v.fonte ? " · " + escapar(v.fonte) : ""}</span>
       </div>`).join("");
     caixa.innerHTML = `
       <div class="admin-config-linha">
@@ -89,8 +90,28 @@ if (caixaJogadores) {
       </div>
       <p class="texto">${mp.ativo
         ? "Compra de saldo pelo Mercado Pago em modo teste; o webhook continua no seu servidor."
-        : "Sem as duas variáveis no Render, a compra de saldo continua simulada."}
-        Os valores das variáveis nunca aparecem aqui.</p>`;
+        : "Sem as credenciais (ambiente ou salvas abaixo), a compra de saldo continua simulada."}
+        Os valores nunca aparecem aqui.</p>
+      <div class="admin-config-mp">
+        <label>Colar retorno/credenciais do Mercado Pago (teste)
+          <textarea id="admin-mp-texto" rows="4" autocomplete="off"
+            spellcheck="false"
+            placeholder="Cole aqui o retorno com access_token e public_key"></textarea>
+        </label>
+        <div class="admin-config-mp-acoes">
+          <button class="btn-mini dourado" type="button"
+                  id="btn-admin-mp-salvar">Salvar credenciais</button>
+          <label class="btn-mini admin-mp-upload">Enviar .txt
+            <input id="admin-mp-arquivo" type="file" accept=".txt,text/plain" hidden>
+          </label>
+          ${mp.salvas_no_banco ? `<button class="btn-mini" type="button"
+                  id="btn-admin-mp-apagar">Apagar salvas no banco</button>` : ""}
+        </div>
+        <p class="texto">Fica salvo cifrado no banco (Mongo) e só é
+          usado se as variáveis do Render faltarem.${
+          mp.salvas_em_br ? " Salvas em " + escapar(mp.salvas_em_br) + "." : ""}</p>
+        <p id="erro-admin-mp" class="erro" role="alert"></p>
+      </div>`;
   }
 
   function pintarAuditoria(auditoria) {
@@ -334,6 +355,52 @@ if (caixaJogadores) {
     await apiAdmin("/api/admin/sair", {}).catch(() => {});
     location.href = "/admin";
   });
+
+  const caixaConfig = $("#admin-configuracao");
+  if (caixaConfig) {
+    caixaConfig.addEventListener("click", async (e) => {
+      const erro = $("#erro-admin-mp");
+      const mostrarErro = (msg) => { if (erro) erro.textContent = msg; };
+      try {
+        if (e.target.closest("#btn-admin-mp-salvar")) {
+          const texto = $("#admin-mp-texto").value;
+          if (!texto.trim()) {
+            mostrarErro("Cole o retorno do Mercado Pago primeiro.");
+            return;
+          }
+          const dados = await apiAdmin(
+            "/api/admin/configuracao/mercadopago", { texto });
+          toast(dados.mensagem);
+          await carregar();
+        } else if (e.target.closest("#btn-admin-mp-apagar")) {
+          const dados = await apiAdmin(
+            "/api/admin/configuracao/mercadopago/apagar", {});
+          toast(dados.mensagem);
+          await carregar();
+        }
+      } catch (err) { mostrarErro(err.message); }
+    });
+    caixaConfig.addEventListener("change", async (e) => {
+      if (e.target.id !== "admin-mp-arquivo") return;
+      const arquivo = e.target.files && e.target.files[0];
+      if (!arquivo) return;
+      const erro = $("#erro-admin-mp");
+      try {
+        if (arquivo.size > 64 * 1024) {
+          throw new Error("Arquivo grande demais (máximo 64 KB).");
+        }
+        const form = new FormData();
+        form.append("arquivo", arquivo);
+        const resp = await fetch("/api/admin/configuracao/mercadopago",
+                                 { method: "POST", body: form });
+        const dados = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(dados.error || "Algo deu errado.");
+        toast(dados.mensagem);
+        await carregar();
+      } catch (err) { if (erro) erro.textContent = err.message; }
+      e.target.value = "";
+    });
+  }
 
   carregar();
 }
