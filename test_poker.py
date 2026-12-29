@@ -21,7 +21,8 @@ os.environ.pop("MONGO_URI", None)
 os.environ["POKER_DATA_FILE"] = os.path.join(tempfile.mkdtemp(), "contas.json")
 
 from servidor import admin as admin_mod
-from servidor import banco, carteira, contas, criar_app, jogo
+from servidor import (banco, carteira, contas, criar_app, jogo,
+                      salas_salvas)
 
 app = criar_app()
 ok = 0
@@ -1493,13 +1494,14 @@ class ColecaoFalsa:
                     if projecao else dict(doc)
         return None
     def replace_one(self, filtro, doc, upsert=False):
-        chave = filtro.get("usuario") or filtro.get("_id")
+        chave = filtro.get("usuario") or filtro.get("code") \
+            or filtro.get("_id")
         self.docs[chave] = dict(doc)
     def find(self, filtro, projecao=None):
         return CursorFalso([{k: v for k, v in d.items() if k != "_id"}
                             for d in self.docs.values()])
     def delete_one(self, filtro):
-        self.docs.pop(filtro.get("_id"), None)
+        self.docs.pop(filtro.get("code") or filtro.get("_id"), None)
     def delete_many(self, filtro):
         if not filtro:
             self.docs.clear(); return
@@ -1529,6 +1531,8 @@ mongo.contas, mongo.sessoes = ColecaoFalsa(), ColecaoFalsa()
 mongo.carteira_poker = ColecaoFalsa()
 mongo.admin_poker, mongo.sessoes_admin = ColecaoFalsa(), ColecaoFalsa()
 mongo.auditoria_admin = ColecaoFalsa()
+mongo.configuracao_poker = ColecaoFalsa()
+mongo.salas_poker = ColecaoFalsa()
 banco._BANCO = mongo
 conta_m, token_m, erro_m, status_m = contas.registrar(
     "Mongo Teste", "mongo@familia.com", "segredo789", avatar="avatar-02")
@@ -1569,6 +1573,13 @@ mongo.registrar_auditoria({"acao": "teste", "quando": 1,
 check("MongoDB (mock): admin_poker e auditoria_admin",
       mongo.buscar_admin()["senha_hash"] == "bb"
       and mongo.listar_auditoria(5)[0]["acao"] == "teste")
+mongo.salvar_sala({"code": "ABC123", "numero": 1,
+                   "players": [{"name": "Mongo Teste"}]})
+check("MongoDB (mock): sala salva na coleção salas_poker",
+      [s["code"] for s in mongo.listar_salas()] == ["ABC123"])
+mongo.apagar_sala("ABC123")
+check("MongoDB (mock): sala apagada sai da coleção",
+      mongo.listar_salas() == [])
 banco.reiniciar_banco()
 
 # ------------------------------------------------- R$ 3,00 e com/sem casa
@@ -2067,5 +2078,62 @@ check("Chat sobe acima do teclado (visualViewport), editor visível",
       and "--vv-altura" in _mesa_js
       and "body.teclado-aberto .painel-chat-flutuante" in _css
       and "height:calc(var(--vv-altura) - 16px)" in _css)
+
+# Salas salvas no banco: deploy/reinício não apaga a sala.
+# Cria sala, inicia a mão, simula o reinício (memória zerada) e a
+# sala tem que voltar com mesmo código, jogadores, pilha e mão.
+_rein = app.test_client()
+assert _rein.post("/api/conta/registrar", json={
+    "nome": "Reinício", "usuario": "reinicio@familia.com",
+    "senha": "segredo123", "avatar": "avatar-03"}).status_code == 201
+_sala_rein = _rein.post("/api/criar-sala", json={}).get_json()
+_code_rein, _id_rein = _sala_rein["code"], _sala_rein["player_id"]
+_rein.post("/api/chat", json={"code": _code_rein,
+                              "player_id": _id_rein,
+                              "text": "não some, sala!"})
+_estado_rein = _rein.post("/api/iniciar", json={
+    "code": _code_rein, "player_id": _id_rein}).get_json()
+_room_rein = jogo.ROOMS[_code_rein]
+_eu_rein = jogo.find_player(_room_rein, _id_rein)
+_foto_rein = {"hand_no": _room_rein["hand_no"],
+              "street": _room_rein["street"],
+              "cartas": list(_eu_rein["cards"]),
+              "pilha": _eu_rein["chips"],
+              "jogadores": [p["id"] for p in _room_rein["players"]]}
+check("sala salva no banco a cada mudança (tempo real)",
+      any(s.get("code") == _code_rein
+          for s in banco.get_banco().listar_salas()))
+jogo.ROOMS.clear()                      # servidor caiu/reiniciou
+_voltaram = salas_salvas.restaurar(forcar=True)
+_room_rein = jogo.ROOMS.get(_code_rein) or {}
+_eu_rein = jogo.find_player(_room_rein, _id_rein) if _room_rein else None
+check("reinício: sala volta com código, jogadores, pilha e mão",
+      _voltaram >= 1 and _room_rein.get("code") == _code_rein
+      and _room_rein.get("hand_no") == _foto_rein["hand_no"]
+      and _room_rein.get("street") == _foto_rein["street"]
+      and [p["id"] for p in _room_rein["players"]]
+          == _foto_rein["jogadores"]
+      and _eu_rein is not None
+      and _eu_rein["cards"] == _foto_rein["cartas"]
+      and _eu_rein["chips"] == _foto_rein["pilha"]
+      and any(m.get("text") == "não some, sala!"
+              for m in _room_rein.get("chat", [])))
+_estado_rein = _rein.get(
+    f"/api/estado?code={_code_rein}&player_id={_id_rein}").get_json()
+check("reinício: jogador volta pra mesma mesa pelo estado",
+      _estado_rein.get("code") == _code_rein
+      and _estado_rein.get("hand_no") == _foto_rein["hand_no"])
+# sala que acabou (dono monta outra sozinho, entre mãos) sai do
+# banco também e não ressuscita no próximo reinício
+_sai = app.test_client()
+assert _sai.post("/api/conta/registrar", json={
+    "nome": "Saiu", "usuario": "saiu@familia.com",
+    "senha": "segredo123", "avatar": "avatar-04"}).status_code == 201
+_code_sai = _sai.post("/api/criar-sala", json={}).get_json()["code"]
+_sai.post("/api/criar-sala", json={})
+check("sala encerrada é apagada do banco, não ressuscita",
+      _code_sai not in jogo.ROOMS
+      and not any(s.get("code") == _code_sai
+                  for s in banco.get_banco().listar_salas()))
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
