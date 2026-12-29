@@ -29,9 +29,26 @@ function formatarCampo() {
 function pintarDepois() {
   if (!estadoSaque) return;
   const valor = lerValorBR(el("saque-valor").value);
-  const depois = Number.isFinite(valor) && valor > 0
-    ? Math.max(0, estadoSaque.total - valor) : estadoSaque.total;
-  el("saque-depois").textContent = fmtBRL(depois);
+  const linha = el("saque-depois-linha");
+  if (Number.isFinite(valor) && valor > 0) {
+    linha.textContent = "Depois do saque seu saldo fica " +
+      fmtBRL(Math.max(0, estadoSaque.total - valor)) + ".";
+    linha.classList.remove("oculto");
+  } else {
+    linha.textContent = "";
+    linha.classList.add("oculto");
+  }
+}
+function chavePixPareceValida(chave) {
+  const texto = String(chave || "").trim();
+  if (!texto || texto.includes("*")) return false;
+  // IP (ex.: 127.0.0.1 do preenchimento automático) NUNCA é chave Pix.
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(texto)) return false;
+  if (/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(texto)) return true;
+  if (texto.includes("@")) return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(texto);
+  const digitos = texto.replace(/\D/g, "");
+  return [10, 11, 12, 13, 14].includes(digitos.length)
+    && /^[+()\d\s.-]+$/.test(texto);
 }
 function mascararChaveLocal(chave) {
   const texto = String(chave || "").trim();
@@ -68,10 +85,6 @@ function pintarHistorico(historico) {
 
 function pintarEstado(estado) {
   estadoSaque = estado;
-  el("saque-total").textContent = fmtBRL(estado.total);
-  el("saque-disponivel").textContent = fmtBRL(estado.disponivel_saque);
-  el("saque-sala").textContent = estado.sala
-    ? "saldo que pode sair • sala " + estado.sala : "saldo que pode sair";
   const motivo = el("saque-motivo");
   motivo.textContent = estado.motivo || "";
   motivo.classList.toggle("oculto", !estado.motivo);
@@ -80,7 +93,13 @@ function pintarEstado(estado) {
   el("saque-valor").disabled = !estado.pode_sacar;
   el("saque-chave-pix").disabled = !estado.pode_sacar;
   const salva = estado.chave_pix?.chave_pix_mascarada || "";
-  if (salva && !chaveEditada) el("saque-chave-pix").value = salva;
+  // Campo SEMPRE vazio: nada de preenchimento automático (127.0.0.1)
+  // nem máscara dentro do campo. Chave cadastrada vai só no aviso.
+  if (!chaveEditada) el("saque-chave-pix").value = "";
+  el("saque-chave-ajuda").textContent = salva
+    ? "Chave cadastrada: " + salva +
+      ". Deixe o campo vazio para usar ela, ou digite uma nova."
+    : "A chave fica cadastrada na sua conta só mascarada.";
   const voltar = el("saque-voltar-mesa");
   if (estado.sala) {
     voltar.href = "/mesa/" + estado.sala;
@@ -94,9 +113,14 @@ function pintarEstado(estado) {
     window.CONTA = estado.conta;
     pintarMeuAvatar();
   }
-  if (estado.carteira) {
-    atualizarCarteiraTopo(estado.carteira.saldo_carteira_centavos);
-    if (typeof pintarCarteira === "function") pintarCarteira(estado.carteira);
+  // Um saldo só, cai na hora nos dois lugares, sem recarregar:
+  // topo e Carteira recebem o total que o servidor devolveu.
+  atualizarSaldoTopo(estado.total);
+  atualizarCarteiraTopo(estado.total);
+  if (estado.carteira && typeof pintarCarteira === "function") {
+    pintarCarteira(estado.carteira);
+    atualizarSaldoTopo(estado.total);
+    atualizarCarteiraTopo(estado.total);
   }
   if (typeof atualizarPainelCompra === "function") atualizarPainelCompra();
 }
@@ -117,9 +141,17 @@ async function carregarEstado() {
 
 function pedirConfirmacao(pedido) {
   const chave = el("saque-chave-pix").value.trim();
-  if (!chave) {
+  const salva = estadoSaque.chave_pix?.chave_pix_mascarada || "";
+  if (!chave && !salva) {
     el("erro-saque").textContent =
       "Cadastre sua chave Pix para receber o saque.";
+    el("saque-chave-pix").focus();
+    return;
+  }
+  if (chave && !chavePixPareceValida(chave)) {
+    el("erro-saque").textContent =
+      "Chave Pix inválida. Digite CPF, CNPJ, e-mail, telefone " +
+      "com DDD ou chave aleatória.";
     el("saque-chave-pix").focus();
     return;
   }
@@ -128,7 +160,7 @@ function pedirConfirmacao(pedido) {
   el("modal-saque-titulo").textContent = "Confirmar saque Pix";
   el("modal-saque-texto").textContent =
     `Você vai sacar ${fmtBRL(valor)} para a chave ` +
-    `${mascararChaveLocal(chave)}. Sacou, saiu: seu saldo vai de ` +
+    `${chave ? mascararChaveLocal(chave) : salva}. Sacou, saiu: seu saldo vai de ` +
     `${fmtBRL(estadoSaque.total)} para ${fmtBRL(estadoSaque.total - valor)}. ` +
     `Confirmação simulada, sem transferência real.`;
   el("modal-saque-confirmar").textContent = "Confirmar saque";
@@ -150,7 +182,9 @@ async function confirmarSaque() {
     pintarEstado(estado);
     sucesso.textContent = estado.mensagem || "Saque Pix confirmado.";
     sucesso.classList.remove("oculto");
+    sucesso.scrollIntoView({ behavior: "smooth", block: "center" });
     el("saque-valor").value = "";
+    el("saque-chave-pix").value = "";
     pintarDepois();
     somCurto(1174);
   } catch (err) {
@@ -169,8 +203,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   el("saque-valor").addEventListener("blur", formatarCampo);
   el("saque-valor").addEventListener("input", pintarDepois);
   el("saque-chave-pix").addEventListener("input", () => { chaveEditada = true; });
+  // readonly até tocar: navegador não preenche sozinho (127.0.0.1).
+  el("saque-chave-pix").value = "";
   el("saque-chave-pix").addEventListener("focus", (e) => {
-    if (e.target.value.includes("*")) e.target.select();
+    e.target.removeAttribute("readonly");
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(e.target.value.trim())) {
+      e.target.value = "";
+    }
   });
   document.querySelectorAll("[data-saque-atalho]").forEach((btn) =>
     btn.addEventListener("click", () => {
