@@ -905,7 +905,7 @@ html.modo-computador .menu-celular{display:none!important}
 .fichas-variacao:empty{display:none}
 .fichas-variacao.sobe,.fichas-resultado.sobe{color:#7dffb0}
 .fichas-variacao.desce,.fichas-resultado.desce{color:#ff9a9a}
-.fichas-grade{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;
+.fichas-grade{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
   text-align:center}
 .fichas-grade>div{background:#00000055;border:1px solid #ffffff22;
   border-radius:12px;padding:8px 4px}
@@ -2312,4 +2312,39 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
   .perfil-card{grid-template-columns:64px minmax(0,1fr)}
   .perfil-nome{font-size:1.25rem}
   .perfil-usuario{font-size:.92rem}
+}
+
+/* Mesa largura toda (print 29/12/2026): painel Meu saldo tem 4
+   valores — grade de 4 colunas iguais, sem coluna vazia sobrando
+   na direita e sem margem reservada pro chat espremendo tudo.
+   Textos legíveis no celular e no desktop, sem overflow. */
+#mesa-wrap,#mesa-wrap>*{min-width:0;max-width:100%}
+#mesa-wrap .painel-fichas{width:100%;box-sizing:border-box}
+#mesa-wrap .fichas-grade{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;width:100%}
+#mesa-wrap .fichas-grade>div{min-width:0;padding:9px 4px}
+#mesa-wrap .fichas-grade .fichas-total{grid-column:auto}
+#mesa-wrap .fichas-grade small{font-size:.72rem;line-height:1.2;min-height:0;white-space:nowrap}
+#mesa-wrap .fichas-grade strong{font-size:1.08rem;line-height:1.25;white-space:nowrap}
+#mesa-wrap .escolha-casa{width:100%;box-sizing:border-box}
+#mesa-wrap .escolha-casa button{min-width:0}
+@media(max-width:760px) and (orientation:portrait),
+       (orientation:landscape) and (max-height:520px) and (max-width:1024px){
+  html:not(.modo-computador) #mesa-wrap .painel-fichas,
+  html:not(.modo-computador) #mesa-wrap .controles{
+    margin-left:0;margin-right:0;width:100%;box-sizing:border-box}
+  html:not(.modo-computador) #mesa-wrap #btn-iniciar{
+    margin-left:0;margin-right:0;width:100%;box-sizing:border-box}
+  html:not(.modo-computador) #mesa-wrap .fichas-grade{
+    grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  html:not(.modo-computador) #mesa-wrap .fichas-grade>div{padding:7px 2px}
+  html:not(.modo-computador) #mesa-wrap .fichas-grade small{font-size:.68rem}
+  html:not(.modo-computador) #mesa-wrap .fichas-grade strong{font-size:1rem}
+  html:not(.modo-computador) #mesa-wrap .fichas-titulo{font-size:.95rem}
+  html:not(.modo-computador) #mesa-wrap .resultado-faixa{font-size:.95rem;line-height:1.35}
+  html:not(.modo-computador) #mesa-wrap .sala-info{width:100%;box-sizing:border-box}
+}
+@media(max-width:380px){
+  html:not(.modo-computador) #mesa-wrap .fichas-grade{gap:4px}
+  html:not(.modo-computador) #mesa-wrap .fichas-grade small{font-size:.62rem}
+  html:not(.modo-computador) #mesa-wrap .fichas-grade strong{font-size:.92rem}
 }
