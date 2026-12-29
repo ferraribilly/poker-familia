@@ -5,32 +5,18 @@
   <h2 id="titulo-saque"><svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg> Sacar via Pix</h2>
   <p>Saque seu saldo para a sua chave Pix. <strong>Sacou, saiu:</strong> o valor diminui do seu saldo na hora. Confirmação simulada, sem transferência real.</p>
 
-  <div class="saque-saldos">
-    <div class="saque-saldo total">
-      <small>Seu saldo</small>
-      <strong><span id="saque-total">…</span> <svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg></strong>
-      <span>um saldo só</span>
-    </div>
-    <div class="saque-saldo guardado">
-      <small>Disponível para saque</small>
-      <strong><span id="saque-disponivel">…</span> <svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg></strong>
-      <span id="saque-sala">saldo que pode sair</span>
-    </div>
-    <div class="saque-saldo">
-      <small>Saldo depois do saque</small>
-      <strong><span id="saque-depois">…</span> <svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg></strong>
-      <span>confira antes de confirmar</span>
-    </div>
-  </div>
+  <p id="saque-depois-linha" class="saque-depois-linha oculto" role="status"></p>
 
   <p id="saque-motivo" class="saque-motivo oculto" role="status"></p>
 
   <label class="saque-valor-label" for="saque-chave-pix">Chave Pix para receber
-    <input id="saque-chave-pix" type="text" autocomplete="off" autocapitalize="none"
-           placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"
+    <input id="saque-chave-pix" name="chave-pix-destino" type="text" value=""
+           autocomplete="off" autocapitalize="none" autocorrect="off"
+           spellcheck="false" readonly data-lpignore="true" data-1p-ignore
+           placeholder="Digite sua chave Pix: CPF, e-mail, telefone..."
            aria-describedby="saque-chave-ajuda">
   </label>
-  <p id="saque-chave-ajuda" class="texto">A chave fica cadastrada na sua conta só mascarada. Para trocar, apague e digite a nova inteira.</p>
+  <p id="saque-chave-ajuda" class="texto">A chave fica cadastrada na sua conta só mascarada.</p>
 
   <label class="saque-valor-label" for="saque-valor">Valor do saque
     <input id="saque-valor" inputmode="numeric" autocomplete="off"
