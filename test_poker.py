@@ -510,6 +510,48 @@ room["players"][1]["cards"] = ["Ah", "Ac"]
 check("robô não vê carta dos outros",
       jogo.bot_strength(room, room["players"][0]) == forca1)
 
+# robôs mais difíceis: equidade de verdade, fold ruim, valor com mão forte
+room = nova_mesa([10000, 10000, 10000])
+for p in room["players"]:
+    p["is_bot"] = True
+    p["folded"] = False
+    p["cards"] = ["back", "back"]
+room["players"][0]["cards"] = ["As", "Ah"]
+forca_aa = jogo.bot_strength(room, room["players"][0])
+room["players"][0]["cards"] = ["7s", "2d"]
+check("equidade: AA bem acima de 72o pré-flop",
+      forca_aa > 0.55
+      and jogo.bot_strength(room, room["players"][0]) < 0.25)
+# 72o enfrentando aposta grande no flop seco: desiste (pot odds)
+room["street"] = "flop"
+room["community"] = ["As", "Kd", "Qc"]
+room["current_bet"] = 2000
+room["min_raise"] = 2000
+room["turn"] = 0
+room["players"][1]["bet"] = 2000
+room["players"][1]["total_bet"] = 2000
+jogo.bot_act(room)
+check("robô desiste de mão ruim enfrentando aposta grande",
+      room["players"][0]["folded"])
+# trinca de ases sem aposta: aposta por valor (seed fixa p/ determinismo)
+import random as _rnd_robo
+room = nova_mesa([10000, 10000, 10000])
+for p in room["players"]:
+    p["is_bot"] = True
+    p["folded"] = False
+    p["cards"] = ["back", "back"]
+    p["acted"] = True
+room["players"][0]["cards"] = ["As", "Ah"]
+room["players"][0]["acted"] = False
+room["street"] = "flop"
+room["community"] = ["Ad", "7c", "2s"]
+room["current_bet"] = 0
+room["turn"] = 0
+_rnd_robo.seed(3)
+jogo.bot_act(room)
+check("robô aposta por valor com trinca",
+      room["players"][0]["bet"] >= jogo.BIG_BLIND)
+
 # conservação de saldo numa mão inteira com ações variadas
 import random as _random
 _random.seed(7)
