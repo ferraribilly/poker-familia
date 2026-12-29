@@ -11,6 +11,7 @@ destaque SUA VEZ, música liga/desliga, PWA e camada MongoDB com mock.
 Rode:  python test_poker.py     (não precisa de MongoDB de verdade)
 """
 import io
+import pathlib
 import json
 import os
 import tempfile
@@ -926,9 +927,16 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v36-cartas-visiveis" in sw.data
+      sw.status_code == 200 and b"poker-v37-cartas-toque-rua" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
+_mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
+check("toque nas minhas cartas amplia e volta (classe preservada)",
+      "minhasCartasAmpliadas" in _mesa_js and "ampliadas" in _mesa_js
+      and "alternarMinhasCartas" in _mesa_js)
+check("rua abre na hora: polling 450ms + conferência após ação",
+      "setInterval(atualizar, 450)" in _mesa_js
+      and "conferirRuaJa" in _mesa_js)
 check("ícones do PWA respondem",
       anon.get("/static/icons/icon-192.png").status_code == 200
       and anon.get("/static/icons/icon-512.png").status_code == 200
@@ -1030,7 +1038,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v36-cartas-visiveis" in sw.get_data(as_text=True))
+      and "poker-v37-cartas-toque-rua" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
