@@ -471,6 +471,8 @@ def chave_pix_valida(chave):
     texto = " ".join(str(chave or "").split()).strip()
     if not texto or "*" in texto:
         return None, ""
+    if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", texto):
+        return None, ""  # IP nunca é chave Pix (ex.: 127.0.0.1)
     if re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
                     r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", texto):
         return "aleatoria", f"****-****-{texto[-4:].lower()}"
