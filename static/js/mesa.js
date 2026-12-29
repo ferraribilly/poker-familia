@@ -582,7 +582,9 @@ function desenhar(estado) {
     <div class="chat-msg">
       <span class="chat-avatar">${avatarHtml({ nome: m.name, avatar: m.avatar, foto: m.foto })}</span>
       <span class="chat-texto"><strong>${escapar(m.name)}</strong>
-      <time>${horaDe(m.hora)}</time><br>${escapar(m.text)}</span>
+      <time>${horaDe(m.hora)}</time><br>${m.audio_url
+        ? `<audio class="chat-audio-player" controls preload="none" src="${escapar(m.audio_url)}"></audio><small>Áudio ${Number(m.duracao) || 1}s</small>`
+        : escapar(m.text)}</span>
     </div>`).join("")
     || `<p class="chat-vazio">Nenhuma mensagem ainda. Escreva sua mensagem.</p>`);
   const seloChat = document.getElementById("chat-nao-lidas");
@@ -777,5 +779,57 @@ document.addEventListener("DOMContentLoaded", async () => {
       const lista = document.getElementById("chat-mensagens");
       lista.scrollTop = lista.scrollHeight;
     } catch (err) { erro.textContent = err.message; }
+  });
+
+  // Áudio no chat: grava no aparelho e sobe pro Cloudinary pelo
+  // servidor. Sem Cloudinary, aviso discreto e chat segue texto.
+  const btnAudio = document.getElementById("btn-chat-audio");
+  const statusAudio = document.getElementById("chat-audio-status");
+  let gravador = null, pedacos = [], inicioGravacao = 0, timerAudio = null;
+  const pararGravacao = () => { if (gravador && gravador.state !== "inactive") gravador.stop(); };
+  btnAudio?.addEventListener("click", async () => {
+    if (gravador && gravador.state === "recording") { pararGravacao(); return; }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      statusAudio.textContent = "Este aparelho não grava áudio no navegador.";
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      pedacos = []; inicioGravacao = Date.now();
+      gravador = new MediaRecorder(stream);
+      gravador.addEventListener("dataavailable", (e) => { if (e.data.size) pedacos.push(e.data); });
+      gravador.addEventListener("stop", async () => {
+        clearTimeout(timerAudio);
+        stream.getTracks().forEach((t) => t.stop());
+        btnAudio.classList.remove("gravando");
+        btnAudio.setAttribute("aria-pressed", "false");
+        btnAudio.setAttribute("aria-label", "Gravar áudio");
+        const duracao = Math.max(1, Math.round((Date.now() - inicioGravacao) / 1000));
+        const tipo = gravador.mimeType || "audio/webm";
+        const blob = new Blob(pedacos, { type: tipo });
+        if (!blob.size) { statusAudio.textContent = "Áudio vazio, tente de novo."; return; }
+        statusAudio.textContent = "Enviando áudio…";
+        const form = new FormData();
+        form.append("code", codigo); form.append("player_id", meuId);
+        form.append("duracao", String(duracao));
+        form.append("audio", blob, "audio." + (tipo.includes("mp4") ? "m4a" : "webm"));
+        try {
+          const resp = await fetch("/api/chat/audio", { method: "POST", body: form });
+          const dados = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(dados.error || "Não consegui enviar o áudio.");
+          desenhar(dados); statusAudio.textContent = "";
+          const lista = document.getElementById("chat-mensagens");
+          lista.scrollTop = lista.scrollHeight;
+        } catch (err) { statusAudio.textContent = err.message; }
+      });
+      gravador.start();
+      btnAudio.classList.add("gravando");
+      btnAudio.setAttribute("aria-pressed", "true");
+      btnAudio.setAttribute("aria-label", "Parar e enviar áudio");
+      statusAudio.textContent = "Gravando… toque no microfone pra enviar (máx. 60s).";
+      timerAudio = setTimeout(pararGravacao, 60000);
+    } catch {
+      statusAudio.textContent = "Microfone não liberado neste aparelho.";
+    }
   });
 });
