@@ -111,7 +111,8 @@ catalogo = william.get("/api/loja/catalogo").get_json()
 tabela = [(f["id"], f["preco_centavos"], f["fichas"])
           for f in catalogo["fichas"]]
 check("catálogo é pacote de saldo em R$ (paga X, recebe X)",
-      tabela == [("saldo-10", 1000, 1000), ("saldo-20", 2000, 2000),
+      tabela == [("saldo-3", 300, 300), ("saldo-10", 1000, 1000),
+                 ("saldo-20", 2000, 2000),
                  ("saldo-50", 5000, 5000), ("saldo-100", 10000, 10000)]
       and catalogo["carteira"]["saldo_carteira_centavos"] == 1000)
 html_loja = william.get("/carteira").get_data(as_text=True)  # compra é seção da Carteira
@@ -121,10 +122,10 @@ check("seção de compra da carteira sem cosméticos", "cosmét" not in html_loj
 check("compra limpa, sem aviso repetido e com carteira",
       "simulação" not in html_loja_min and "fictíci" not in html_loja_min and "carteira" in html_loja_min
       and "Comprar saldo" in html_loja and "R$ 10,00" in html_loja)
-check("compra só 4 botões compactos R$10/20/50/100",
+check("compra só 5 botões compactos R$3/10/20/50/100",
       "Carregando pacotes" not in html_loja
       and all(f'data-comprar-valor="{c}"' in html_loja for c in
-              ("saldo-10", "saldo-20", "saldo-50", "saldo-100"))
+              ("saldo-3", "saldo-10", "saldo-20", "saldo-50", "saldo-100"))
       and "saldo-250" not in html_loja and "saldo-500" not in html_loja
       and "ficha-card" not in html_loja
       and "saldo cai" in html_loja and "Abastecer" not in html_loja
@@ -1268,5 +1269,30 @@ check("MongoDB (mock): admin_poker e auditoria_admin",
       mongo.buscar_admin()["senha_hash"] == "bb"
       and mongo.listar_auditoria(5)[0]["acao"] == "teste")
 banco.reiniciar_banco()
+
+# ------------------------------------------------- R$ 3,00 e com/sem casa
+from servidor.configuracao import PACOTES_SALDO
+check("depósito de R$ 3,00 existe junto dos outros valores",
+      [x["preco_centavos"] for x in PACOTES_SALDO] == [300, 1000, 2000, 5000, 10000])
+sala_sc, host_sc = jogo.make_room("Solo", 1000, usuario="solo@teste",
+                                  com_casa=False)
+check("só jogadores: 1 pessoa não inicia e robô não entra",
+      jogo.start_hand(sala_sc) is not None
+      and len(sala_sc["players"]) == 1
+      and not any(x["is_bot"] for x in sala_sc["players"]))
+sala_sc["players"].append(jogo.make_player("Amigo", chips=1000,
+                                           usuario="amigo@teste"))
+check("só jogadores: 2 pessoas jogam sem nenhum robô",
+      jogo.start_hand(sala_sc) is None
+      and len(sala_sc["players"]) == 2
+      and not any(x["is_bot"] for x in sala_sc["players"]))
+jogo.ROOMS.pop(sala_sc["code"], None)
+sala_cc, _ = jogo.make_room("Casa", 1000, usuario="casa@teste",
+                            com_casa=True)
+check("com a casa: robôs completam a mesa",
+      jogo.start_hand(sala_cc) is None
+      and len(sala_cc["players"]) == 6
+      and sum(1 for x in sala_cc["players"] if x["is_bot"]) == 5)
+jogo.ROOMS.pop(sala_cc["code"], None)
 
 print(f"\n{ok} verificações OK")
