@@ -927,7 +927,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v37-cartas-toque-rua" in sw.data
+      sw.status_code == 200 and b"poker-v38-audio-lado-live" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1038,7 +1038,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v37-cartas-toque-rua" in sw.get_data(as_text=True))
+      and "poker-v38-audio-lado-live" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2041,11 +2041,18 @@ _mesa_js = open("static/js/mesa.js", encoding="utf-8").read()
 check("Pull-to-refresh fora de TODAS as telas, rolagem preservada",
       "html,body{overscroll-behavior-y:none}" in _css
       and "html:has(#mesa-wrap),body:has(#mesa-wrap)" not in _css)
-check("Áudio chat: botão microfone, gravar e tocar na mesa",
-      'id="btn-chat-audio"' in _mesa_html
+check("Áudio ao lado do Live: gravar fora do chat e botãozinho pra ouvir",
+      'class="mesa-acoes-flutuantes"' in _mesa_html
+      and _mesa_html.index('id="btn-chat-audio"')
+          < _mesa_html.index('id="btn-live-flutuante"')
+      and _mesa_html.index('id="btn-chat-audio"')
+          < _mesa_html.index('id="painel-chat"')
       and "MediaRecorder" in _mesa_js
       and "/api/chat/audio" in _mesa_js
-      and "chat-audio-player" in _mesa_js)
+      and "chat-audio-ouvir" in _mesa_js
+      and "data-audio-url" in _mesa_js
+      and ".mesa-acoes-flutuantes" in _css
+      and ".audio-flutuante" in _css)
 
 check("Minhas cartas na frente do centro/pote em todas as ruas",
       "#assentos .assento.eu{z-index:10}" in _css
