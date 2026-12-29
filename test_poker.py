@@ -1743,6 +1743,9 @@ check("MP teste: corpo leva notification_url exata, device e valor",
       corpo_mp["notification_url"]
       == "https://wfsvp.onrender.com/checkout_trasparente/notificacoes"
       and corpo_mp["transaction_amount"] == 10.0
+      and corpo_mp["description"] == "Cartão Passaporte R$ 10,00"
+      and corpo_mp["additional_info"]["items"][0]["title"]
+          == "Cartão Passaporte R$ 10,00"
       and corpo_mp["payment_method_id"] == "pix"
       and _mp_criados[-1]["device_id"] == "device-teste-123"
       and dados_pix["back_urls"]["success"].endswith(
