@@ -9,7 +9,7 @@
     <div class="avatar-grande" data-meu-avatar></div>
     <div class="perfil-info">
       <strong class="perfil-nome">{{ conta.nome }}</strong>
-      <div class="texto">{{ conta.usuario }}</div>
+      <div class="texto perfil-usuario" title="{{ conta.usuario }}">{{ conta.usuario }}</div>
       <div class="nivel-linha"><span id="nivel-perfil" class="nivel-selo"><svg class="icone" aria-hidden="true"><use href="#i-star"></use></svg> Nível 1</span>
         <span id="titulo-perfil" class="titulo-jogador">Estreante</span></div>
       <div class="xp-barra"><div id="xp-preenchimento-perfil"></div></div>
@@ -36,7 +36,7 @@
          aria-label="Avatares prontos"></div>
     <input type="hidden" id="perfil-avatar" name="avatar" value="{{ conta.perfil.avatar }}">
     <label>Nome de jogador
-      <input id="perfil-nome" name="nome" maxlength="24" value="{{ conta.nome }}">
+      <input id="perfil-nome" name="nome" maxlength="40" value="{{ conta.nome }}">
     </label>
     <p id="erro-perfil" class="erro" role="alert"></p>
     <button class="btn-grande verde" type="submit">Salvar perfil</button>
