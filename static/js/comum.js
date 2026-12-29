@@ -567,11 +567,24 @@ async function instalarApp() {
   }
 }
 window.instalarApp = instalarApp;
+/* Registra já (sem esperar o load): o saque pode acontecer
+   antes do SW ficar ativo e getRegistration voltava vazio,
+   derrubando a notificação no celular. */
+let registroSW = null;
 if ("serviceWorker" in navigator && window.isSecureContext) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js", { scope: "/" })
-      .then((reg) => reg.update()).catch(() => {});
-  });
+  registroSW = navigator.serviceWorker.register("/sw.js", { scope: "/" })
+    .then((reg) => { reg.update().catch(() => {}); return reg; })
+    .catch(() => null);
+}
+async function swPronto() {
+  if (!("serviceWorker" in navigator)) return null;
+  try {
+    const pronto = navigator.serviceWorker.ready;
+    const limite = new Promise((r) => setTimeout(() => r(null), 4000));
+    return (await Promise.race([pronto, limite]))
+      || (registroSW ? await registroSW : null)
+      || await navigator.serviceWorker.getRegistration("/");
+  } catch { return null; }
 }
 
 /* ---------- notificações push do aparelho ----------
@@ -597,7 +610,11 @@ async function ativarNotificacoes() {
     catch { permissao = Notification.permission; }
   }
   if (permissao === "granted") {
-    toast("Notificações ativadas. Você será avisado quando sacar.");
+    const ok = await mostrarNotificacao("Notificações ativadas",
+      "Quando sacar, chega só o valor e o ID do saque.",
+      "poker-notificacoes-teste");
+    toast(ok ? "Notificações ativadas. Você será avisado quando sacar."
+      : "Permissão dada, mas o aparelho não mostrou a notificação. Confira as notificações do navegador/app nas configurações do celular.");
   } else if (permissao === "denied") {
     toast("Notificações bloqueadas no navegador. O aviso do saque continua na tela.");
   }
@@ -614,8 +631,9 @@ function pintarBotaoNotificacoes() {
     default: "Ativar notificações",
     "sem-suporte": "Notificações não suportadas neste navegador",
   };
-  btn.textContent = rotulos[estado] || rotulos.default;
-  btn.disabled = estado !== "default";
+  btn.textContent = estado === "granted"
+    ? "Notificações ativadas — testar" : (rotulos[estado] || rotulos.default);
+  btn.disabled = estado === "denied" || estado === "sem-suporte";
   const ajuda = document.getElementById("notificacoes-config-ajuda");
   if (ajuda) {
     ajuda.textContent = estado === "granted"
@@ -625,33 +643,55 @@ function pintarBotaoNotificacoes() {
         : "Ative para receber uma notificação quando sacar via Pix, só com o valor e o ID do saque.";
   }
 }
+/* Mostra notificação pelo service worker (no celular,
+   new Notification() é proibido e falhava em silêncio).
+   Espera o SW ficar ativo de verdade antes de desistir. */
+async function mostrarNotificacao(titulo, corpo, tag) {
+  const opcoes = {
+    body: corpo,
+    icon: "/static/icons/pix-192.png",
+    badge: "/static/icons/pix-192.png",
+    tag,
+    renotify: true,
+    vibrate: [120, 60, 120],
+    data: { url: "/carteira" },
+  };
+  try {
+    const registro = await swPronto();
+    if (registro && registro.showNotification) {
+      await registro.showNotification(titulo, opcoes);
+      return true;
+    }
+  } catch { /* tenta o caminho de computador abaixo */ }
+  try { new Notification(titulo, opcoes); return true; }
+  catch { return false; }
+}
 /* Dispara a notificação do saque: SÓ valor + ID, mais nada.
    Devolve true se notificou; false = permissão negada/sem
    suporte, e quem chamou mantém o aviso na tela. */
 async function notificarSaque(valorCentavos, saqueId) {
   if (estadoNotificacoes() !== "granted" || !saqueId) return false;
-  const titulo = fmtBRL(valorCentavos);
-  const opcoes = {
-    body: `ID: ${saqueId}`,
-    icon: "/static/icons/pix-192.png",
-    badge: "/static/icons/pix-192.png",
-    tag: `poker-saque-${saqueId}`,
-    data: { url: "/carteira" },
+  return mostrarNotificacao(fmtBRL(valorCentavos),
+    `ID: ${saqueId}`, `poker-saque-${saqueId}`);
+}
+/* Ao entrar, já pede a permissão no começo: navegadores
+   exigem gesto, então arma no primeiro toque/clique da
+   sessão. Negado ou já concedido: nunca repete o pedido;
+   o botão em Configurações continua sendo o caminho. */
+function pedirNotificacoesAoEntrar() {
+  if (estadoNotificacoes() !== "default") return;
+  if (sessionStorage.getItem("poker-notif-pedida")) return;
+  const pedir = () => {
+    sessionStorage.setItem("poker-notif-pedida", "1");
+    ativarNotificacoes();
   };
-  try {
-    const registro = "serviceWorker" in navigator
-      ? await navigator.serviceWorker.getRegistration("/") : null;
-    if (registro && registro.showNotification) {
-      await registro.showNotification(titulo, opcoes);
-    } else {
-      new Notification(titulo, opcoes);
-    }
-    return true;
-  } catch { return false; }
+  window.addEventListener("pointerdown", pedir, { once: true });
+  window.addEventListener("keydown", pedir, { once: true });
 }
 window.ativarNotificacoes = ativarNotificacoes;
 window.notificarSaque = notificarSaque;
 window.estadoNotificacoes = estadoNotificacoes;
+window.pedirNotificacoesAoEntrar = pedirNotificacoesAoEntrar;
 
 /* ---------- sair da conta ---------- */
 async function sairDaConta() {
@@ -681,6 +721,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#btn-sair-conta")?.addEventListener("click", sairDaConta);
   pintarBotaoNotificacoes();
   $("#btn-notificacoes-config")?.addEventListener("click", ativarNotificacoes);
+  if (window.CONTA) pedirNotificacoesAoEntrar();
   if (!Prefs.ler().animacao) document.body.classList.add("sem-animacao");
   if (window.CONTA) {
     consultarSaldoTempoReal();
