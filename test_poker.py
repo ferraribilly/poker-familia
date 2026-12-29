@@ -926,7 +926,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v31-push-so-valor-id" in sw.data
+      sw.status_code == 200 and b"poker-v32-push-confiavel" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -1030,7 +1030,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v31-push-so-valor-id" in sw.get_data(as_text=True))
+      and "poker-v32-push-confiavel" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1632,14 +1632,24 @@ check("push saque: pede permissão só no botão e respeita negado",
       and "estadoNotificacoes" in _comum_js)
 check("push saque: notificação só com valor + ID, mais nada",
       "notificarSaque(valorSacado, saque.id)" in _saque_js
-      and "const titulo = fmtBRL(valorCentavos);" in _comum_js
-      and "body: `ID: ${saqueId}`" in _comum_js
+      and "mostrarNotificacao(fmtBRL(valorCentavos)" in _comum_js
+      and "`ID: ${saqueId}`" in _comum_js
       and "Saldo depois:" not in _comum_js
       and "Saque Pix confirmado" not in _comum_js
       and "valor e o saldo depois" not in _comum_js
       and "valor e o saldo depois" not in _cfg_html)
 check("push saque: permissão negada mantém aviso na tela",
       "Notificações bloqueadas" in _saque_js)
+check("push saque: SW registra já e espera ficar ativo (sem getRegistration vazio)",
+      "navigator.serviceWorker.ready" in _comum_js
+      and "registroSW" in _comum_js
+      and 'addEventListener("load"' not in _comum_js.split("registroSW")[0][-200:])
+check("push saque: ao entrar pede permissão no primeiro toque, sem repetir negado",
+      "pedirNotificacoesAoEntrar" in _comum_js
+      and "poker-notif-pedida" in _comum_js
+      and 'estadoNotificacoes() !== "default"' in _comum_js)
+check("push saque: sem VAPID/variável de ambiente para notificar no aparelho",
+      "VAPID" not in _comum_js and "pushManager.subscribe" not in _comum_js)
 check("push saque: service worker mostra push e clique abre Carteira",
       'addEventListener("push"' in _sw_js
       and 'addEventListener("notificationclick"' in _sw_js)
