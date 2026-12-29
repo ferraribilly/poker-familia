@@ -138,8 +138,12 @@ chave Pix do saque só mascarada, histórico de compras/saques Pix simulados e
 datas no modelo brasileiro), **`sessoes`** (só o hash do token),
 **`admin_poker`** (sessões do painel administrador; a senha vem
 só da variável de ambiente `POKER_SENHA_ADMIN`),
-**`sessoes_admin`** (só o hash do token do administrador) e
-**`auditoria_admin`** (cada ajuste do painel, com data e hora).
+**`sessoes_admin`** (só o hash do token do administrador),
+**`auditoria_admin`** (cada ajuste do painel, com data e hora) e
+**`salas_poker`** (foto de cada mesa/sala: código, jogadores, pilhas
+e mão em andamento — salva a cada mudança e restaurada na subida,
+para deploy/reinício não apagar as salas; sem `MONGO_URI`, o
+equivalente fica no JSON local).
 Sem `MONGO_URI`, a demonstração local guarda o equivalente em
 `data/contas.json`, na chave `carteira_poker`, com aviso na tela.
 Nenhuma credencial fica no código nem no zip: tudo vem de variáveis
@@ -241,6 +245,7 @@ poker-familia-servidor/
 │   ├── mercadopago.py      Mercado Pago modo teste (token só do ambiente)
 │   ├── contas.py           Registro, login, sessão, perfil e foto de perfil
 │   ├── jogo.py             Motor do Texas Hold'em: baralho, mãos, salas, robôs
+│   ├── salas_salvas.py     Salas salvas no banco: deploy não apaga as mesas
 │   ├── admin.py            Painel administrador (/admin): senha, ajustes, auditoria
 │   ├── rotas_paginas.py    Uma rota para cada tela (com trava de login)
 │   └── rotas_api.py        Rotas /api/... (conta, loja, saque, mesas, chat)
