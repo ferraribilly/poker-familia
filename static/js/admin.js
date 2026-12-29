@@ -77,33 +77,56 @@ if (caixaJogadores) {
       </div>`).join("");
   }
 
-  function pintarJogadores() {
-    const busca = ($("#admin-busca").value || "").trim().toLowerCase();
-    const visiveis = jogadores.filter((j) =>
-      !busca || j.nome.toLowerCase().includes(busca)
-      || j.usuario.toLowerCase().includes(busca));
-    if (!visiveis.length) {
-      caixaJogadores.innerHTML =
-        `<p class="texto">Nenhum jogador encontrado.</p>`;
-      return;
-    }
-    caixaJogadores.innerHTML = visiveis.map((j) => `
-    <article class="admin-jogador ${j.bloqueada ? "bloqueado" : ""}"
-             data-usuario="${escapar(j.usuario)}">
-      <div class="admin-jogador-topo">
-        <span class="admin-avatar">${avatarHtml(j)}</span>
-        <div class="admin-jogador-info">
-          <strong>${escapar(j.nome)}</strong>
-          <small>${escapar(j.usuario)}</small>
-          <small>Última atividade: ${escapar(j.ultima_atividade_br)}
-            ${j.sala ? ` · na mesa ${escapar(j.sala)} (${escapar(j.fase)})` : ""}</small>
-        </div>
-        <span class="admin-estado ${j.bloqueada ? "vermelho" : "verde"}">
-          ${j.bloqueada ? "Bloqueada" : "Ativa"}</span>
+  let aberto = "";   // usuário do jogador com dados abertos
+
+  function linhaHistorico(item) {
+    const compra = item.tipo === "compra_saldo";
+    const valor = (item.valor_centavos >= 0 ? "+" : "−")
+      + fmtBRL(Math.abs(item.valor_centavos));
+    const extra = [
+      item.saque_id ? `ID ${item.saque_id}` : "",
+      item.chave_pix_mascarada ? `chave ${item.chave_pix_mascarada}` : "",
+      item.cpf_mascarado ? `CPF ${item.cpf_mascarado}` : "",
+      item.telefone_mascarado ? `tel. ${item.telefone_mascarado}` : "",
+    ].filter(Boolean).join(" · ");
+    return `<div class="admin-historico-item">
+      <span class="admin-historico-tipo ${compra ? "verde" : "vermelho"}">
+        ${compra ? "Compra" : "Saque Pix"}</span>
+      <div class="admin-historico-info">
+        <strong>${valor}</strong>
+        <small>${escapar(item.quando_br || "")}${extra ? " · " + escapar(extra) : ""}</small>
+      </div></div>`;
+  }
+
+  function detalhesJogador(j) {
+    const dados = [
+      ["Nome", j.nome], ["E-mail/usuário", j.usuario],
+      ["Saldo", fmtBRL(j.fichas)],
+      ["Estado", j.bloqueada ? "Bloqueada" : "Ativa"],
+      ["Cadastrado em", j.criada_em_br || "—"],
+      ["Última atividade", j.ultima_atividade_br || "—"],
+      ["Na mesa", j.sala ? `${j.sala} (${j.fase})` : "Não"],
+      ["CPF (mascarado)", j.cpf_mascarado || "Não cadastrado"],
+      ["Telefone (mascarado)", j.telefone_mascarado || "Não cadastrado"],
+      ["Chave Pix (mascarada)",
+       j.chave_pix_mascarada
+         ? `${j.chave_pix_mascarada}${j.chave_pix_tipo ? " (" + j.chave_pix_tipo + ")" : ""}`
+         : "Não cadastrada"],
+    ];
+    const historico = (j.historico || []).length
+      ? j.historico.map(linhaHistorico).join("")
+      : `<p class="texto">Nenhuma compra ou saque ainda.</p>`;
+    return `<div class="admin-detalhes">
+      <div class="admin-dados">${dados.map(([rotulo, valor]) => `
+        <div><small>${escapar(rotulo)}</small>
+        <strong>${escapar(String(valor))}</strong></div>`).join("")}
       </div>
-      <div class="admin-saldos">
-        <div><small>Saldo</small><strong>${fmtBRL(j.fichas)}</strong></div>
-      </div>
+      ${j.bloqueada && j.bloqueio_motivo ? `<div class="admin-bloqueio-motivo">
+        <strong>Motivo do bloqueio:</strong> ${escapar(j.bloqueio_motivo)}
+        ${j.bloqueio_em_br ? `<br><small>${escapar(j.bloqueio_em_br)}</small>` : ""}
+      </div>` : ""}
+      <h3>Histórico de compra e saque</h3>
+      <div class="admin-historico">${historico}</div>
       <div class="admin-ajuste">
         <label>Ajustar
           <select class="admin-campo">
@@ -120,16 +143,44 @@ if (caixaJogadores) {
         <button class="btn-mini dourado admin-aplicar" type="button">
           ${icone("check")} Aplicar ajuste</button>
       </div>
-      ${j.bloqueada && j.bloqueio_motivo ? `<div class="admin-bloqueio-motivo">
-        <strong>Motivo do bloqueio:</strong> ${escapar(j.bloqueio_motivo)}
-        ${j.bloqueio_em_br ? `<br><small>${escapar(j.bloqueio_em_br)}</small>` : ""}
-      </div>` : ""}
       <div class="admin-conta-acoes">
         <button class="btn-mini admin-bloquear" type="button">
           ${icone("lock")} ${j.bloqueada ? "Desbloquear conta" : "Bloquear conta"}</button>
         <button class="btn-mini admin-reset" type="button">
           ${icone("refresh")} Redefinir senha</button>
       </div>
+    </div>`;
+  }
+
+  function pintarJogadores() {
+    const busca = ($("#admin-busca").value || "").trim().toLowerCase();
+    const visiveis = jogadores.filter((j) =>
+      !busca || j.nome.toLowerCase().includes(busca)
+      || j.usuario.toLowerCase().includes(busca));
+    if (!visiveis.length) {
+      caixaJogadores.innerHTML = jogadores.length
+        ? `<p class="texto">Nenhum jogador encontrado para essa busca.</p>`
+        : `<p class="texto">Nenhum jogador cadastrado ainda.</p>`;
+      return;
+    }
+    caixaJogadores.innerHTML = visiveis.map((j) => `
+    <article class="admin-jogador ${j.bloqueada ? "bloqueado" : ""}"
+             data-usuario="${escapar(j.usuario)}">
+      <button class="admin-jogador-topo admin-abrir" type="button"
+              aria-expanded="${aberto === j.usuario}">
+        <span class="admin-avatar">${avatarHtml(j)}</span>
+        <span class="admin-jogador-info">
+          <strong>${escapar(j.nome)}</strong>
+          <small>${escapar(j.usuario)}</small>
+        </span>
+        <span class="admin-linha-saldo">
+          <small>Saldo</small><strong>${fmtBRL(j.fichas)}</strong>
+        </span>
+        <span class="admin-estado ${j.bloqueada ? "vermelho" : "verde"}">
+          ${j.bloqueada ? "Bloqueada" : "Ativa"}</span>
+        <span class="admin-seta" aria-hidden="true">${aberto === j.usuario ? "▴" : "▾"}</span>
+      </button>
+      ${aberto === j.usuario ? detalhesJogador(j) : ""}
     </article>`).join("");
   }
 
@@ -205,6 +256,11 @@ if (caixaJogadores) {
     if (!card) return;
     const jogador = jogadores.find((j) => j.usuario === card.dataset.usuario);
     if (!jogador) return;
+    if (e.target.closest(".admin-abrir")) {
+      aberto = aberto === jogador.usuario ? "" : jogador.usuario;
+      pintarJogadores();
+      return;
+    }
     if (e.target.closest(".admin-aplicar")) {
       const campo = card.querySelector(".admin-campo").value;
       const operacao = card.querySelector(".admin-operacao").value;
