@@ -599,8 +599,8 @@ async function notificarSaque(valorCentavos, saldoDepoisCentavos) {
   const titulo = "Saque Pix confirmado";
   const opcoes = {
     body: `Você sacou ${fmtBRL(valorCentavos)}. Saldo depois: ${fmtBRL(saldoDepoisCentavos)}.`,
-    icon: "/static/icons/icon-192.png",
-    badge: "/static/icons/icon-192.png",
+    icon: "/static/icons/pix-192.png",
+    badge: "/static/icons/pix-192.png",
     tag: "poker-saque",
     data: { url: "/carteira" },
   };
