@@ -137,9 +137,10 @@ function cartaHtml(carta) {
     <span class="canto baixo">${valor}<i>${naipe}</i></span></div>`;
 }
 
-/* Painel "Meu saldo" + saldo do topo ao vivo.
-   Apostar tira da pilha e põe no pote (total não muda); ganhar,
-   perder, comprar, bônus e sacar mexem no total/guardado na hora.
+/* Painel "Meu saldo" + saldo do topo vivo.
+   O topo mostra o DISPONÍVEL (pilha + fora da mesa, sem o apostado
+   no pote): apostou, desce na hora; ganhou, sobe; perdeu, fica
+   menor. O painel mantém o total com apostado separado.
    A variação mostra quanto a pilha mexeu desde a última atualização
    e, no fim da mão, o resultado líquido (+/-) fica em destaque. */
 let pilhaAnterior = null;
@@ -179,6 +180,7 @@ function desenharMinhasFichas(estado) {
   const f = estado.minhas_fichas || (eu ? {
     pilha: eu.chips, apostado_na_mao: eu.total_bet || 0,
     guardado_na_conta: 0, total: eu.chips + (eu.total_bet || 0),
+    disponivel: eu.chips,
     resultado_mao: eu.resultado_mao || 0,
     investido_mao: eu.investido_mao || 0, ganhou_mao: eu.won || 0,
   } : null);
@@ -193,7 +195,9 @@ function desenharMinhasFichas(estado) {
   por("fichas-guardado", f.guardado_na_conta);
   por("fichas-total", f.total);
   desenharDenominacoes(f.pilha);
-  atualizarSaldoTopo(estado.saldo_topo ?? f.total);
+  atualizarSaldoTopo(estado.saldo_topo ?? f.disponivel
+    ?? (f.pilha + (f.guardado_na_conta || 0)
+        + (f.recompra_pendente || 0)));
   atualizarCarteiraTopo(estado.saldo_carteira_centavos
     ?? f.saldo_carteira_centavos);
   // Sem saldo: card de bloqueio por cima da mesa até comprar
