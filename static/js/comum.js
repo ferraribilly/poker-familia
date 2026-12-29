@@ -174,9 +174,9 @@ function pintarMeuAvatar() {
 }
 
 /* Atualiza o saldo do topo na hora, piscando verde quando sobe e
-   vermelho quando desce. É o total ao vivo vindo do servidor
-   (guardado + pilha + apostado na mão), não o valor congelado de
-   quando a tela abriu. */
+   vermelho quando desce. É o saldo vivo disponível vindo do
+   servidor (guardado + pilha, SEM o apostado no pote): apostou
+   desce, ganhou sobe, perdeu fica menor — nunca congelado. */
 let ultimoSaldoTopo = null;
 function atualizarSaldoTopo(total) {
   const el = document.getElementById("saldo-topo");
