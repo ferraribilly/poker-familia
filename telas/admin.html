@@ -1,50 +1,119 @@
 {% extends "base.html" %}
-{# admin.html — Painel administrador: jogadores, saldos, ajustes com
-   confirmação e auditoria. Cada função num lugar só, sem botão
-   repetido: ajustar mora no card do jogador; sair mora no topo.
-   A senha do painel é fixa, sem troca por aqui. #}
+{# admin.html — Painel administrador estilo cassino ao vivo (layout
+   da referência do William, sem a marca dela): barra lateral,
+   mesa ao vivo no centro, chat à direita, apostas ao vivo embaixo,
+   saldo/carteira e busca no topo. Jogadores, configuração e
+   auditoria continuam aqui, cada função num lugar só. #}
 {% block titulo %}Painel administrador — Poker{% endblock %}
+{% block css_extra %}<link rel="stylesheet" href="/static/css/admin.css?v=20261229-ao-vivo">{% endblock %}
 {% block conteudo %}
-<section class="painel admin-painel" aria-label="Painel administrador">
-  <div class="admin-topo">
-    <h1><svg class="icone" aria-hidden="true"><use href="#i-lock"></use></svg>
-      Painel administrador</h1>
-    <div class="admin-topo-acoes">
-      <button class="btn-modo-tela" type="button" data-modo-tela
-              aria-pressed="false">
-        <svg class="icone" aria-hidden="true"><use href="#i-monitor"></use></svg>
-        Versão para Computador</button>
-      <button id="btn-admin-sair" class="btn-mini" type="button">
-        <svg class="icone" aria-hidden="true"><use href="#i-logout"></use></svg>
-        Sair do painel</button>
+<div class="adm-shell">
+  <header class="adm-topbar">
+    <div class="adm-marca">POKER<span>ADMIN</span></div>
+    <nav class="adm-topnav" aria-label="Seções do painel">
+      <a href="#adm-ao-vivo" class="ativo">Ao vivo</a>
+      <a href="#adm-jogadores-secao">Jogadores</a>
+      <a href="#adm-config-secao">Configuração</a>
+    </nav>
+    <div class="adm-topbar-dir">
+      <span class="adm-saldo-pill" title="Saldo total dos jogadores">
+        <span class="adm-saldo-dot"></span><strong id="adm-saldo-total">R$ 0,00</strong>
+      </span>
+      <a class="adm-btn-carteira" href="#adm-jogadores-secao">Carteira</a>
+      <label class="adm-busca-topo">
+        <input id="adm-busca-topo" type="search" placeholder="Buscar jogador" autocomplete="off">
+      </label>
+      <button id="btn-admin-sair" class="adm-btn-sair" type="button">Sair</button>
     </div>
+  </header>
+
+  <div class="adm-corpo">
+    <aside class="adm-sidebar" aria-label="Menu do painel">
+      <div class="adm-side-cards">
+        <div class="adm-side-card azul"><small>Mesas abertas</small><strong id="adm-qtd-mesas">0</strong></div>
+        <div class="adm-side-card roxo"><small>Jogadores online</small><strong id="adm-qtd-online">0</strong></div>
+      </div>
+      <nav class="adm-side-nav">
+        <a href="#adm-ao-vivo" class="ativo">⌂ Início</a>
+        <a href="#adm-ao-vivo">♠ Mesas ao vivo</a>
+        <a href="#adm-jogadores-secao">👥 Jogadores</a>
+        <a href="#adm-apostas-secao">◉ Apostas ao vivo</a>
+        <a href="#adm-config-secao">⚙ Configuração</a>
+        <a href="#adm-auditoria-secao">▤ Auditoria</a>
+      </nav>
+      <div class="stats-grid adm-totais" id="admin-totais" aria-label="Totais dos jogadores"></div>
+    </aside>
+
+    <main class="adm-centro">
+      <section id="adm-ao-vivo" class="adm-card adm-live" aria-label="Mesa ao vivo">
+        <div class="adm-live-topo">
+          <strong>⌂ <span id="adm-mesa-nome">Lobby</span></strong>
+          <div class="adm-mesas-chips" id="adm-mesas-chips"></div>
+          <span class="adm-live-selo"><span class="adm-saldo-dot"></span> AO VIVO</span>
+        </div>
+        <div class="adm-mesa-wrap">
+          <div class="adm-mesa-oval" id="adm-mesa-oval">
+            <div class="adm-mesa-centro">
+              <div class="adm-comunitarias" id="adm-comunitarias"></div>
+              <div class="adm-pote" id="adm-pote"></div>
+              <div class="adm-mesa-msg" id="adm-mesa-msg">Nenhuma mesa aberta agora. Quando um jogador sentar, a mesa aparece aqui ao vivo.</div>
+            </div>
+            <div id="adm-assentos"></div>
+          </div>
+        </div>
+        <div class="adm-live-rodape">
+          <span id="adm-mesa-info"></span>
+          <button class="btn-modo-tela" type="button" data-modo-tela aria-pressed="false">Versão para Computador</button>
+        </div>
+      </section>
+
+      <section id="adm-apostas-secao" class="adm-card" aria-label="Apostas ao vivo">
+        <div class="adm-secao-topo">
+          <h2>◉ Apostas ao vivo</h2>
+          <span class="adm-abas"><span class="ativo">Todas</span></span>
+        </div>
+        <div class="adm-tabela-wrap">
+          <table class="adm-tabela">
+            <thead><tr><th>Mesa</th><th>Jogador</th><th>Ação</th><th>Hora</th></tr></thead>
+            <tbody id="adm-apostas"><tr><td colspan="4" class="adm-vazio">Nenhuma aposta ainda.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="adm-jogadores-secao" class="adm-card" aria-label="Jogadores">
+        <h2>👥 Jogadores cadastrados</h2>
+        <label class="admin-busca">Buscar jogador
+          <input id="admin-busca" type="search" placeholder="Nome ou e-mail/usuário" autocomplete="off">
+        </label>
+        <p id="erro-admin" class="erro" role="alert"></p>
+        <div id="admin-jogadores" class="admin-jogadores"></div>
+      </section>
+
+      <section id="adm-config-secao" class="adm-card admin-configuracao" aria-label="Configuração">
+        <h2>⚙ Configuração</h2>
+        <div id="admin-configuracao" class="admin-configuracao-caixa">
+          <p class="texto">Carregando configuração…</p>
+        </div>
+      </section>
+
+      <section id="adm-auditoria-secao" class="adm-card" aria-label="Auditoria">
+        <h2>▤ Auditoria do painel</h2>
+        <p class="texto">Cada ajuste fica registrado aqui, com data e hora.</p>
+        <div id="admin-auditoria" class="admin-auditoria"></div>
+      </section>
+    </main>
+
+    <aside class="adm-chat" aria-label="Chat da mesa">
+      <div class="adm-chat-topo"><strong>💬 Chat</strong><span id="adm-chat-mesa"></span></div>
+      <div class="adm-chat-msgs" id="adm-chat-msgs"></div>
+      <form class="adm-chat-form" id="adm-chat-form">
+        <input id="adm-chat-texto" maxlength="200" placeholder="Escreva como Administrador…" autocomplete="off">
+        <button type="submit" aria-label="Enviar">➤</button>
+      </form>
+    </aside>
   </div>
+</div>
 
-  <div class="stats-grid" id="admin-totais" aria-label="Totais dos jogadores"></div>
-
-  <section class="admin-configuracao" aria-label="Configuração">
-    <h2><svg class="icone" aria-hidden="true"><use href="#i-lock"></use></svg>
-      Configuração</h2>
-    <div id="admin-configuracao" class="admin-configuracao-caixa">
-      <p class="texto">Carregando configuração…</p>
-    </div>
-  </section>
-
-  <label class="admin-busca">Buscar jogador
-    <input id="admin-busca" type="search" placeholder="Nome ou e-mail/usuário"
-           autocomplete="off">
-  </label>
-  <p id="erro-admin" class="erro" role="alert"></p>
-  <div id="admin-jogadores" class="admin-jogadores"></div>
-
-  <h2><svg class="icone" aria-hidden="true"><use href="#i-terminal"></use></svg>
-    Auditoria do painel</h2>
-  <p class="texto">Cada ajuste fica registrado aqui, com data e hora.</p>
-  <div id="admin-auditoria" class="admin-auditoria"></div>
-
-</section>
-
-{# Confirmação de ajuste: nada muda sem confirmar aqui. #}
 <div id="admin-confirmar" class="instalar-modal oculto" role="dialog"
      aria-modal="true" aria-labelledby="admin-confirmar-titulo">
   <div class="instalar-card admin-confirmar-card">
@@ -62,4 +131,4 @@
   </div>
 </div>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/admin.js?v=20261229-mp-txt"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/admin.js?v=20261229-ao-vivo"></script>{% endblock %}
