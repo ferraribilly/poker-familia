@@ -466,10 +466,10 @@ function desenhar(estado) {
     const cartas = p.cards.length
       ? `<div class="cartas ${p.mine ? "cartas-heroi" : "mini-cartas"}">`
         + p.cards.map(cartaHtml).join("") + "</div>" : "";
-    return `<div class="${classes}" style="left:${pos[0]}%;top:${pos[1]}%">
+    return `<div class="${classes}" data-player-id="${escapar(p.id)}" style="left:${pos[0]}%;top:${pos[1]}%">
       ${p.is_turn ? `<span class="selo-vez">${p.mine ? "SUA VEZ" : "VEZ"}</span>` : ""}
       <div class="avatar-anel">
-        <div class="avatar">${avatarHtml({ nome: p.name, avatar: p.avatar, foto: p.foto })}</div>
+        <div class="avatar">${avatarHtml({ nome: p.name, avatar: p.avatar, foto: p.foto })}<video class="live-video oculto" data-live-video="${escapar(p.id)}" data-live-nome="${escapar(p.name)}" autoplay playsinline muted aria-label="Câmera ao vivo de ${escapar(p.name)}"></video><span class="selo-live oculto" data-live-selo="${escapar(p.id)}">LIVE</span></div>
         ${p.is_dealer ? `<span class="dealer" title="Dealer">D</span>` : ""}
       </div>
       ${cartas}
