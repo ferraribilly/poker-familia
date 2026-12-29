@@ -1643,3 +1643,13 @@ check("push saque: ícone da notificação é o símbolo do Pix, não a logo",
       _comum_js.count('"/static/icons/pix-192.png"') == 2
       and _sw_js.count('"/static/icons/pix-192.png"') >= 2
       and anon.get("/static/icons/pix-192.png").status_code == 200)
+
+# deviceId Mercado Pago: security.js v2 na Carteira (página de
+# compra), device_id vai na compra e fica só no servidor
+_cart_html = open("telas/carteira.html", encoding="utf-8").read()
+_loja_js = open("static/js/loja.js", encoding="utf-8").read()
+check("deviceId MP: security.js v2 checkout na página de compra",
+      'src="https://www.mercadopago.com/v2/security.js" view="checkout"'
+      in _cart_html)
+check("deviceId MP: compra envia device_id do MP_DEVICE_SESSION_ID",
+      "device_id: window.MP_DEVICE_SESSION_ID" in _loja_js)
