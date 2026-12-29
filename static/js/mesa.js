@@ -792,6 +792,35 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.getElementById("chat-texto").focus({ preventScroll: true });
     }
   };
+  // Teclado do celular: mede a área visível (visualViewport) e
+  // sobe o chat pra cima do teclado — editor e mensagens sempre
+  // visíveis, sem rolar a página na mão pra ver o que escreve.
+  const ajustarTeclado = () => {
+    const vv = window.visualViewport;
+    const altura = vv ? vv.height : window.innerHeight;
+    const topo = vv ? vv.offsetTop : 0;
+    const teclado = Math.max(0, window.innerHeight - altura - topo);
+    const raiz = document.documentElement.style;
+    raiz.setProperty("--vv-topo", topo + "px");
+    raiz.setProperty("--vv-altura", altura + "px");
+    raiz.setProperty("--teclado", teclado + "px");
+    document.body.classList.toggle("teclado-aberto", teclado > 80);
+    if (chatAberto && teclado > 80) {
+      const lista = document.getElementById("chat-mensagens");
+      if (lista) lista.scrollTop = lista.scrollHeight;
+    }
+  };
+  window.visualViewport?.addEventListener("resize", ajustarTeclado);
+  window.visualViewport?.addEventListener("scroll", ajustarTeclado);
+  window.addEventListener("resize", ajustarTeclado);
+  document.getElementById("chat-texto")?.addEventListener("focus", () => {
+    ajustarTeclado();
+    setTimeout(ajustarTeclado, 250);
+    setTimeout(ajustarTeclado, 600);
+  });
+  document.getElementById("chat-texto")?.addEventListener("blur",
+    () => setTimeout(ajustarTeclado, 150));
+  ajustarTeclado();
   botaoChat?.addEventListener("click", () => alternarChat(!chatAberto));
   document.getElementById("btn-fechar-chat")?.addEventListener("click",
     () => alternarChat(false));

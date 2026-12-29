@@ -2538,3 +2538,20 @@ html.modo-computador .audio-status-flutuante{bottom:148px;right:24px}
 #assentos .assento.eu .cartas-heroi.ampliadas::before{content:"";
   position:absolute;inset:-14px -18px;background:#050b18d9;
   border:1px solid #f2c14e88;border-radius:18px;z-index:-1}
+
+/* Chat acima do teclado do celular (29/12/2026): o teclado
+   escondia o editor e ele tinha que rolar pra ver o que estava
+   escrevendo. mesa.js mede o visualViewport e publica a área
+   visível; com teclado aberto o painel ocupa só essa área,
+   editor colado logo acima do teclado e mensagens visíveis. */
+:root{--vv-topo:0px;--vv-altura:100dvh;--teclado:0px}
+body.teclado-aberto .painel-chat-flutuante{
+  top:calc(var(--vv-topo) + 8px);
+  bottom:auto;
+  height:calc(var(--vv-altura) - 16px);
+  max-height:calc(var(--vv-altura) - 16px)}
+body.teclado-aberto .painel-chat-flutuante .chat-mensagens{
+  min-height:0}
+body.teclado-aberto .painel-chat-flutuante .chat-form{
+  flex:none;padding-bottom:10px}
+.painel-chat-flutuante .chat-form input{font-size:16px}
