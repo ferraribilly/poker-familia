@@ -2431,8 +2431,10 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
 
 /* Live na mesa: câmera no lugar da foto, botão flutuante igual
    ao de mensagem (acima dele) e rosto ampliado ao tocar. */
-.live-flutuante{position:fixed;right:16px;z-index:86;height:46px;
-  bottom:calc(154px + env(safe-area-inset-bottom));padding:0 16px;
+.mesa-acoes-flutuantes{position:fixed;right:16px;z-index:86;
+  bottom:calc(154px + env(safe-area-inset-bottom));
+  display:flex;align-items:center;gap:8px}
+.live-flutuante{height:46px;padding:0 16px;
   border-radius:999px;border:2px solid #f2c14e;cursor:pointer;
   background:linear-gradient(160deg,#1b2742,#0a1020);color:#fff;
   font-weight:900;display:flex;align-items:center;gap:8px;
@@ -2444,11 +2446,14 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
 .live-flutuante.ativo .live-ponto{background:#fff;
   animation:pulso 1s infinite alternate}
 .live-flutuante:active{transform:scale(.96)}
-html.modo-computador .live-flutuante{bottom:94px;right:24px}
+html.modo-computador .mesa-acoes-flutuantes{bottom:94px;right:24px}
 @media(max-width:760px){
+  html:not(.modo-computador) body:has(#mesa-wrap) .mesa-acoes-flutuantes{
+    right:8px;bottom:calc(130px + env(safe-area-inset-bottom))}
   html:not(.modo-computador) body:has(#mesa-wrap) .live-flutuante{
-    height:40px;right:8px;padding:0 12px;font-size:.85rem;
-    bottom:calc(130px + env(safe-area-inset-bottom))}}
+    height:40px;padding:0 12px;font-size:.85rem}
+  html:not(.modo-computador) body:has(#mesa-wrap) .audio-flutuante{
+    width:40px;height:40px}}
 .assento .avatar{position:relative}
 .live-video{position:absolute;inset:0;width:100%;height:100%;
   object-fit:cover;border-radius:50%;cursor:pointer;background:#000;
@@ -2476,13 +2481,31 @@ html.modo-computador .live-flutuante{bottom:94px;right:24px}
    overscroll-behavior-y:none só mata o gesto de recarregar e o
    encadeamento no topo/fundo, não a rolagem da página. */
 html,body{overscroll-behavior-y:none}
-.chat-audio-btn{flex:none;width:46px;min-height:46px;padding:0;display:grid;place-items:center}
-.chat-audio-btn .icone{width:22px;height:22px}
-.chat-audio-btn.gravando{background:#e74c3c;color:#fff;animation:chat-audio-pulso 1s infinite}
+.audio-flutuante{width:46px;height:46px;flex:none;border-radius:50%;
+  border:2px solid #f2c14e;cursor:pointer;display:grid;place-items:center;
+  background:linear-gradient(160deg,#1b2742,#0a1020);color:#fff;
+  box-shadow:0 14px 34px #000c,0 0 22px #f2c14e55}
+.audio-flutuante .icone{width:22px;height:22px}
+.audio-flutuante:active{transform:scale(.96)}
+.audio-flutuante.gravando{background:#e74c3c;color:#fff;animation:chat-audio-pulso 1s infinite}
+.audio-status-flutuante{position:fixed;right:16px;z-index:86;max-width:min(320px,calc(100vw - 24px));
+  bottom:calc(208px + env(safe-area-inset-bottom));padding:8px 12px;
+  border-radius:14px;background:#0a1020e8;border:1px solid #f2c14e88;color:#fff;
+  box-shadow:0 14px 34px #000c}
+html.modo-computador .audio-status-flutuante{bottom:148px;right:24px}
+@media(max-width:760px){
+  html:not(.modo-computador) body:has(#mesa-wrap) .audio-status-flutuante{
+    right:8px;bottom:calc(178px + env(safe-area-inset-bottom))}}
 @keyframes chat-audio-pulso{50%{transform:scale(1.08)}}
 .chat-audio-status{margin:0;padding:0 12px 8px;font-size:.82rem;opacity:.85;min-height:0}
 .chat-audio-status:empty{display:none}
 .chat-audio-player{display:block;width:min(230px,100%);height:38px;margin:4px 0}
+.chat-audio-ouvir{display:inline-flex;align-items:center;gap:7px;margin:4px 0;
+  min-height:38px;padding:7px 13px;border-radius:999px;cursor:pointer;
+  border:1.5px solid #f2c14e;background:linear-gradient(160deg,#1b2742,#0a1020);
+  color:#fff;font-weight:800}
+.chat-audio-ouvir:active{transform:scale(.97)}
+.chat-audio-ouvir.tocando{background:linear-gradient(160deg,#e74c3c,#b03a2e);border-color:#fff}
 
 /* Minhas cartas SEMPRE visíveis (29/12/2026): o centro da mesa
    (comunitárias + pote, z-index 3) cobria as cartas do jogador
