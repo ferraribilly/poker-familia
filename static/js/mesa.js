@@ -19,6 +19,8 @@ let eraMinhaVez = false;
 let rolagemDaVezPendente = false;
 let chatAberto = false;
 let totalChatConhecido = null;
+let minhasCartasAmpliadas = false;
+let atualizandoEstado = false;
 const htmlDesenhado = new Map();
 
 /* Posições dos 6 assentos ao redor da mesa oval DEITADA (x%, y%):
@@ -464,7 +466,7 @@ function desenhar(estado) {
       ? `<span class="aposta-losango" title="Apostou ${fmtBRL(p.bet)} nesta rodada">
            <span>${fmtCurto(p.bet)}</span></span>` : "";
     const cartas = p.cards.length
-      ? `<div class="cartas ${p.mine ? "cartas-heroi" : "mini-cartas"}">`
+      ? `<div class="cartas ${p.mine ? "cartas-heroi" + (minhasCartasAmpliadas ? " ampliadas" : "") : "mini-cartas"}"${p.mine ? ' role="button" tabindex="0" aria-pressed="' + minhasCartasAmpliadas + '" aria-label="Toque para ampliar ou diminuir suas cartas" title="Toque para ampliar suas cartas"' : ""}>`
         + p.cards.map(cartaHtml).join("") + "</div>" : "";
     return `<div class="${classes}" data-player-id="${escapar(p.id)}" style="left:${pos[0]}%;top:${pos[1]}%">
       ${p.is_turn ? `<span class="selo-vez">${p.mine ? "SUA VEZ" : "VEZ"}</span>` : ""}
@@ -631,12 +633,20 @@ function desenhar(estado) {
 }
 
 async function atualizar() {
-  if (!meuId) return;
+  if (!meuId || atualizandoEstado) return;
+  atualizandoEstado = true;
   try {
     desenhar(await api(`/api/estado?code=${codigo}&player_id=${meuId}`));
   } catch (err) {
     document.getElementById("erro-mesa").textContent = err.message;
-  }
+  } finally { atualizandoEstado = false; }
+}
+/* Rua nova na hora: depois de qualquer ação, confere de novo em
+   200ms e 550ms (robô fecha a rodada -> flop/turn/river já vêm
+   nesse estado, sem esperar o próximo ciclo nem outros jogarem). */
+function conferirRuaJa() {
+  setTimeout(atualizar, 200);
+  setTimeout(atualizar, 550);
 }
 
 async function agir(acao, amount) {
@@ -645,6 +655,7 @@ async function agir(acao, amount) {
   try {
     desenhar(await apiPost("/api/acao",
       { code: codigo, player_id: meuId, action: acao, amount: amount || 0 }));
+    conferirRuaJa();
     somCurto(660);
   } catch (err) { erro.textContent = err.message; atualizar(); }
 }
@@ -665,7 +676,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     erro.textContent = err.message + " Volte ao lobby e confira o código.";
     return;
   }
-  setInterval(atualizar, 1500);
+  /* Polling rápido (450ms) durante a mão: ação de cada jogador e
+     abertura de rua aparecem quase na hora, um de cada vez. */
+  setInterval(atualizar, 450);
+  // Toque nas MINHAS cartas: amplia pra ler, toque de novo volta.
+  const alternarMinhasCartas = (alvo) => {
+    if (!alvo.closest(".cartas-heroi")) return;
+    minhasCartasAmpliadas = !minhasCartasAmpliadas;
+    document.querySelector(".cartas-heroi")
+      ?.classList.toggle("ampliadas", minhasCartasAmpliadas);
+    document.querySelector(".cartas-heroi")
+      ?.setAttribute("aria-pressed", String(minhasCartasAmpliadas));
+  };
+  document.getElementById("assentos")
+    ?.addEventListener("click", (e) => alternarMinhasCartas(e.target));
+  document.getElementById("assentos")
+    ?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault(); alternarMinhasCartas(e.target);
+      }
+    });
 
   // Se a minha vez começou com a aba escondida, a rolagem para o
   // card de jogar acontece uma vez quando eu volto para a tela.
