@@ -218,7 +218,7 @@ def encerrar_sessao():
 # ------------------------------------------------------------------ ações
 def registrar(nome, usuario, senha, avatar=None, foto=""):
     """Cria a conta. Devolve (conta, token, erro, status_http)."""
-    nome = (nome or "").strip()[:24]
+    nome = (nome or "").strip()[:40]
     usuario = (usuario or "").strip().lower()
     senha = senha or ""
     if len(nome) < 2:
@@ -294,7 +294,7 @@ def restaurar_local(snapshot, senha):
     bruto = snapshot if isinstance(snapshot, dict) else {}
     dados = bruto.get("conta") if isinstance(bruto.get("conta"), dict) else {}
     usuario = str(dados.get("usuario") or "").strip().lower()
-    nome = str(dados.get("nome") or "").strip()[:24]
+    nome = str(dados.get("nome") or "").strip()[:40]
     salt = str(dados.get("salt") or "")
     digest = str(dados.get("senha_hash") or "")
     if (len(nome) < 2
