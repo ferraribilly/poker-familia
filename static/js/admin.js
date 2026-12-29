@@ -1,7 +1,7 @@
 /* ============================================================
    admin.js — Painel administrador (/admin).
    Login próprio (separado do jogador), lista de jogadores com
-   saldo em R$ e saldo fora da mesa, ajuste e auditoria.
+   um saldo só em R$, ajuste e auditoria.
    Não usa o api() do comum.js porque 401 aqui volta para /admin,
    não para o login dos jogadores.
    ============================================================ */
@@ -37,8 +37,7 @@ if (caixaJogadores) {
   let jogadores = [];
   let pendente = null;   // ação aguardando confirmação no card
 
-  const rotuloCampo = { saldo: "Saldo",
-                        guardado: "Saldo fora da mesa" };
+  const rotuloCampo = { saldo: "Saldo" };
 
   function valorDigitado(texto, campo) {
     /* Valor em reais no modelo brasileiro (10,50) -> centavos. */
@@ -57,7 +56,6 @@ if (caixaJogadores) {
     $("#admin-totais").innerHTML = [
       ["Jogadores", fmt(totais.jogadores)],
       ["Saldo total", fmtBRL(totais.carteira_centavos)],
-      ["Fora da mesa", fmtBRL(totais.guardado)],
       ["Bloqueados", fmt(totais.bloqueados)],
     ].map(([rotulo, valor]) =>
       `<div class="stat"><strong>${valor}</strong><small>${rotulo}</small></div>`
@@ -105,19 +103,16 @@ if (caixaJogadores) {
       </div>
       <div class="admin-saldos">
         <div><small>Saldo</small><strong>${fmtBRL(j.fichas)}</strong></div>
-        <div><small>Fora da mesa</small><strong>${fmtBRL(j.guardado)}</strong></div>
       </div>
       <div class="admin-ajuste">
         <label>Ajustar
           <select class="admin-campo">
             <option value="saldo">Saldo (R$)</option>
-            <option value="guardado">Saldo fora da mesa (R$)</option>
           </select></label>
         <label>Operação
           <select class="admin-operacao">
             <option value="adicionar">Adicionar</option>
             <option value="retirar">Retirar</option>
-            <option value="zerar">Zerar fora da mesa</option>
           </select></label>
         <label>Valor
           <input class="admin-valor" inputmode="decimal"
@@ -213,20 +208,12 @@ if (caixaJogadores) {
     if (e.target.closest(".admin-aplicar")) {
       const campo = card.querySelector(".admin-campo").value;
       const operacao = card.querySelector(".admin-operacao").value;
-      if (operacao === "zerar" && campo !== "guardado") {
-        toast("Zerar é só para o saldo fora da mesa.");
-        return;
-      }
-      const valor = operacao === "zerar" ? 0
-        : valorDigitado(card.querySelector(".admin-valor").value, campo);
-      if (operacao !== "zerar" && valor === null) {
+      const valor = valorDigitado(card.querySelector(".admin-valor").value, campo);
+      if (valor === null) {
         toast("Digite o valor em reais, por exemplo 10,00.");
         return;
       }
-      const resumo = operacao === "zerar"
-        ? `Zerar o saldo fora da mesa de ${jogador.nome} ` +
-          `(${fmtBRL(jogador.guardado)} saem da conta)?`
-        : `${operacao === "adicionar" ? "Adicionar" : "Retirar"} ` +
+      const resumo = `${operacao === "adicionar" ? "Adicionar" : "Retirar"} ` +
           `${resumoValor(campo, valor)} ` +
           `${operacao === "adicionar" ? "para" : "de"} ${jogador.nome} ` +
           `em ${rotuloCampo[campo]}? O jogador vê o saldo novo na hora.`;

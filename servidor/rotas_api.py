@@ -90,12 +90,31 @@ def _persistir_fim_da_mao(room):
         carteira.sincronizar(conta)   # saldo_fichas/guardado na carteira_poker
 
 
+def _unificar_saldo_na_mesa(room, player, conta):
+    """Um saldo só: saldo antigo "guardado fora da mesa" volta
+    sozinho para a pilha entre uma mão e outra (a interface de
+    saque/fora da mesa foi removida; ninguém fica com saldo
+    preso sem botão). Total não muda: só junta no mesmo lugar."""
+    if not conta or room["street"] not in ("aguardando", "showdown"):
+        return
+    perfil = conta["perfil"]
+    guardado = int(perfil.get("guardado", 0) or 0)
+    if guardado <= 0:
+        return
+    player["chips"] += guardado
+    perfil["guardado"] = 0
+    perfil["saldo"] = player["chips"] + player.get("recompra_pendente", 0)
+    banco.get_banco().salvar_conta(conta)
+    carteira.sincronizar(conta)
+
+
 def _minhas_fichas(room, player):
     """Foto ao vivo do saldo de quem está olhando a mesa.
 
-    Total = guardado na conta (sacado) + pilha na mesa + tudo que já
-    foi apostado nesta mão (está no pote) + recompra pendente.
-    Disponível = guardado + pilha + recompra pendente (SEM o
+    Um saldo só. Total = pilha na mesa + tudo que já foi apostado
+    nesta mão (está no pote) + recompra pendente (+ saldo antigo
+    guardado, que volta sozinho pra pilha entre mãos).
+    Disponível = pilha + recompra pendente (SEM o
     apostado, que já saiu da mão e está no pote). É o disponível
     que o saldo do topo mostra: apostou R$ 2,00 de R$ 10,00, o topo
     desce pra R$ 8,00 na hora; ganhou a mão, sobe com o prêmio;
@@ -105,6 +124,7 @@ def _minhas_fichas(room, player):
     if not player or player["is_bot"] or not player.get("usuario"):
         return None
     conta = banco.get_banco().buscar_conta(player["usuario"])
+    _unificar_saldo_na_mesa(room, player, conta)
     guardado = int(conta["perfil"].get("guardado", 0)) if conta else 0
     carteira_atual = carteira.garantir_carteira(conta) if conta else {}
     pilha = player["chips"]
@@ -114,8 +134,7 @@ def _minhas_fichas(room, player):
     preco_minimo = min(f["preco_centavos"] for f in FICHAS_LOJA)
     # Bloqueio sem saldo: só quando não há saldo na mesa/recompra para a
     # próxima mão e a pessoa não está disputando a mão atual (all-in
-    # com saldo no pote não é "sem saldo"). Saldo fora da mesa não
-    # entra sozinho na mesa: precisa levar de volta pela Carteira.
+    # com saldo no pote não é "sem saldo").
     disputando = bool(player.get("cards")) and not player.get("folded")
     sem_fichas = pilha + pendente <= 0 and not disputando
     bloqueado = sem_fichas and (
@@ -697,8 +716,10 @@ def _com_casa_dos_dados(dados):
 def _criar_mesa_numerada(conta, com_casa=True):
     """Cria a próxima Mesa numerada com a conta de anfitriã."""
     perfil = conta["perfil"]
-    # para a mesa vai só o que não está guardado na conta (sacado)
-    na_mesa = max(0, perfil["saldo"] - int(perfil.get("guardado", 0)))
+    # Um saldo só: o saldo inteiro vai para a mesa.
+    perfil["guardado"] = 0
+    banco.get_banco().salvar_conta(conta)
+    na_mesa = max(0, perfil["saldo"])
     return jogo.make_room(
         conta["nome"], na_mesa, usuario=conta["usuario"],
         avatar=perfil["avatar"], foto=perfil["foto"],
@@ -724,9 +745,11 @@ def _sentar(conta, room):
     if erro:
         return None, erro
     perfil = conta["perfil"]
+    perfil["guardado"] = 0
+    banco.get_banco().salvar_conta(conta)
     player = jogo.make_player(
         conta["nome"],
-        chips=max(0, perfil["saldo"] - int(perfil.get("guardado", 0))),
+        chips=max(0, perfil["saldo"]),
         usuario=conta["usuario"], avatar=perfil["avatar"],
         foto=perfil["foto"])
     # mesa já começada (só por convite, com lugar livre):
@@ -835,14 +858,9 @@ def api_iniciar():
         if dados.get("player_id") != room["host_id"]:
             return _erro("Só quem criou a sala inicia a mão.", 403)
         anfitriao = jogo.find_player(room, dados.get("player_id"))
-        if anfitriao and anfitriao["chips"]                 + anfitriao.get("recompra_pendente", 0) <= 0:
-            conta = _exigir_login()
-            guardado = int(conta["perfil"].get("guardado", 0)) if conta else 0
-            if guardado > 0:
-                return _erro(
-                    "Você está sem saldo na mesa, mas tem saldo "
-                    "fora dela. Leve de volta na Carteira ou "
-                    "compre saldo por lá.", 409)
+        if anfitriao:
+            _unificar_saldo_na_mesa(room, anfitriao, _exigir_login())
+        if anfitriao and anfitriao["chips"] + anfitriao.get("recompra_pendente", 0) <= 0:
             return _erro(
                 "Você está sem saldo. Para jogar, compre saldo "
                 "na Carteira e depois inicie a mão.", 409)

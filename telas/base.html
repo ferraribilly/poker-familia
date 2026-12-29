@@ -5,7 +5,7 @@
    para Computador mora em Configurações e Baixar app é botão
    flutuante fora do fluxo (não empurra o conteúdo). Música
    mora em Configurações, sair
-   mora no Perfil, comprar/saque moram dentro da Carteira.
+   mora no Perfil, comprar saldo mora dentro da Carteira.
    Cada tela (lobby.html, carteira.html...) só preenche o
    bloco "conteudo". Sem conta, o menu nem aparece: deslogado só vê
    abertura, login e registro. #}
@@ -140,7 +140,7 @@
   </div>
 
 {% if conta %}
-{# Rodapé do celular: só 5 botões. Comprar saldo e saque ficam
+{# Rodapé do celular: só 5 botões. Comprar saldo fica
    dentro da Carteira; Configurações fica no Perfil. #}
 <nav class="menu-celular" aria-label="Menu do celular">
   <a href="/lobby" class="{{ 'ativo' if tela == 'lobby' }}"><span><svg class="icone" aria-hidden="true"><use href="#i-home"></use></svg></span>Início</a>
@@ -156,7 +156,7 @@
   window.CONTA = {{ conta | tojson if conta else 'null' }};
   window.AVATARES = {{ avatares | tojson }};
 </script>
-<script src="/static/js/comum.js?v=20261229-header-fixo"></script>
+<script src="/static/js/comum.js?v=20261229-card-fecha"></script>
 {% block js_extra %}{% endblock %}
 </body>
 </html>

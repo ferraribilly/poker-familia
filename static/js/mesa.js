@@ -138,8 +138,8 @@ function cartaHtml(carta) {
 }
 
 /* Painel "Meu saldo" + saldo do topo vivo.
-   O topo mostra o DISPONÍVEL (pilha + fora da mesa, sem o apostado
-   no pote): apostou, desce na hora; ganhou, sobe; perdeu, fica
+   O topo mostra o saldo DISPONÍVEL (sem o apostado no pote):
+   apostou, desce na hora; ganhou, sobe; perdeu, fica
    menor. O painel mantém o total com apostado separado.
    A variação mostra quanto a pilha mexeu desde a última atualização
    e, no fim da mão, o resultado líquido (+/-) fica em destaque. */
@@ -179,7 +179,7 @@ function desenharMinhasFichas(estado) {
   const eu = estado.players.find((p) => p.mine);
   const f = estado.minhas_fichas || (eu ? {
     pilha: eu.chips, apostado_na_mao: eu.total_bet || 0,
-    guardado_na_conta: 0, total: eu.chips + (eu.total_bet || 0),
+    total: eu.chips + (eu.total_bet || 0),
     disponivel: eu.chips,
     resultado_mao: eu.resultado_mao || 0,
     investido_mao: eu.investido_mao || 0, ganhou_mao: eu.won || 0,
@@ -192,16 +192,14 @@ function desenharMinhasFichas(estado) {
   por("fichas-pilha", f.pilha);
   por("fichas-apostado", f.apostado_na_mao);
   por("fichas-pote", estado.pot);
-  por("fichas-guardado", f.guardado_na_conta);
   por("fichas-total", f.total);
   desenharDenominacoes(f.pilha);
   atualizarSaldoTopo(estado.saldo_topo ?? f.disponivel
-    ?? (f.pilha + (f.guardado_na_conta || 0)
-        + (f.recompra_pendente || 0)));
+    ?? (f.pilha + (f.recompra_pendente || 0)));
   atualizarCarteiraTopo(estado.saldo_carteira_centavos
     ?? f.saldo_carteira_centavos);
   // Sem saldo: card de bloqueio por cima da mesa até comprar
-  // saldo na Carteira (ou levar de volta o de fora da mesa).
+  // saldo na Carteira. Um saldo só, sem "fora da mesa".
   const bloqueio = document.getElementById("aviso-sem-fichas");
   if (bloqueio) {
     const bloqueado = !!f.bloqueado_sem_fichas;
@@ -212,16 +210,8 @@ function desenharMinhasFichas(estado) {
       const botao = document.getElementById("sem-fichas-ir-carteira");
       document.getElementById("sem-fichas-carteira").textContent =
         f.saldo_carteira_formatado || "R$ 0,00";
-      document.getElementById("sem-fichas-guardado").textContent =
-        `${fmtBRL(f.guardado_na_conta)}`;
       const titulo = document.getElementById("sem-fichas-titulo");
-      if (f.guardado_na_conta > 0) {
-        titulo.textContent = "Você está sem saldo na mesa";
-        texto.textContent = `Você tem ${fmtBRL(f.guardado_na_conta)} de saldo fora da mesa. Leve de volta para a mesa na Carteira ou compre saldo para voltar a jogar.`;
-        botao.textContent = "Levar saldo pra mesa";
-        botao.href = "/carteira#saque";
-        botao.classList.add("destaque-carteira");
-      } else if (f.carteira_suficiente_para_comprar) {
+      if (f.carteira_suficiente_para_comprar) {
         titulo.textContent = "Você está sem saldo";
         texto.textContent = `Compre saldo: escolha o pacote, preencha os dados, pagamento simulado aprovado e o saldo cai pra jogar.`;
         botao.textContent = "Comprar saldo";

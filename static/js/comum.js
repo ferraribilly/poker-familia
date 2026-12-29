@@ -87,7 +87,14 @@ function alertaFlutuante({ chave = "", titulo, texto, acaoTexto = "",
   card.querySelector(".alerta-flutuante-titulo").textContent = titulo;
   card.querySelector(".alerta-flutuante-texto").textContent = texto;
   const acao = card.querySelector(".alerta-flutuante-acao");
-  if (acao) { acao.textContent = acaoTexto; acao.href = acaoHref || "#"; }
+  if (acao) {
+    acao.textContent = acaoTexto;
+    acao.href = acaoHref || "#";
+    // Comprar/ação fecha o card de verdade antes de seguir o link:
+    // antes ele era só uma âncora (#comprar) e o card flutuante
+    // ia junto pela tela, sem sumir (print do Ferrari).
+    acao.addEventListener("click", fecharAlertaFlutuante);
+  }
   card.querySelector(".alerta-flutuante-fechar").textContent = fecharTexto;
   card.querySelector(".alerta-flutuante-x")
     .addEventListener("click", fecharAlertaFlutuante);
@@ -175,7 +182,7 @@ function pintarMeuAvatar() {
 
 /* Atualiza o saldo do topo na hora, piscando verde quando sobe e
    vermelho quando desce. É o saldo vivo disponível vindo do
-   servidor (guardado + pilha, SEM o apostado no pote): apostou
+   servidor (saldo disponível, SEM o apostado no pote): apostou
    desce, ganhou sobe, perdeu fica menor — nunca congelado. */
 let ultimoSaldoTopo = null;
 function atualizarSaldoTopo(total) {

@@ -1,5 +1,5 @@
 /* ============================================================
-   carteira.js — Carteira completa: saldo, compra, saque e histórico.
+   carteira.js — Carteira completa: um saldo só, compra e histórico.
    A tela já abre desenhada pelo servidor; aqui só conferimos o
    saldo uma única vez ao abrir (sem intervalo, sem recarregar
    sozinho) e atualizamos os números no lugar se algo mudou.
@@ -15,7 +15,6 @@ function pintarCarteira(carteira) {
   por("carteira-saldo", carteira.saldo_carteira_formatado
     || fmtBRL(carteira.saldo_carteira_centavos));
   por("carteira-fichas", `${fmtBRL(carteira.saldo_fichas)}`);
-  por("carteira-guardado", `${fmtBRL(carteira.guardado)}`);
   atualizarCarteiraTopo(carteira.saldo_carteira_centavos);
   // Acabou o dinheiro da carteira: card flutuante, 1x por sessão.
   if (Number(carteira.saldo_carteira_centavos || 0) < 100
@@ -44,10 +43,11 @@ function pintarCarteira(carteira) {
 }
 
 function rolarParaSecaoInicial() {
-  // Link antigo (/loja, /saque, ?aba=...) chega com #comprar ou
-  // #saque: depois que os saldos pintam, para na seção certa.
-  const id = location.hash.replace("#", "");
-  if (!["saldo", "comprar", "saque"].includes(id)) return;
+  // Link antigo chega com #comprar (ou #saque, de quando existia
+  // saque): depois que o saldo pinta, para na compra.
+  const id = location.hash.replace("#", "") === "saque"
+    ? "comprar" : location.hash.replace("#", "");
+  if (!["saldo", "comprar"].includes(id)) return;
   requestAnimationFrame(() => requestAnimationFrame(() => {
     document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
   }));

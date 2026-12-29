@@ -591,10 +591,11 @@ check("saque sem login retorna 401",
       and anon.get("/api/saque/estado").status_code == 401)
 sala_saque = sala_sem_fichas
 code_saque, host_saque = sala_saque["code"], sala_saque["player_id"]
-check("link antigo de saque cai na seção da carteira",
+check("link antigo de saque cai na compra; carteira sem saque/fora da mesa",
       sacador.get("/saque").status_code == 302
-      and sacador.get("/saque").headers["Location"].endswith("/carteira#saque")
-      and "Sacar saldo da mesa" in sacador.get("/carteira").get_data(as_text=True))
+      and sacador.get("/saque").headers["Location"].endswith("/carteira#comprar")
+      and "Sacar saldo da mesa" not in sacador.get("/carteira").get_data(as_text=True)
+      and "Fora da mesa" not in sacador.get("/carteira").get_data(as_text=True))
 est = sacador.get(f"/api/saque/estado?code={code_saque}").get_json()
 check("estado do saque: R$ 10,00 na mesa, R$ 0 fora, total R$ 10,00",
       est["na_mesa"] == 1000 and est["guardado_na_conta"] == 0
@@ -708,13 +709,13 @@ estado_f = fichas_cli.get(
     f"/api/estado?code={code_f}&player_id={host_f}").get_json()
 check("comprar R$ 20,00 entre mãos aumenta saldo na mesa",
       compra_f["saldo"] == mf["total"] + 2000 + 200
-      and estado_f["minhas_fichas"]["pilha"] == pilha_antes_compra + 2000
+      and estado_f["minhas_fichas"]["pilha"] == pilha_antes_compra + 2200
       and estado_f["saldo_topo"] == mf["total"] + 2200)
 est_f = fichas_cli.post("/api/saque", json={
     "code": code_f, "valor": 1000}).get_json()
 check("sacar R$ 10,00: mesa desce, fora sobe, total igual",
-      est_f["na_mesa"] == pilha_antes_compra + 1000
-      and est_f["guardado_na_conta"] == 1200
+      est_f["na_mesa"] == pilha_antes_compra + 1200
+      and est_f["guardado_na_conta"] == 1000
       and est_f["total"] == mf["total"] + 2200)
 est_f = fichas_cli.post("/api/saque", json={
     "code": code_f, "tudo": True, "levar_de_volta": True}).get_json()
@@ -812,7 +813,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v24-som-mesa" in sw.data
+      sw.status_code == 200 and b"poker-v25-saldo-um-so" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -822,7 +823,7 @@ check("ícones do PWA respondem",
       and anon.get("/static/icons/icon-maskable-512.png").status_code == 200
       and anon.get("/static/icons/apple-touch-icon.png").status_code == 200)
 for js in ("comum", "abertura", "login", "registro", "lobby", "mesas",
-           "mesa", "carteira", "loja", "saque", "perfil", "ranking",
+           "mesa", "carteira", "loja", "perfil", "ranking",
            "configuracoes"):
     check(f"JS da tela {js} responde",
           anon.get(f"/static/js/{js}.js").status_code == 200)
@@ -916,7 +917,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v24-som-mesa" in sw.get_data(as_text=True))
+      and "poker-v25-saldo-um-so" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -927,28 +928,30 @@ check("menus sem Loja/Saque: só Início, Mesas, Carteira, Ranking, Perfil",
               ("Início", "Mesas", "Carteira", "Ranking", "Perfil"))
       and menu_cel.count("<a ") == 5)
 html_carteira = william.get("/carteira").get_data(as_text=True)
-check("carteira completa sem abas: saldo, comprar, saque e histórico",
+check("carteira completa sem abas: um saldo só, comprar e histórico",
       "carteira-abas" not in html_carteira
       and "?aba=" not in html_carteira
       and html_carteira.count('id="saldo"') == 1
       and html_carteira.count('id="comprar"') == 1
-      and html_carteira.count('id="saque"') == 1
+      and 'id="saque"' not in html_carteira
       and "Histórico da carteira" in html_carteira
       and "Comprar saldo" in html_carteira
-      and "Sacar saldo da mesa" in html_carteira)
+      and "Sacar saldo da mesa" not in html_carteira
+      and "Fora da mesa" not in html_carteira)
 check("link antigo cai na seção certa da carteira",
       william.get("/carteira?aba=comprar").headers["Location"].endswith("/carteira#comprar")
-      and william.get("/carteira?aba=saque").headers["Location"].endswith("/carteira#saque")
+      and william.get("/carteira?aba=saque").headers["Location"].endswith("/carteira#comprar")
       and william.get("/loja").headers["Location"].endswith("/carteira#comprar")
-      and william.get("/saque?sala=ABC123").headers["Location"].endswith("/carteira?sala=ABC123#saque"))
+      and william.get("/saque?sala=ABC123").headers["Location"].endswith("/carteira?sala=ABC123#comprar"))
 # auditoria de botões repetidos: cada ação num lugar só
 html_perfil = william.get("/perfil").get_data(as_text=True)
 html_mesas = william.get("/mesas").get_data(as_text=True)
-check("sem botão repetido: comprar/saque só dentro da carteira (+ aviso sem saldo)",
+check("sem botão repetido: comprar só dentro da carteira (+ aviso sem saldo)",
       "#comprar" not in html_lobby + html_perfil
-      and "#saque" not in html_lobby + html_perfil + html_mesa
+      and "#saque" not in html_lobby + html_perfil + html_mesa + html_carteira
+      and "Fora da mesa" not in html_mesa
       and html_carteira.count('id="comprar"') == 1
-      and html_carteira.count('id="saque"') == 1
+      and 'id="saque"' not in html_carteira
       and html_mesa.count("/carteira#comprar") == 1
       and "aviso-sem-fichas" in html_mesa)
 check("sem botão repetido: baixar no topo + caminho em Configurações",
@@ -1400,3 +1403,9 @@ check("com a casa: robôs completam a mesa",
 jogo.ROOMS.pop(sala_cc["code"], None)
 
 print(f"\n{ok} verificações OK")
+
+
+# card flutuante: Comprar saldo fecha o card (não segue a tela)
+_comum_js = open("static/js/comum.js", encoding="utf-8").read()
+check("card acabou saldo: ação Comprar fecha o card de verdade",
+      'acao.addEventListener("click", fecharAlertaFlutuante)' in _comum_js)

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# carteira.html — Carteira do Poker: UM saldo em R$.
-   Comprar saldo, sacar da mesa e histórico numa tela só, sem
-   abas nem botão repetido. Simulação: sem dinheiro real. #}
+   Comprar saldo e histórico numa tela só, sem abas, sem botão
+   repetido e sem "fora da mesa". Simulação: sem dinheiro real. #}
 {% block titulo %}Minha carteira — Poker{% endblock %}
 {% block conteudo %}
 <section id="saldo" class="carteira-hero carteira-secao">
@@ -14,11 +14,6 @@
       <strong id="carteira-saldo">{{ conta.carteira.saldo_carteira_formatado }}</strong>
       <span>saldo total em reais</span>
     </div>
-    <div class="carteira-saldo">
-      <small>Fora da mesa</small>
-      <strong id="carteira-guardado">{{ conta.carteira.guardado_formatado }}</strong>
-      <span>saldo guardado fora da mesa</span>
-    </div>
   </div>
 
   <p id="erro-carteira" class="erro" role="alert"></p>
@@ -26,11 +21,9 @@
 
 {% include "_comprar_fichas.html" %}
 
-{% include "_saque_moedas.html" %}
-
 <section class="painel pequeno carteira-historico-painel">
   <h2><svg class="icone" aria-hidden="true"><use href="#i-clock"></use></svg> Histórico da carteira</h2>
-  <p class="texto">Compras de saldo, bônus e saques da mesa, com data e hora no modelo brasileiro.</p>
+  <p class="texto">Compras de saldo e bônus, com data e hora no modelo brasileiro.</p>
   <ul id="carteira-historico" class="carteira-historico">
     {% for item in conta.carteira.historico %}
     <li>
@@ -47,7 +40,6 @@
 </section>
 {% endblock %}
 {% block js_extra %}
-<script src="/static/js/carteira.js?v=20261228-3reais-casa"></script>
+<script src="/static/js/carteira.js?v=20261229-saldo-um-so"></script>
 <script src="/static/js/loja.js?v=20261228-dados-salvos"></script>
-<script src="/static/js/saque.js?v=20261228-3reais-casa"></script>
 {% endblock %}
