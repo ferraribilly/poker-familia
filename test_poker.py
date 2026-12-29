@@ -1114,8 +1114,10 @@ check("navegador guarda/restaura conta no localStorage sem Mongo",
 
 
 # ---------------------------------------------------------- painel administrador
-# Senha fixa do administrador, montada sem escrever a sequência no arquivo.
-SENHA_ADMIN_FIXA = "".join(str(i) for i in range(1, 9))
+# Senha do administrador só de teste local, via ambiente (nunca a real).
+import os as _os_teste
+_os_teste.environ.setdefault("POKER_SENHA_ADMIN", "senha-teste-local-admin")
+SENHA_ADMIN_FIXA = _os_teste.environ["POKER_SENHA_ADMIN"]
 adm = app.test_client()
 html_admin = adm.get("/admin").get_data(as_text=True)
 check("admin: login direto com senha fixa, sem criar senha",
