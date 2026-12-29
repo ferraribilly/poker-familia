@@ -261,3 +261,12 @@ funções têm comentários — feito para um parente conseguir mexer um dia.
   não é um álbum de fotos.
 - Sem `MONGO_URI` é só demonstração local — não deixe a família jogar
   "para valer" (na resenha) sem o MongoDB configurado.
+
+
+## Sem MongoDB (storage do navegador)
+
+Sem `MONGO_URI`, conta e saldo ficam guardados no storage do
+navegador de cada jogador (neste aparelho) e são restaurados ao
+entrar com a senha, mesmo se o servidor reiniciar e apagar o
+disco. Com `MONGO_URI` configurada, quem manda é o MongoDB e
+nenhuma cópia fica no aparelho.
