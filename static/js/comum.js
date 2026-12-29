@@ -129,15 +129,81 @@ async function api(caminho, opcoes = {}) {
     location.href = "/login?proxima=" + encodeURIComponent(location.pathname);
     throw new Error(dados.error || "Entre na sua conta.");
   }
+  if (dados.backup_local) salvarBackupLocal(dados.backup_local);
   if (!resp.ok) {
     const erro = new Error(dados.error || "Algo deu errado. Tente de novo.");
     if (dados.campo) erro.campo = dados.campo;   // erro no campo certo
     throw erro;
   }
+  // Mudou algo no servidor (compra, perfil, mão): atualiza a foto
+  // guardada no aparelho, sem travar a tela.
+  if ((opcoes.method || "GET") === "POST"
+      && !caminho.includes("/api/conta/backup-local")) {
+    setTimeout(() => sincronizarBackupLocal(), 400);
+  }
   return dados;
 }
 const apiPost = (caminho, corpo) =>
   api(caminho, { method: "POST", body: JSON.stringify(corpo || {}) });
+
+
+/* ---------- conta guardada neste aparelho (sem Mongo) ----------
+   Sem MONGO_URI o servidor perde o disco no reinício: a foto da
+   conta (perfil, saldo, carteira) fica no localStorage deste
+   aparelho e volta ao entrar com a senha. Com Mongo, o servidor
+   não manda foto nenhuma e nada é guardado aqui. */
+const CHAVE_CONTA_LOCAL = "poker-conta-local-v1";
+function lerContasLocais() {
+  try {
+    const dados = JSON.parse(localStorage.getItem(CHAVE_CONTA_LOCAL) || "{}");
+    return dados && typeof dados === "object" ? dados : {};
+  } catch { return {}; }
+}
+function salvarBackupLocal(snapshot) {
+  const usuario = snapshot?.conta?.usuario;
+  if (!usuario) return;
+  try {
+    const dados = lerContasLocais();
+    dados.contas = dados.contas || {};
+    dados.contas[usuario] = snapshot;
+    dados.ultimo = usuario;
+    localStorage.setItem(CHAVE_CONTA_LOCAL, JSON.stringify(dados));
+    mostrarAvisoModoLocal();
+  } catch { /* storage cheio/indisponível: segue sem guardar */ }
+}
+function lerBackupLocal(usuario) {
+  const dados = lerContasLocais();
+  const chave = String(usuario || dados.ultimo || "").trim().toLowerCase();
+  return dados.contas?.[chave] || null;
+}
+function mostrarAvisoModoLocal() {
+  if (document.getElementById("aviso-modo-local")) return;
+  const aviso = document.createElement("div");
+  aviso.id = "aviso-modo-local";
+  aviso.className = "aviso-modo-local";
+  aviso.textContent = "Conta guardada neste aparelho";
+  aviso.title = "Sem banco configurado, sua conta e seu saldo ficam "
+    + "guardados neste aparelho e voltam ao entrar com a senha.";
+  document.body.appendChild(aviso);
+}
+let sincronizandoBackup = false;
+async function sincronizarBackupLocal() {
+  if (sincronizandoBackup || !window.CONTA) return;
+  sincronizandoBackup = true;
+  try {
+    const resp = await fetch("/api/conta/backup-local",
+                             { headers: { "Content-Type": "application/json" } });
+    if (!resp.ok) return;
+    const dados = await resp.json().catch(() => ({}));
+    if (dados.modo_local && dados.backup_local) {
+      salvarBackupLocal(dados.backup_local);
+    }
+  } catch { /* offline: vale a foto já guardada */ }
+  finally { sincronizandoBackup = false; }
+}
+window.salvarBackupLocal = salvarBackupLocal;
+window.lerBackupLocal = lerBackupLocal;
+window.sincronizarBackupLocal = sincronizarBackupLocal;
 
 /* ---------- avatar: foto ou desenho pronto em SVG ---------- */
 function iniciais(nome) {
@@ -497,5 +563,13 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("#btn-sair-conta")?.addEventListener("click", sairDaConta);
   if (!Prefs.ler().animacao) document.body.classList.add("sem-animacao");
+  if (window.CONTA) {
+    sincronizarBackupLocal();
+    setInterval(sincronizarBackupLocal, 20000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") sincronizarBackupLocal();
+    });
+    window.addEventListener("pagehide", sincronizarBackupLocal);
+  }
   // Som ambiente é só da mesa: mesa.js chama iniciarMusica ao entrar.
 });
