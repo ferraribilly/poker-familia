@@ -2,14 +2,23 @@
 {# registro.html — Tela de criar conta: nome, usuário, senha, foto de
    perfil opcional e avatares prontos.
    A foto é validada e reduzida no servidor (servidor/contas.py). #}
+{% block css_extra %}<link rel="stylesheet" href="/static/css/conta.css?v=20261228-cassino">{% endblock %}
 {% block titulo %}Criar conta — Poker{% endblock %}
 {% block conteudo %}
-<section class="view-conta" aria-label="Criar conta">
-  <div class="conta-caixa" style="max-width:560px">
+<section class="view-conta registro" aria-label="Criar conta">
+  <div class="conta-cenario" aria-hidden="true">
+    <span class="conta-carta esq"><b>A</b>♠<i>♠</i></span>
+    <span class="conta-carta dir vermelha"><b>K</b>♥<i>♥</i></span>
+    <span class="conta-ficha f1">100</span>
+    <span class="conta-ficha f2">500</span>
+    <span class="conta-ficha f3">♠</span>
+  </div>
+  <div class="conta-caixa">
     <div class="conta-marca"><span class="ficha-logo">♠</span>
-      <div><strong>Poker</strong>
+      <div><strong>POKER</strong>
       <small>Criar conta grátis. Você começa com R$ 10,00 de saldo pra jogar</small></div>
     </div>
+    <p class="conta-naipes" aria-hidden="true">♠ <span class="vermelho">♥</span> ♣ <span class="vermelho">♦</span></p>
     <form id="form-registro" autocomplete="on" enctype="multipart/form-data">
       <div class="conta-foto-linha">
         <div id="foto-previa" class="conta-foto-previa" aria-hidden="true">?</div>
