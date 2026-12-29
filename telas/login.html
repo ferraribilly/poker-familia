@@ -1,20 +1,29 @@
 {% extends "base.html" %}
 {# login.html — Tela de entrar. Sem conta não joga: quem não tem conta
    vai para /registro. Não existe entrada como visitante. #}
+{% block css_extra %}<link rel="stylesheet" href="/static/css/conta.css?v=20261228-cassino">{% endblock %}
 {% block titulo %}Entrar — Poker{% endblock %}
 {% block conteudo %}
 <section class="view-conta" aria-label="Entrar na conta">
+  <div class="conta-cenario" aria-hidden="true">
+    <span class="conta-carta esq"><b>A</b>♠<i>♠</i></span>
+    <span class="conta-carta dir vermelha"><b>K</b>♥<i>♥</i></span>
+    <span class="conta-ficha f1">100</span>
+    <span class="conta-ficha f2">500</span>
+    <span class="conta-ficha f3">♠</span>
+  </div>
   <div class="conta-caixa">
     <div class="conta-marca"><span class="ficha-logo">♠</span>
-      <div><strong>Poker</strong><small>Entre para jogar</small></div>
+      <div><strong>POKER</strong><small>Entre para jogar</small></div>
     </div>
+    <p class="conta-naipes" aria-hidden="true">♠ <span class="vermelho">♥</span> ♣ <span class="vermelho">♦</span></p>
     <form id="form-login" autocomplete="on">
       <label>E-mail ou usuário
-        <input id="login-usuario" maxlength="60" placeholder="Ex.: william@email.com"
+        <input id="login-usuario" name="usuario" autocapitalize="none" spellcheck="false" maxlength="60" placeholder="Ex.: william@email.com"
                autocomplete="username" required>
       </label>
       <label>Senha
-        <input id="login-senha" type="password" maxlength="72"
+        <input id="login-senha" name="senha" type="password" maxlength="72"
                placeholder="Sua senha" autocomplete="current-password" required>
       </label>
       <p id="erro-login" class="erro" role="alert"></p>
