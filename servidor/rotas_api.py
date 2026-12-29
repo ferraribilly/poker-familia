@@ -10,6 +10,7 @@ simulado), sem ficha e sem conversão. Saque é retirar saldo via
 chave Pix cadastrada (confirmação simulada): sacou, saiu, o saldo
 total diminui de verdade. Não é mover saldo da mesa pra Carteira.
 """
+import os
 import secrets
 import time
 import uuid
@@ -1349,6 +1350,134 @@ def api_chat():
             "avatar": player.get("avatar", ""), "foto": player.get("foto", "")})
         room["chat"] = room["chat"][-30:]
         return jsonify(_estado(room, player["id"]))
+
+
+# ------------------------------------------------------------- Live (câmera)
+# Vídeo ao vivo na mesa via WebRTC: o vídeo vai direto de um
+# aparelho pro outro; aqui só passa a SINALIZAÇÃO (presença +
+# offer/answer/ICE) entre jogadores humanos da MESMA mesa.
+# Nada de vídeo/áudio gravado nem guardado no servidor.
+LIVE_PRESENCA_SEGUNDOS = 12
+LIVE_SINAL_SEGUNDOS = 30
+
+
+def _live_limpar(room):
+    agora = time.time()
+    presenca = room.setdefault("live", {})
+    for pid in [p for p, ts in presenca.items()
+                if agora - ts > LIVE_PRESENCA_SEGUNDOS]:
+        presenca.pop(pid, None)
+    room["live_sinais"] = [
+        s for s in room.get("live_sinais", [])
+        if agora - s["hora"] <= LIVE_SINAL_SEGUNDOS][-120:]
+    return presenca
+
+
+def _live_jogador(conta, code, player_id):
+    room = jogo.get_room(code)
+    player = jogo.find_player(room, player_id) if room else None
+    if not room or not player or player.get("is_bot") \
+            or player.get("usuario") != conta["usuario"]:
+        return None, None
+    return room, player
+
+
+@api.route("/api/live/config")
+def api_live_config():
+    """Servidores ICE do Live: STUN público + TURN do ambiente
+    (POKER_TURN_URL / POKER_TURN_USUARIO / POKER_TURN_SENHA),
+    se o Ferrari configurar um pra atravessar rede fechada."""
+    if not _exigir_login():
+        return _erro("Entre na sua conta para usar o Live.", 401)
+    servidores = [{"urls": "stun:stun.l.google.com:19302"},
+                  {"urls": "stun:stun1.l.google.com:19302"}]
+    turn = os.environ.get("POKER_TURN_URL", "").strip()
+    if turn:
+        item = {"urls": turn}
+        usuario = os.environ.get("POKER_TURN_USUARIO", "").strip()
+        senha = os.environ.get("POKER_TURN_SENHA", "").strip()
+        if usuario:
+            item["username"] = usuario
+        if senha:
+            item["credential"] = senha
+        servidores.append(item)
+    return jsonify({"iceServers": servidores})
+
+
+@api.route("/api/live", methods=["POST"])
+def api_live_presenca():
+    """Liga/desliga meu Live e renova a presença (heartbeat)."""
+    conta = _exigir_login()
+    if not conta:
+        return _erro("Entre na sua conta para usar o Live.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    with jogo.LOCK:
+        room, player = _live_jogador(
+            conta, dados.get("code"), dados.get("player_id"))
+        if not room:
+            return _erro("Sala ou jogador não encontrado.", 404)
+        presenca = _live_limpar(room)
+        if dados.get("ativo"):
+            presenca[player["id"]] = time.time()
+        else:
+            presenca.pop(player["id"], None)
+            room["live_sinais"] = [
+                s for s in room["live_sinais"]
+                if s["de"] != player["id"] and s["para"] != player["id"]]
+        return jsonify({"ok": True, "live": sorted(presenca)})
+
+
+@api.route("/api/live/sinal", methods=["POST"])
+def api_live_sinal():
+    """Manda um sinal WebRTC (offer/answer/ice) pra outro da mesa."""
+    conta = _exigir_login()
+    if not conta:
+        return _erro("Entre na sua conta para usar o Live.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    tipo = str(dados.get("tipo") or "")
+    if tipo not in ("offer", "answer", "ice"):
+        return _erro("Sinal inválido.", 400)
+    with jogo.LOCK:
+        room, player = _live_jogador(
+            conta, dados.get("code"), dados.get("player_id"))
+        if not room:
+            return _erro("Sala ou jogador não encontrado.", 404)
+        destino = jogo.find_player(room, dados.get("para"))
+        if not destino or destino.get("is_bot") \
+                or destino["id"] == player["id"]:
+            return _erro("Jogador de destino não está na mesa.", 404)
+        presenca = _live_limpar(room)
+        if player["id"] not in presenca or destino["id"] not in presenca:
+            return _erro("Live desligado de um dos lados.", 409)
+        room["live_sinais"].append({
+            "de": player["id"], "para": destino["id"], "tipo": tipo,
+            "dados": dados.get("dados") or {}, "hora": time.time()})
+        room["live_sinais"] = room["live_sinais"][-120:]
+        return jsonify({"ok": True})
+
+
+@api.route("/api/live/sinais")
+def api_live_sinais():
+    """Presença Live da mesa + sinais endereçados a mim (consome)."""
+    conta = _exigir_login()
+    if not conta:
+        return _erro("Entre na sua conta para usar o Live.", 401)
+    with jogo.LOCK:
+        room, player = _live_jogador(
+            conta, request.args.get("code"),
+            request.args.get("player_id"))
+        if not room:
+            return _erro("Sala ou jogador não encontrado.", 404)
+        presenca = _live_limpar(room)
+        meus = [s for s in room["live_sinais"]
+                if s["para"] == player["id"]]
+        room["live_sinais"] = [
+            s for s in room["live_sinais"]
+            if s["para"] != player["id"]]
+        return jsonify({
+            "live": sorted(presenca),
+            "sinais": [{"de": s["de"], "tipo": s["tipo"],
+                        "dados": s["dados"]} for s in meus]})
 
 
 @api.route("/api/saude")
