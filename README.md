@@ -18,7 +18,7 @@ cartas para adultos (+18), só por diversão.
 - **Uma tela para cada função**, cada uma no seu endereço:
   `/` abertura animada → `/login` → `/registro` (com foto de perfil
   opcional ou avatar pronto) → `/lobby` → `/mesas` → `/mesa/<código>`
-  (o jogo) → `/carteira` (saldo, comprar saldo, sacar da mesa e
+  (o jogo) → `/carteira` (saldo, comprar saldo, sacar via Pix e
   histórico, tudo na mesma tela) → `/perfil` → `/ranking` →
   `/regras` → `/configuracoes`.
 - **Sem registro/login não entra de jeito nenhum.** Não existe visitante:
@@ -29,7 +29,7 @@ cartas para adultos (+18), só por diversão.
   hash do token. Saldo em R$, foto/avatar,
   nível/XP e estatísticas ficam salvos e voltam em qualquer aparelho.
 - **Carteira (`/carteira`)**: um saldo só em R$, com comprar saldo,
-  sacar da mesa e histórico com data e hora no modelo brasileiro —
+  sacar via Pix e histórico com data e hora no modelo brasileiro —
   sem abas nem botões repetidos. Bônus do dia: +R$ 2,00 de saldo.
 - **Comprar saldo**: pacote de saldo, nome completo, CPF (validado)
   e telefone com DDD, botão Gerar pagamento e comprar. Simulação,
@@ -84,16 +84,17 @@ cartas para adultos (+18), só por diversão.
   nesta mão, pote e meu saldo total) mexendo na hora a
   cada aposta, ganho, perda, compra, bônus e saque, com variação
   (+/-) e resultado líquido da mão no fim. O saldo do topo é o total
-  ao vivo (sacado + na mesa + apostado + recompra pendente) e pisca
+  ao vivo (fora da pilha + na mesa + apostado + recompra pendente) e pisca
   verde/vermelho quando muda. A placa de cada jogador mostra o número
   exato, sem abreviar. Pote pago zera na tela. Uma conta senta numa
   mesa só: criar/entrar em outra entre mãos libera o lugar antigo sem
   duplicar saldo; no meio da mão, bloqueia.
-- **Sacar saldo da mesa**: seção dentro da Carteira com saldo na
-  mesa, sacado e total, valor em R$, sacar tudo, confirmação
-  e histórico com data e hora. Só entre uma mão e outra, nunca no
-  meio da mão. O saldo total não muda: só sai da mesa e fica na
-  conta. Sem Pix, banco nem prêmio.
+- **Sacar via Pix**: seção dentro da Carteira com saldo, disponível
+  para saque, saldo depois, chave Pix cadastrada só mascarada e
+  editável, valor em R$, sacar tudo, confirmação simulada e
+  histórico com data e hora. Sacou, saiu: o valor baixa do saldo
+  total de verdade. Só entre uma mão e outra se estiver sentado.
+  Sem transferência Pix real.
 - **Extras**: musiquinha de fundo discreta ligável em
   Configurações, luzes premium, chat da família em botão flutuante redondo, sem mensagens prontas, bônus do dia,
   ranking e **PWA instalável**: `static/manifest.json` servido em
@@ -131,7 +132,7 @@ online para a família, use o MongoDB abaixo.
 As contas, carteiras e sessões ficam no MongoDB, nas coleções
 **`contas`** (perfil embutido: saldo, foto/avatar, XP, estatísticas),
 **`carteira_poker`** (usuário, `saldo_carteira`/`saldo_carteira_centavos`,
-`guardado` (saldo sacado), histórico de compras/saques simulados e
+chave Pix do saque só mascarada, histórico de compras/saques Pix simulados e
 datas no modelo brasileiro), **`sessoes`** (só o hash do token),
 **`admin_poker`** (sessões do painel administrador; a senha fixa
 fica só como hash no servidor),
@@ -214,7 +215,7 @@ poker-familia-servidor/
 ├── telas/                  Uma tela por função (HTML):
 │   ├── base.html           Molde comum: topo compacto, menu enxuto, rodapé
 │   ├── _comprar_fichas.html Seção Comprar saldo dentro da Carteira
-│   ├── _saque_moedas.html  Seção Sacar saldo da mesa na Carteira
+│   ├── _saque_moedas.html  Seção Sacar via Pix na Carteira
 │   ├── abertura.html       Splash animada com luzes premium
 │   ├── login.html          Entrar na conta
 │   ├── registro.html       Criar conta (foto opcional + avatares prontos)
