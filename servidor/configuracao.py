@@ -62,6 +62,10 @@ PACOTES_SALDO = [
      "preco_centavos": 2000, "fichas": 2000,
      "serve": "Uma sessão tranquila",
      "cor": "#1d6fd1", "borda": "#ffffff", "texto": "#ffffff"},
+    {"id": "saldo-30", "nome": "Saldo R$ 30,00", "cor_nome": "R$ 30,00",
+     "preco_centavos": 3000, "fichas": 3000,
+     "serve": "Um valor no meio do caminho",
+     "cor": "#178a4c", "borda": "#ffffff", "texto": "#ffffff"},
     {"id": "saldo-50", "nome": "Saldo R$ 50,00", "cor_nome": "R$ 50,00",
      "preco_centavos": 5000, "fichas": 5000,
      "serve": "Para jogar sem parar toda hora",
@@ -71,6 +75,8 @@ PACOTES_SALDO = [
      "serve": "Potes maiores",
      "cor": "#171717", "borda": "#f2c14e", "texto": "#ffffff"},
 ]
+COMPRA_MINIMA_CENTAVOS = 300       # valor digitado: mínimo R$ 3,00
+COMPRA_MAXIMA_CENTAVOS = 10000000  # teto de sanidade: R$ 100.000,00
 FICHAS_LOJA = PACOTES_SALDO
 FICHA_POR_ID = {f["id"]: f for f in PACOTES_SALDO}
 
