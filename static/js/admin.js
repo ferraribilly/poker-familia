@@ -113,7 +113,32 @@ if (caixaJogadores) {
           usado se as variáveis do Render faltarem.${
           mp.salvas_em_br ? " Salvas em " + escapar(mp.salvas_em_br) + "." : ""}</p>
         <p id="erro-admin-mp" class="erro" role="alert"></p>
-      </div>`;
+      </div>
+      ${(() => { const cl = configuracao?.cloudinary; if (!cl) return "";
+        const vars = (cl.variaveis || []).map((v) => `
+          <div class="admin-config-linha"><code>${escapar(v.nome)}</code>
+            <span class="admin-estado ${v.configurada ? "verde" : "vermelho"}">
+              ${v.configurada ? "Configurada" : "Faltando"}${v.fonte ? " · " + escapar(v.fonte) : ""}</span></div>`).join("");
+        return `<div class="admin-config-mp">
+          <div class="admin-config-linha"><strong>Cloudinary (áudio do chat)</strong>
+            <span class="admin-estado ${cl.ativo ? "verde" : "vermelho"}">${escapar(cl.modo_rotulo || "")}</span></div>
+          ${vars}
+          <p class="texto">${cl.ativo
+            ? "Mensagem de áudio da mesa ligada, subindo pro Cloudinary."
+            : "Sem Cloudinary, o chat fica só em texto (aviso discreto no botão de áudio)."}
+            Os valores nunca aparecem aqui.</p>
+          <label>Colar credenciais do Cloudinary
+            <textarea id="admin-cloud-texto" rows="4" autocomplete="off" spellcheck="false"
+              placeholder="cloud_name=... upload_preset=... (ou api_key=... api_secret=...)"></textarea></label>
+          <div class="admin-config-mp-acoes">
+            <button class="btn-mini dourado" type="button" id="btn-admin-cloud-salvar">Salvar credenciais</button>
+            <label class="btn-mini admin-mp-upload">Enviar .txt
+              <input id="admin-cloud-arquivo" type="file" accept=".txt,text/plain" hidden></label>
+            ${cl.salvas_no_banco ? `<button class="btn-mini" type="button" id="btn-admin-cloud-apagar">Apagar salvas no banco</button>` : ""}
+          </div>
+          <p class="texto">Fica salvo cifrado no banco (Mongo) e só é usado se as variáveis do Render faltarem.${cl.salvas_em_br ? " Salvas em " + escapar(cl.salvas_em_br) + "." : ""}</p>
+          <p id="erro-admin-cloud" class="erro" role="alert"></p>
+        </div>`; })()}`;
   }
 
   function pintarAuditoria(auditoria) {
@@ -374,6 +399,17 @@ if (caixaJogadores) {
             "/api/admin/configuracao/mercadopago", { texto });
           toast(dados.mensagem);
           await carregar();
+        } else if (e.target.closest("#btn-admin-cloud-salvar")) {
+          const texto = $("#admin-cloud-texto").value;
+          const erroCloud = $("#erro-admin-cloud");
+          if (!texto.trim()) { if (erroCloud) erroCloud.textContent = "Cole as credenciais do Cloudinary primeiro."; return; }
+          try {
+            const dados = await apiAdmin("/api/admin/configuracao/cloudinary", { texto });
+            toast(dados.mensagem); await carregar();
+          } catch (err) { if (erroCloud) erroCloud.textContent = err.message; }
+        } else if (e.target.closest("#btn-admin-cloud-apagar")) {
+          const dados = await apiAdmin("/api/admin/configuracao/cloudinary/apagar", {});
+          toast(dados.mensagem); await carregar();
         } else if (e.target.closest("#btn-admin-mp-apagar")) {
           const dados = await apiAdmin(
             "/api/admin/configuracao/mercadopago/apagar", {});
@@ -383,17 +419,18 @@ if (caixaJogadores) {
       } catch (err) { mostrarErro(err.message); }
     });
     caixaConfig.addEventListener("change", async (e) => {
-      if (e.target.id !== "admin-mp-arquivo") return;
+      if (e.target.id !== "admin-mp-arquivo" && e.target.id !== "admin-cloud-arquivo") return;
+      const ehCloud = e.target.id === "admin-cloud-arquivo";
       const arquivo = e.target.files && e.target.files[0];
       if (!arquivo) return;
-      const erro = $("#erro-admin-mp");
+      const erro = $(ehCloud ? "#erro-admin-cloud" : "#erro-admin-mp");
       try {
         if (arquivo.size > 64 * 1024) {
           throw new Error("Arquivo grande demais (máximo 64 KB).");
         }
         const form = new FormData();
         form.append("arquivo", arquivo);
-        const resp = await fetch("/api/admin/configuracao/mercadopago",
+        const resp = await fetch(ehCloud ? "/api/admin/configuracao/cloudinary" : "/api/admin/configuracao/mercadopago",
                                  { method: "POST", body: form });
         const dados = await resp.json().catch(() => ({}));
         if (!resp.ok) throw new Error(dados.error || "Algo deu errado.");
@@ -474,7 +511,7 @@ if (document.getElementById("adm-mesa-oval")) {
       ? mesa.chat.map((m) => `<div class="adm-chat-msg">
           <span class="adm-avatar">${avatarHtml({ nome: m.name, avatar: m.avatar, foto: m.foto })}</span>
           <div><strong>${escapar(m.name)}</strong> <small>${horaCurta(m.hora)}</small>
-          <div>${escapar(m.text)}</div></div></div>`).join("")
+          <div>${m.audio_url ? `<audio class="chat-audio-player" controls preload="none" src="${escapar(m.audio_url)}"></audio>` : escapar(m.text)}</div></div></div>`).join("")
       : `<p class="adm-chat-vazio">Nenhuma mensagem nesta mesa ainda.</p>`;
     if (noFim) caixa.scrollTop = caixa.scrollHeight;
   }
