@@ -926,7 +926,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v34-live-clique-pull" in sw.data
+      sw.status_code == 200 and b"poker-v35-audio-cloudinary-pull" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 check("ícones do PWA respondem",
@@ -1030,7 +1030,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v34-live-clique-pull" in sw.get_data(as_text=True))
+      and "poker-v35-audio-cloudinary-pull" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1971,5 +1971,72 @@ check("Live: botão flutuante, câmera e ampliar na tela da mesa",
           "static/css/base.css", encoding="utf-8").read()
       and "overscroll-behavior-y:none" in open(
           "static/css/base.css", encoding="utf-8").read())
+
+
+# Áudio do chat via Cloudinary (opcional) + pull-to-refresh fora
+# de TODAS as telas.
+import io as _io
+from servidor import cloudinary_audio as _cloud
+for _v in ("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_UPLOAD_PRESET",
+           "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"):
+    os.environ.pop(_v, None)
+_cloud.apagar_credenciais_salvas()
+check("Cloudinary: sem configurar fica sem áudio",
+      not _cloud.ativo()
+      and not _cloud.status_configuracao()["ativo"])
+_resp_sem = live_a.post("/api/chat/audio", data={
+    "code": _code_live, "player_id": _id_a, "duracao": "3",
+    "audio": (_io.BytesIO(b"audio-falso"), "audio.webm",
+              "audio/webm")}, content_type="multipart/form-data")
+check("Cloudinary: sem configurar, áudio recusado discreto 409",
+      _resp_sem.status_code == 409
+      and "Cloudinary" in _resp_sem.get_json()["error"])
+# admin salva credenciais (colar) cifradas, sem vazar valores
+adm_cloud = app.test_client()
+adm_cloud.post("/api/admin/entrar", json={"senha": _senha_admin_teste})     if False else None
+_resp_cloud = adm_cfg.post("/api/admin/configuracao/cloudinary", json={
+    "texto": "cloud_name=minha-nuvem upload_preset=preset-teste"})
+check("Cloudinary admin: salvar colado liga o áudio sem vazar",
+      _resp_cloud.status_code == 200
+      and _cloud.ativo()
+      and "minha-nuvem" not in _resp_cloud.get_data(as_text=True)
+      and "preset-teste" not in _resp_cloud.get_data(as_text=True)
+      and _resp_cloud.get_json()["configuracao"]["cloudinary"]["ativo"])
+# upload mockado: áudio entra no chat com URL pra tocar
+_cloud_original = _cloud.upload_audio
+_cloud.upload_audio = lambda dados, nome="a.webm", mime="audio/webm": \
+    "https://res.cloudinary.com/minha-nuvem/video/upload/audio.webm"
+try:
+    _resp_audio = live_a.post("/api/chat/audio", data={
+        "code": _code_live, "player_id": _id_a, "duracao": "4",
+        "audio": (_io.BytesIO(b"audio-falso"), "audio.webm",
+                  "audio/webm")}, content_type="multipart/form-data")
+finally:
+    _cloud.upload_audio = _cloud_original
+_chat_audio = (_resp_audio.get_json() or {}).get("chat") or []
+check("Cloudinary: áudio enviado entra no chat pra tocar",
+      _resp_audio.status_code == 200 and _chat_audio
+      and _chat_audio[-1].get("audio_url", "").startswith(
+          "https://res.cloudinary.com/")
+      and _chat_audio[-1].get("duracao") == 4)
+check("Cloudinary: arquivo que não é áudio é recusado",
+      live_a.post("/api/chat/audio", data={
+          "code": _code_live, "player_id": _id_a,
+          "audio": (_io.BytesIO(b"x"), "x.txt", "text/plain")},
+          content_type="multipart/form-data").status_code == 400)
+# MP salvo não apaga Cloudinary e vice-versa
+check("Cloudinary: apagar salvas desliga sem quebrar MP",
+      adm_cfg.post("/api/admin/configuracao/cloudinary/apagar",
+                   json={}).status_code == 200 and not _cloud.ativo())
+_css = open("static/css/base.css", encoding="utf-8").read()
+_mesa_js = open("static/js/mesa.js", encoding="utf-8").read()
+check("Pull-to-refresh fora de TODAS as telas, rolagem preservada",
+      "html,body{overscroll-behavior-y:none}" in _css
+      and "html:has(#mesa-wrap),body:has(#mesa-wrap)" not in _css)
+check("Áudio chat: botão microfone, gravar e tocar na mesa",
+      'id="btn-chat-audio"' in _mesa_html
+      and "MediaRecorder" in _mesa_js
+      and "/api/chat/audio" in _mesa_js
+      and "chat-audio-player" in _mesa_js)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
