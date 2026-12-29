@@ -7,9 +7,9 @@ separada da conta de jogador, e controla fichas, saldo da carteira,
 guardado e estado das contas da família.
 
 Segurança:
-- A senha do administrador é FIXA, definida por quem organiza o
-  jogo. Ela NUNCA fica em texto puro: no servidor fica só o hash
-  PBKDF2 com salt. Não há criação de senha no primeiro acesso nem
+- A senha do administrador vem só da variável de ambiente
+  POKER_SENHA_ADMIN (Render). Sem ela, /admin não abre para
+  ninguém. Não há criação de senha no primeiro acesso nem
   troca de senha pelo painel.
 - Sessão do admin é separada (cookie poker_admin_sessao), guarda só
   o hash do token e dura 12 horas.
@@ -23,6 +23,8 @@ Continua sendo jogo de família sem dinheiro real: ajustar saldo aqui
 mexe só nos números internos do jogo. Sem Pix, cartão, depósito,
 saque para banco nem prêmio.
 """
+import hmac
+import os
 import secrets
 import threading
 import time
@@ -54,22 +56,21 @@ def _fmt(numero):
 
 
 # ------------------------------------------------------------------ senha
-# Hash PBKDF2 da senha fixa do administrador. A senha em si não fica
-# escrita em nenhum arquivo: só este salt + hash, conferidos com a
-# mesma função usada nas senhas dos jogadores.
-_SENHA_ADMIN_SALT = "5ebe3a759c2cf2e2866d7714fd0933a3"
-_SENHA_ADMIN_HASH = (
-    "2422359a453f7976b42a536358bab7f650ea94e5f6943a85bfca973210aaafc5")
+# A senha do administrador vem SÓ da variável de ambiente
+# POKER_SENHA_ADMIN (definida no Render, nunca no código/Git).
+# Sem ela, ninguém entra no /admin: não existe senha padrão.
+def _senha_admin_ambiente():
+    return os.environ.get("POKER_SENHA_ADMIN", "")
 
 
 def senha_configurada():
-    """A senha fixa sempre existe: /admin nunca pede para criar uma."""
-    return True
+    return bool(_senha_admin_ambiente())
 
 
 def _confere_senha_admin(senha):
-    return contas.senha_confere(senha or "", _SENHA_ADMIN_SALT,
-                                _SENHA_ADMIN_HASH)
+    esperada = _senha_admin_ambiente()
+    return bool(esperada) and hmac.compare_digest(
+        str(senha or ""), esperada)
 
 
 # ------------------------------------------------------------------ sessão
@@ -211,8 +212,8 @@ def api_admin_estado():
     """O painel chama isto ao abrir: já entrou? tentativas bloqueadas?"""
     return jsonify({
         "ok": True,
-        "senha_configurada": True,
-        "senha_fixa": True,
+        "senha_configurada": senha_configurada(),
+        "senha_fixa": False,
         "logado": admin_logado(),
         "bloqueado_segundos": _segundos_bloqueado(),
     })
