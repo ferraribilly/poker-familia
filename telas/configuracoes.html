@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{# configuracoes.html — Único lugar de música, sons, luzes e chat.
-   Versão para Computador/Celular mora no topo. Baixar app mora no
-   topo com X; aqui fica só o caminho para baixar depois de dispensar.
+{# configuracoes.html — Único lugar de música, sons, luzes, chat
+   e Versão para Computador/Celular. Baixar app é flutuante; aqui
+   fica só o caminho para baixar depois de dispensar o flutuante.
    As preferências ficam guardadas neste aparelho (localStorage). #}
 {% block titulo %}Configurações — Poker{% endblock %}
 {% block conteudo %}
@@ -14,11 +14,13 @@
   <label class="interruptor"><input type="checkbox" id="cfg-som"> <svg class="icone" aria-hidden="true"><use href="#i-volume"></use></svg> Sons curtos do jogo (cartas e saldo)</label>
   <label class="interruptor"><input type="checkbox" id="cfg-animacao"> <svg class="icone" aria-hidden="true"><use href="#i-spark"></use></svg> Luzes e animações premium</label>
   <label class="interruptor"><input type="checkbox" id="cfg-chat"> <svg class="icone" aria-hidden="true"><use href="#i-chat"></use></svg> Mostrar botão flutuante do chat</label>
-  <p class="texto"><svg class="icone" aria-hidden="true"><use href="#i-monitor"></use></svg>
-  <strong>Versão para Computador</strong> fica no botão visível do topo da tela.
+  <p class="texto"><strong>Modo de tela</strong><br>
   No modo computador a tela abre larga (1280px), igual site de computador:
   dá para dar zoom com os dedos e rolar para os lados. A escolha fica
   guardada neste aparelho.</p>
+  <button class="btn-modo-tela btn-modo-tela-config" type="button" data-modo-tela
+          aria-pressed="false"
+          title="Alternar entre a versão para computador e a versão celular"><svg class="icone" aria-hidden="true"><use href="#i-monitor"></use></svg> Versão para Computador</button>
   <div id="baixar-app-config" class="baixar-app-config">
     <p class="texto"><strong>Baixar app</strong><br>
     Coloque o Poker na tela do aparelho e abra pelo ícone,
