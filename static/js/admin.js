@@ -62,6 +62,37 @@ if (caixaJogadores) {
     ).join("");
   }
 
+  function pintarConfiguracao(configuracao) {
+    const caixa = $("#admin-configuracao");
+    if (!caixa) return;
+    const mp = configuracao?.mercadopago;
+    if (!mp) {
+      caixa.innerHTML = `<p class="texto">Configuração indisponível.</p>`;
+      return;
+    }
+    const variaveis = (mp.variaveis || []).map((v) => `
+      <div class="admin-config-linha">
+        <code>${escapar(v.nome)}</code>
+        <span class="admin-estado ${v.configurada ? "verde" : "vermelho"}">
+          ${v.configurada ? "Configurada" : "Faltando"}</span>
+      </div>`).join("");
+    caixa.innerHTML = `
+      <div class="admin-config-linha">
+        <strong>Mercado Pago</strong>
+        <span class="admin-estado ${mp.ativo ? "verde" : "vermelho"}">
+          ${escapar(mp.modo_rotulo || mp.modo)}</span>
+      </div>
+      ${variaveis}
+      <div class="admin-config-linha admin-config-webhook">
+        <strong>Webhook</strong>
+        <code>${escapar(mp.webhook_url || "")}</code>
+      </div>
+      <p class="texto">${mp.ativo
+        ? "Compra de saldo pelo Mercado Pago em modo teste; o webhook continua no seu servidor."
+        : "Sem as duas variáveis no Render, a compra de saldo continua simulada."}
+        Os valores das variáveis nunca aparecem aqui.</p>`;
+  }
+
   function pintarAuditoria(auditoria) {
     const caixa = $("#admin-auditoria");
     if (!auditoria || !auditoria.length) {
@@ -189,6 +220,7 @@ if (caixaJogadores) {
       const dados = await apiAdmin("/api/admin/jogadores");
       jogadores = dados.jogadores;
       pintarTotais(dados.totais);
+      pintarConfiguracao(dados.configuracao);
       pintarJogadores();
       pintarAuditoria(dados.auditoria);
     } catch (err) {
