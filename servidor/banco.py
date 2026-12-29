@@ -13,6 +13,8 @@ Dois modos, escolhidos automaticamente:
      - admin_poker   (só o HASH da senha do painel administrador)
      - sessoes_admin (só o HASH do token do administrador)
      - auditoria_admin (registro de cada ajuste feito no painel)
+     - configuracao_poker (credenciais MP de teste CIFRADAS, salvas
+       pelo admin colando texto ou enviando txt; nunca em claro)
    Variável opcional: MONGO_DB = nome do banco (padrão: poker_familia).
 
 2. Local no aparelho: sem MONGO_URI, o servidor guarda num arquivo
@@ -57,12 +59,13 @@ class BancoDemonstracao:
                 dados.setdefault("admin_poker", None)
                 dados.setdefault("sessoes_admin", {})
                 dados.setdefault("auditoria_admin", [])
+                dados.setdefault("configuracao_poker", None)
                 return dados
         except (OSError, ValueError):
             pass
         return {"contas": {}, "sessoes": {}, "carteira_poker": {},
                 "admin_poker": None, "sessoes_admin": {},
-                "auditoria_admin": []}
+                "auditoria_admin": [], "configuracao_poker": None}
 
     def _gravar(self, dados):
         pasta = os.path.dirname(self.arquivo)
@@ -171,6 +174,22 @@ class BancoDemonstracao:
             return list(reversed(
                 self._ler().get("auditoria_admin", [])))[:limite]
 
+    def buscar_configuracao(self):
+        with _LOCK:
+            return self._ler().get("configuracao_poker")
+
+    def salvar_configuracao(self, configuracao):
+        with _LOCK:
+            dados = self._ler()
+            dados["configuracao_poker"] = configuracao
+            self._gravar(dados)
+
+    def apagar_configuracao(self):
+        with _LOCK:
+            dados = self._ler()
+            dados["configuracao_poker"] = None
+            self._gravar(dados)
+
     @staticmethod
     def _limpar_vencidas(dados):
         agora = time.time()
@@ -194,6 +213,7 @@ class BancoMongo:
         self.admin_poker = banco["admin_poker"]
         self.sessoes_admin = banco["sessoes_admin"]
         self.auditoria_admin = banco["auditoria_admin"]
+        self.configuracao_poker = banco["configuracao_poker"]
         self.contas.create_index("usuario", unique=True)
         self.carteira_poker.create_index("usuario", unique=True)
         self.sessoes.create_index("expira")
@@ -267,6 +287,18 @@ class BancoMongo:
         docs = self.auditoria_admin.find({}, {"_id": 0}) \
             .sort("quando", -1).limit(limite)
         return list(docs)
+
+    def buscar_configuracao(self):
+        return self.configuracao_poker.find_one(
+            {"_id": "mercadopago"}, {"_id": 0})
+
+    def salvar_configuracao(self, configuracao):
+        self.configuracao_poker.replace_one(
+            {"_id": "mercadopago"},
+            {"_id": "mercadopago", **configuracao}, upsert=True)
+
+    def apagar_configuracao(self):
+        self.configuracao_poker.delete_one({"_id": "mercadopago"})
 
 
 def get_banco():
