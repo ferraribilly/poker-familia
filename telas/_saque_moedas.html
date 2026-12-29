@@ -1,46 +1,51 @@
-{# _saque_moedas.html — Sacar saldo da mesa, dentro da Carteira.
-   Só entre uma mão e outra. O saldo total não muda. #}
+{# _saque_moedas.html — Saque Pix dentro da Carteira.
+   Sacou, saiu: o valor baixa do saldo total de verdade.
+   Chave Pix cadastrada só mascarada, editável. Confirmação simulada. #}
 <section id="saque" class="saque-hero carteira-secao" aria-labelledby="titulo-saque">
-  <h2 id="titulo-saque"><svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg> Sacar saldo da mesa</h2>
-  <p>Saque saldo da mesa para a sua Carteira. Seu saldo continua um só: o total não muda.</p>
+  <h2 id="titulo-saque"><svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg> Sacar via Pix</h2>
+  <p>Saque seu saldo para a sua chave Pix. <strong>Sacou, saiu:</strong> o valor diminui do seu saldo na hora. Confirmação simulada, sem transferência real.</p>
 
   <div class="saque-saldos">
-    <div class="saque-saldo">
-      <small>Na mesa{% if true %} <span id="saque-sala"></span>{% endif %}</small>
-      <strong><span id="saque-na-mesa">…</span> <svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg></strong>
-      <span>saldo jogando</span>
-    </div>
-    <div class="saque-saldo guardado">
-      <small>Sacado</small>
-      <strong><span id="saque-guardado">…</span> <svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg></strong>
-      <span>saldo na Carteira</span>
-    </div>
     <div class="saque-saldo total">
       <small>Seu saldo</small>
       <strong><span id="saque-total">…</span> <svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg></strong>
       <span>um saldo só</span>
     </div>
+    <div class="saque-saldo guardado">
+      <small>Disponível para saque</small>
+      <strong><span id="saque-disponivel">…</span> <svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg></strong>
+      <span id="saque-sala">saldo que pode sair</span>
+    </div>
+    <div class="saque-saldo">
+      <small>Saldo depois do saque</small>
+      <strong><span id="saque-depois">…</span> <svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg></strong>
+      <span>confira antes de confirmar</span>
+    </div>
   </div>
 
   <p id="saque-motivo" class="saque-motivo oculto" role="status"></p>
 
-  <label class="saque-valor-label" for="saque-valor">Valor para sacar da mesa
+  <label class="saque-valor-label" for="saque-chave-pix">Chave Pix para receber
+    <input id="saque-chave-pix" type="text" autocomplete="off" autocapitalize="none"
+           placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"
+           aria-describedby="saque-chave-ajuda">
+  </label>
+  <p id="saque-chave-ajuda" class="texto">A chave fica cadastrada na sua conta só mascarada. Para trocar, apague e digite a nova inteira.</p>
+
+  <label class="saque-valor-label" for="saque-valor">Valor do saque
     <input id="saque-valor" inputmode="numeric" autocomplete="off"
            placeholder="Ex.: 10,00" aria-describedby="saque-ajuda">
   </label>
-  <p id="saque-ajuda" class="texto">Digite o valor em reais,
-  no modelo brasileiro: 10,50 quer dizer dez reais e cinquenta.</p>
+  <p id="saque-ajuda" class="texto">Digite o valor em reais, no modelo brasileiro: 10,50 quer dizer dez reais e cinquenta.</p>
   <div class="saque-atalhos" role="group" aria-label="Valores rápidos">
     <button type="button" data-saque-atalho="500">R$ 5,00</button>
     <button type="button" data-saque-atalho="1000">R$ 10,00</button>
-    <button type="button" data-saque-atalho="metade">Metade da mesa</button>
+    <button type="button" data-saque-atalho="metade">Metade do saldo</button>
   </div>
   <button id="btn-sacar" class="btn-grande dourado" type="button">
-    <svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg> Sacar da mesa</button>
+    <svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg> Sacar via Pix</button>
   <button id="btn-sacar-tudo" class="btn-grande azul" type="button">
-    Sacar tudo da mesa</button>
-  <button id="btn-levar-volta" class="btn-grande roxo oculto" type="button">
-    Levar o saldo sacado de volta para a mesa</button>
+    Sacar todo o saldo via Pix</button>
   <a id="saque-voltar-mesa" class="btn-grande verde oculto" href="/mesas"
      style="text-align:center;text-decoration:none">Voltar para a mesa</a>
   <p id="erro-saque" class="erro" role="alert"></p>
@@ -48,17 +53,17 @@
 </section>
 
 <section class="painel pequeno saque-historico-painel">
-  <h3><svg class="icone" aria-hidden="true"><use href="#i-clock"></use></svg> Histórico de saques</h3>
+  <h3><svg class="icone" aria-hidden="true"><use href="#i-clock"></use></svg> Histórico de saques Pix</h3>
   <ul id="saque-historico" class="saque-historico">
     <li class="texto">Carregando…</li>
   </ul>
 </section>
 
-{# Janela de confirmação do saque simulado #}
+{# Janela de confirmação do saque Pix simulado #}
 <div id="modal-saque" class="modal oculto" role="dialog" aria-modal="true">
   <div class="modal-caixa">
     <div class="modal-arte"><svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg></div>
-    <h2 id="modal-saque-titulo">Confirmar saque</h2>
+    <h2 id="modal-saque-titulo">Confirmar saque Pix</h2>
     <p id="modal-saque-texto" class="texto"></p>
     <div class="modal-botoes">
       <button id="modal-saque-cancelar" type="button" class="btn-acao cinza">Cancelar</button>
