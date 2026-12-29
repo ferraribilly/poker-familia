@@ -50,6 +50,10 @@ BOT_NAMES = [
 # dados, pagamento simulado aprovado e o saldo cai na conta para
 # jogar. Não existe ficha, crédito separado nem conversão.
 PACOTES_SALDO = [
+    {"id": "saldo-3", "nome": "Saldo R$ 3,00", "cor_nome": "R$ 3,00",
+     "preco_centavos": 300, "fichas": 300,
+     "serve": "Depósito rapidinho",
+     "cor": "#178a4c", "borda": "#ffffff", "texto": "#ffffff"},
     {"id": "saldo-10", "nome": "Saldo R$ 10,00", "cor_nome": "R$ 10,00",
      "preco_centavos": 1000, "fichas": 1000,
      "serve": "Para começar a jogar",
