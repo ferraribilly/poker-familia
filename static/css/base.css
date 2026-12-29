@@ -2451,7 +2451,10 @@ html.modo-computador .live-flutuante{bottom:94px;right:24px}
     bottom:calc(130px + env(safe-area-inset-bottom))}}
 .assento .avatar{position:relative}
 .live-video{position:absolute;inset:0;width:100%;height:100%;
-  object-fit:cover;border-radius:50%;cursor:pointer;background:#000}
+  object-fit:cover;border-radius:50%;cursor:pointer;background:#000;
+  /* #assentos tem pointer-events:none; sem isto o toque no
+     vídeo nunca chega e o rosto não amplia (29/12/2026). */
+  pointer-events:auto;touch-action:manipulation}
 .live-video.oculto{display:none}
 .selo-live{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);
   z-index:3;background:#e74c3c;color:#fff;border:1.5px solid #fff;
@@ -2467,3 +2470,8 @@ html.modo-computador .live-flutuante{bottom:94px;right:24px}
   box-shadow:0 28px 70px #000}
 .live-ampliado span{font-weight:900;font-size:1.1rem;color:#fff}
 .live-ampliado small{color:#ffffffb3}
+
+/* Mesa: puxar pra baixo NÃO recarrega a página (pull-to-refresh
+   quebrava a mão). Só na tela da mesa; outras telas rolam normal. */
+html:has(#mesa-wrap),body:has(#mesa-wrap){
+  overscroll-behavior-y:none}
