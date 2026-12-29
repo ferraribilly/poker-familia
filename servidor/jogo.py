@@ -537,8 +537,9 @@ def next_street(room):
         p["bet"] = 0
         p["acted"] = False
         p["agiu_desde_aumento_completo"] = False
-        if not p["folded"]:
+        if not p["folded"] and p["chips"] > 0:
             p["last_action"] = ""
+        # quem está all-in mantém o selo ALL-IN nas ruas seguintes
     actors = [p for p in room["players"] if can_act(p)]
     if len(actors) <= 1:
         # todo mundo all-in (ou só um com saldo): abre o resto das cartas
