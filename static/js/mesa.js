@@ -666,6 +666,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     localStorage.setItem("poker-mesa",
       JSON.stringify({ code: codigo, player_id: meuId }));
     desenhar(dados.state);
+    // Entrou na mesa: som ambiente do Ferrari (se ligado nas
+    // Configurações; se o navegador barrar, começa no 1º toque).
+    iniciarMusica();
   } catch (err) {
     erro.textContent = err.message + " Volte ao lobby e confira o código.";
     return;
