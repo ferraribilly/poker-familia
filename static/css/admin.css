@@ -178,3 +178,45 @@ main{max-width:none;margin:0;padding:0}
 .admin-deposito-valores label{display:flex;flex-direction:column;gap:4px;font-size:.85rem}
 .admin-deposito-valores input{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font-size:16px}
 @media (max-width:640px){.admin-deposito-valores{grid-template-columns:repeat(2,1fr)}}
+
+/* Sem corte no celular (print 30/12/2026): a tabela larga empurrava
+   o centro pra fora da tela e cortava AO VIVO/Todas à direita.
+   Nenhum bloco do admin passa da largura da tela; a tabela rola
+   só dentro do card dela. Totais alinhados, sem número cortado. */
+html{scroll-padding-top:84px}
+.adm-shell,.adm-corpo,.adm-centro,.adm-sidebar,.adm-chat{max-width:100%}
+.adm-corpo>*,.adm-centro>*,.adm-sidebar>*{min-width:0;max-width:100%}
+.adm-card{min-width:0;max-width:100%;overflow:clip}
+.adm-card[id]{scroll-margin-top:84px}
+.adm-live-topo>strong{min-width:0}
+.adm-live-selo{flex:none;white-space:nowrap}
+.adm-secao-topo{gap:12px}
+.adm-secao-topo h2{min-width:0}
+.adm-abas{flex:none;white-space:nowrap}
+.adm-tabela-wrap{max-width:100%;min-width:0}
+.adm-totais .stat{min-width:0}
+.adm-totais .stat strong{overflow-wrap:anywhere}
+.adm-topbar-dir>*{min-width:0}
+.adm-chat-form input{min-width:0}
+.admin-deposito-valores{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:720px){
+  html{scroll-padding-top:176px}
+  .adm-card[id]{scroll-margin-top:176px}
+  .adm-card{padding:14px 12px}
+  .adm-live-topo{gap:8px}
+  .adm-mesas-chips{order:3;flex:1 1 100%}
+  .adm-mesa-wrap{padding:18px 0 4px}
+  .adm-live-rodape .btn-modo-tela{flex:1 1 100%;justify-content:center;
+    min-height:46px;display:inline-flex;align-items:center}
+  .adm-tabela{font-size:.84rem}
+  .adm-tabela th:nth-child(1),.adm-tabela td:nth-child(1){width:56px}
+  .adm-tabela th:nth-child(2),.adm-tabela td:nth-child(2){width:104px}
+  .adm-tabela th:nth-child(4),.adm-tabela td:nth-child(4){width:58px}
+  .adm-tabela th,.adm-tabela td{padding:8px 5px;overflow-wrap:anywhere}
+  .adm-totais .stat strong{font-size:clamp(.92rem,4.4vw,1.12rem)}
+  .adm-totais .stat small{line-height:1.15}
+  .admin-deposito-valores{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Sem botão repetido: no modo computador quem volta é o flutuante;
+   o botão do rodapé da mesa só aparece na versão celular. */
+html.modo-computador .adm-live-rodape .btn-modo-tela{display:none}
