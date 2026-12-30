@@ -14,8 +14,6 @@ function pintarCarteira(carteira) {
     const el = document.getElementById(id);
     if (el) el.textContent = valor;
   };
-  por("carteira-saldo", carteira.saldo_carteira_formatado
-    || fmtBRL(carteira.saldo_carteira_centavos));
   por("carteira-fichas", `${fmtBRL(carteira.saldo_fichas)}`);
   atualizarCarteiraTopo(carteira.saldo_carteira_centavos);
   // Acabou o dinheiro da carteira: card flutuante, 1x por sessão.
@@ -44,11 +42,21 @@ function pintarCarteira(carteira) {
   }
 }
 
+function definirSaqueAberto(aberto) {
+  const area = document.getElementById("area-saque");
+  const botao = document.getElementById("btn-solicitacao-saque");
+  if (!area || !botao) return;
+  area.classList.toggle("oculto", !aberto);
+  botao.setAttribute("aria-expanded", aberto ? "true" : "false");
+  botao.querySelector("span")?.replaceChildren(aberto ? "⌃" : "⌄");
+}
+
 function rolarParaSecaoInicial() {
-  // Link com #comprar/#saque: depois que o saldo pinta, para
-  // na seção certa da Carteira.
+  // Link com #comprar/#saque: depois que a carteira pinta, para
+  // na seção certa. #saque abre a área oculta antes de rolar.
   const id = location.hash.replace("#", "");
-  if (!["saldo", "comprar", "saque"].includes(id)) return;
+  if (!["comprar", "saque"].includes(id)) return;
+  if (id === "saque") definirSaqueAberto(true);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
   }));
@@ -68,6 +76,13 @@ async function recarregarCarteira() {
 document.addEventListener("saldo-atualizado", recarregarCarteira);
 
 document.addEventListener("DOMContentLoaded", async () => {
+  document.getElementById("btn-solicitacao-saque")
+    ?.addEventListener("click", (evento) => {
+      const aberto = evento.currentTarget.getAttribute("aria-expanded") !== "true";
+      definirSaqueAberto(aberto);
+      if (aberto) document.getElementById("saque")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   try {
     const dados = await api("/api/carteira");
     window.CONTA = dados.conta;
