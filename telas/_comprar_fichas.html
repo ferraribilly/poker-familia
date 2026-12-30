@@ -2,6 +2,15 @@
    valor digitado (mínimo R$ 0,50). Tocou, abre pagamento. #}
 <section id="comprar" class="loja-painel compra-compacta" aria-labelledby="titulo-comprar">
   <h2 id="titulo-comprar"><svg class="icone" aria-hidden="true"><use href="#i-cart"></use></svg> Comprar saldo</h2>
+  <div class="compra-livre">
+    <label for="valor-livre">Outro valor <small>(mínimo R$ 0,50)</small></label>
+    <div class="compra-livre-linha">
+      <span aria-hidden="true">R$</span>
+      <input id="valor-livre" type="text" inputmode="decimal"
+             autocomplete="off" placeholder="Ex.: 35,00"
+             aria-label="Valor do saldo em reais, mínimo 50 centavos">
+    </div>
+  </div>
   <div class="compra-botoes" role="group" aria-label="Valor do saldo">
     {% for f in fichas %}
     <button type="button" class="compra-valor" data-comprar-valor="{{ f.id }}"
@@ -10,18 +19,9 @@
     </button>
     {% endfor %}
   </div>
-  <div class="compra-livre">
-    <label for="valor-livre">Outro valor <small>(mínimo R$ 0,50)</small></label>
-    <div class="compra-livre-linha">
-      <span aria-hidden="true">R$</span>
-      <input id="valor-livre" type="text" inputmode="decimal"
-             autocomplete="off" placeholder="Ex.: 35,00"
-             aria-label="Valor do saldo em reais, mínimo 50 centavos">
-      <button type="button" id="comprar-valor-livre" class="compra-valor">
-        Comprar
-      </button>
-    </div>
-  </div>
+  <button type="button" id="comprar-valor-livre" class="compra-confirmar">
+    Comprar
+  </button>
   <p id="erro-loja" class="erro" role="alert"></p>
   <p id="sucesso-loja" class="saque-sucesso oculto" role="status"></p>
 </section>
