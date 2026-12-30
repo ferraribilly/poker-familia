@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v53-sem-zoom-mobile" in sw.data
+      sw.status_code == 200 and b"poker-v54-limpar-banco-deposito" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1055,7 +1055,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v53-sem-zoom-mobile" in sw.get_data(as_text=True))
+      and "poker-v54-limpar-banco-deposito" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1713,6 +1713,33 @@ check("mesa: painel/botão azul largura total sem sobra na direita",
       and "width:100%;max-width:100%;margin-left:0;margin-right:0" in _base_css
       and "#mesa-wrap #mesa-wrap @media" not in _base_css)
 
+# admin: valores de depósito + limpar banco mantendo saldos
+_admin_js3 = pathlib.Path("static/js/admin.js").read_text(encoding="utf-8")
+check("admin tem valores de depósito e limpar banco com confirmação",
+      "btn-admin-deposito-salvar" in _admin_js3
+      and "btn-admin-limpar-banco" in _admin_js3
+      and 'confirmacao: "LIMPAR"' in _admin_js3)
+from servidor import configuracao as _cfg
+_db_t = banco.get_banco()
+_cfg.salvar_valores_deposito([500, 1500, 2500, 4000, 6000, 20000])
+check("valores de depósito salvos refletem nos pacotes do jogador",
+      [f["preco_centavos"] for f in _cfg.pacotes_saldo()]
+      == [500, 1500, 2500, 4000, 6000, 20000])
+_cfg.salvar_valores_deposito([300, 1000, 2000, 3000, 5000, 10000])
+_contas_antes = {c["usuario"]: (c["perfil"].get("saldo"),
+                                 c["perfil"].get("guardado"))
+                 for c in _db_t.listar_contas()}
+_res_limpar = _db_t.limpar_dados()
+_contas_depois = {c["usuario"]: (c["perfil"].get("saldo"),
+                                  c["perfil"].get("guardado"))
+                  for c in _db_t.listar_contas()}
+check("limpar banco mantém contas e saldo de cada um intacto",
+      _contas_antes == _contas_depois and bool(_contas_depois)
+      and _db_t.listar_salas() == []
+      and (_db_t.buscar_configuracao() or {}).get(
+          "valores_deposito_centavos") == [300, 1000, 2000, 3000, 5000, 10000])
+
+
 print(f"\n{ok} verificações OK")
 
 
@@ -2362,5 +2389,32 @@ check("mesa sem botões duplicados Com a casa/Só jogadores (só no início)",
       "mesa-modo-casa" not in _mesa_html and "mesa-modo-jogadores" not in _mesa_html
       and "mesa-modo-casa" not in _mesa_js2 and 'id="btn-iniciar"' in _mesa_html
       and 'id="card-convite"' in _mesa_html)
+
+# admin: valores de depósito + limpar banco mantendo saldos
+_admin_js3 = pathlib.Path("static/js/admin.js").read_text(encoding="utf-8")
+check("admin tem valores de depósito e limpar banco com confirmação",
+      "btn-admin-deposito-salvar" in _admin_js3
+      and "btn-admin-limpar-banco" in _admin_js3
+      and 'confirmacao: "LIMPAR"' in _admin_js3)
+from servidor import configuracao as _cfg
+_db_t = banco.get_banco()
+_cfg.salvar_valores_deposito([500, 1500, 2500, 4000, 6000, 20000])
+check("valores de depósito salvos refletem nos pacotes do jogador",
+      [f["preco_centavos"] for f in _cfg.pacotes_saldo()]
+      == [500, 1500, 2500, 4000, 6000, 20000])
+_cfg.salvar_valores_deposito([300, 1000, 2000, 3000, 5000, 10000])
+_contas_antes = {c["usuario"]: (c["perfil"].get("saldo"),
+                                 c["perfil"].get("guardado"))
+                 for c in _db_t.listar_contas()}
+_res_limpar = _db_t.limpar_dados()
+_contas_depois = {c["usuario"]: (c["perfil"].get("saldo"),
+                                  c["perfil"].get("guardado"))
+                  for c in _db_t.listar_contas()}
+check("limpar banco mantém contas e saldo de cada um intacto",
+      _contas_antes == _contas_depois and bool(_contas_depois)
+      and _db_t.listar_salas() == []
+      and (_db_t.buscar_configuracao() or {}).get(
+          "valores_deposito_centavos") == [300, 1000, 2000, 3000, 5000, 10000])
+
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
