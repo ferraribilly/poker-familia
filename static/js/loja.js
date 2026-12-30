@@ -28,6 +28,9 @@ let pagamentoGerado = false;
 let pagamentoExpirado = false;
 let mpExpiracaoTimer = null;
 let mpExpiraEm = 0;
+let pagamentoAprovado = false;
+let sucessoTimer = null;
+let sucessoFechamentoTimer = null;
 
 function saldoCarteiraCentavos() {
   return Number(window.CONTA?.carteira?.saldo_carteira_centavos || 0);
@@ -180,14 +183,57 @@ function restaurarTelaDepoisDaConfirmacao() {
   } catch { /* se algo falhar, a tela fica como está */ }
 }
 
-function fecharModal() {
-  if (comprando) return;             // não fecha no meio da confirmação
+/* Som curto de sucesso do pagamento aprovado: três notas
+   subindo, sem voz e sem depender do som ambiente da mesa. */
+function somPagamentoAprovado() {
+  if (typeof Prefs !== "undefined" && !Prefs.ler().som) return;
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    audioCtx = audioCtx || new Audio();
+    audioCtx.resume?.();
+    const inicio = audioCtx.currentTime + 0.02;
+    [880, 1174.66, 1567.98].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const ganho = audioCtx.createGain();
+      const quando = inicio + i * 0.13;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, quando);
+      ganho.gain.setValueAtTime(0.0001, quando);
+      ganho.gain.exponentialRampToValueAtTime(0.14, quando + 0.025);
+      ganho.gain.exponentialRampToValueAtTime(0.0001, quando + 0.24);
+      osc.connect(ganho).connect(audioCtx.destination);
+      osc.start(quando);
+      osc.stop(quando + 0.26);
+    });
+  } catch { /* navegador sem áudio: sucesso visual continua */ }
+}
+
+function cancelarTimersSucesso() {
+  if (sucessoTimer) clearTimeout(sucessoTimer);
+  if (sucessoFechamentoTimer) clearTimeout(sucessoFechamentoTimer);
+  sucessoTimer = null;
+  sucessoFechamentoTimer = null;
+}
+
+function fecharModal(forcar = false) {
+  if (comprando && !forcar && !pagamentoAprovado) return;
+  cancelarTimersSucesso();
+  comprando = false;
+  pagamentoAprovado = false;
+  pagamentoGerado = false;
   if (mpPolling) { clearInterval(mpPolling); mpPolling = null; }
   pararContadorExpiracaoMP();
   if (mpBrickTimer) { clearTimeout(mpBrickTimer); mpBrickTimer = null; }
   mpBrickPronto = false;
   if (mpBrick) { try { mpBrick.unmount(); } catch {} mpBrick = null; }
-  document.getElementById("modal-compra")?.classList.add("oculto");
+  const modalCompra = document.getElementById("modal-compra");
+  modalCompra?.classList.add("oculto");
+  modalCompra?.classList.remove("desaparecendo");
+  document.querySelector(".checkout-caixa")
+    ?.classList.remove("pagamento-aprovado", "pix-gerado");
+  document.getElementById("modal-sucesso")?.classList.add("oculto");
+  document.getElementById("sucesso-loja")?.classList.add("oculto");
   // Destrava a rolagem do fundo: a página volta exatamente
   // onde estava, sem pulo e sem zoom.
   document.body.classList.remove("modal-aberto");
@@ -205,7 +251,7 @@ function mostrarBotaoPagar() {
   if (!document.getElementById("modal-sucesso")?.classList.contains("oculto")
       && document.getElementById("modal-sucesso")?.textContent) {
     confirmar.disabled = true;
-    confirmar.textContent = "Compra concluída";
+    confirmar.textContent = "Pagamento aprovado";
     return;
   }
   if (pagamentoExpirado && compraPendente && !comprando) {
@@ -312,6 +358,12 @@ function abrirConfirmacao(escolha) {
     <div class="checkout-linha checkout-total"><span>Saldo que entra</span><strong>${fmtBRL(escolha.totalCentavos)}</strong></div>
     <div class="checkout-linha"><span>Saldo atual</span><strong>${fmtBRL(saldoAtual)}</strong></div>
     <div class="checkout-linha checkout-depois"><span>Saldo após pagamento</span><strong>${fmtBRL(saldoAtual + escolha.totalCentavos)}</strong></div>`;
+  cancelarTimersSucesso();
+  pagamentoAprovado = false;
+  document.getElementById("modal-compra")
+    ?.classList.remove("desaparecendo");
+  document.querySelector(".checkout-caixa")
+    ?.classList.remove("pagamento-aprovado");
   document.getElementById("modal-sucesso").classList.add("oculto");
   document.getElementById("modal-erro").textContent = "";
   metodoMP = "pix";
@@ -496,45 +548,70 @@ function iniciarPollingMP(dados, status) {
 }
 
 function compraConcluida(dados) {
+  cancelarTimersSucesso();
+  pagamentoAprovado = true;
+  pagamentoGerado = false;
+  pagamentoExpirado = false;
+  if (mpPolling) { clearInterval(mpPolling); mpPolling = null; }
+  pararContadorExpiracaoMP();
+
   window.CONTA = dados.conta;
   preencherDadosCompraSalvos(true);
-  const sucesso = document.getElementById("modal-sucesso");
-  sucesso.textContent = dados.mensagem;
-  sucesso.classList.remove("oculto");
-  const sucessoLoja = document.getElementById("sucesso-loja");
-  if (sucessoLoja) {
-    sucessoLoja.textContent = dados.mensagem;
-    sucessoLoja.classList.remove("oculto");
-  }
-  document.getElementById("erro-loja").textContent = "";
-  const btnConcluida = document.getElementById("modal-confirmar");
-  btnConcluida.classList.remove("oculto");
-  btnConcluida.disabled = true;
-  btnConcluida.textContent = "Compra concluída";
-  document.getElementById("mp-pix-copiar")
-    ?.addEventListener("click", async () => {
-      const campo = document.getElementById("mp-pix-copia");
-      try { await navigator.clipboard.writeText(campo.value); }
-      catch { campo.select(); document.execCommand("copy"); }
-      document.getElementById("mp-pix-status").textContent =
-        "Código Pix copiado. Pague e aguarde aprovar.";
-      const btnCopiar = document.getElementById("mp-pix-copiar");
-      if (btnCopiar) {
-        btnCopiar.textContent = "Copiado ✓";
-        setTimeout(() => { btnCopiar.textContent = "Copiar código Pix"; }, 2500);
-      }
-    });
-  document.getElementById("modal-cancelar").textContent = "Fechar";
   pintarMeuAvatar();
   if (dados.carteira && typeof pintarCarteira === "function") {
     pintarCarteira(dados.carteira);
   }
+  atualizarPainelCompra();
+  const saldoAgora = Number(dados.saldo
+    ?? dados.conta?.perfil?.saldo
+    ?? dados.carteira?.saldo_carteira_centavos ?? 0);
+  atualizarSaldoTopo(saldoAgora);
+  atualizarCarteiraTopo(
+    dados.carteira?.saldo_carteira_centavos ?? saldoAgora);
+  document.dispatchEvent(new CustomEvent("saldo-atualizado", {
+    detail: { saldo_centavos: saldoAgora },
+  }));
   if (typeof carregarEstado === "function") {
     carregarEstado().catch(() => {});
   }
+
+  const entrou = Number(dados.preco_centavos
+    || compraPendente?.totalCentavos || 0);
+  const mensagem = entrou > 0
+    ? `+${fmtBRL(entrou)} entrou no seu saldo`
+    : "Saldo creditado na sua conta";
+  const sucesso = document.getElementById("modal-sucesso");
+  document.getElementById("modal-sucesso-mensagem").textContent = mensagem;
+  document.getElementById("modal-sucesso-saldo").textContent =
+    `Saldo agora: ${fmtBRL(saldoAgora)}`;
+  sucesso.classList.remove("oculto");
+  const sucessoLoja = document.getElementById("sucesso-loja");
+  if (sucessoLoja) {
+    sucessoLoja.textContent = `👍 Pagamento aprovado. ${mensagem}.`;
+    sucessoLoja.classList.remove("oculto");
+  }
+  document.getElementById("erro-loja").textContent = "";
+  document.getElementById("modal-erro").textContent = "";
+  const checkout = document.querySelector(".checkout-caixa");
+  checkout?.classList.remove("pix-gerado");
+  checkout?.classList.add("pagamento-aprovado");
+  if (checkout) checkout.scrollTop = 0;
+  const btnConcluida = document.getElementById("modal-confirmar");
+  btnConcluida.disabled = true;
+  btnConcluida.textContent = "Pagamento aprovado";
+  document.getElementById("modal-cancelar").disabled = true;
+
   chuvaDeMoedas();
-  somCurto(1320);
-  atualizarPainelCompra();
+  somPagamentoAprovado();
+  if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
+
+  /* Mostra o 👍, depois sucesso e checkout desaparecem juntos;
+     a Carteira fica aberta já com o saldo novo no header. */
+  sucessoTimer = setTimeout(() => {
+    document.getElementById("modal-compra")
+      ?.classList.add("desaparecendo");
+    sucessoFechamentoTimer = setTimeout(() => fecharModal(true), 380);
+  }, 2300);
 }
 
 async function confirmarCompra(formDataMP = null) {

@@ -31,7 +31,12 @@
       <span class="checkout-selo">🔒</span>
     </header>
     <div id="modal-resumo" class="modal-resumo checkout-resumo"></div>
-    <div id="modal-sucesso" class="modal-sucesso oculto"></div>
+    <div id="modal-sucesso" class="modal-sucesso oculto" role="status" aria-live="assertive">
+      <div class="pagamento-aprovado-icone" aria-hidden="true">👍</div>
+      <h3>Pagamento aprovado</h3>
+      <p id="modal-sucesso-mensagem"></p>
+      <strong id="modal-sucesso-saldo"></strong>
+    </div>
     <section class="checkout-secao" aria-labelledby="checkout-dados">
       <h3 id="checkout-dados">Dados do pagador</h3>
       <form id="form-pagamento" novalidate>

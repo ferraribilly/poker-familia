@@ -2721,3 +2721,36 @@ html.modo-computador .som-flutuante{bottom:94px;left:24px}
 #mp-pix-status:empty{display:none}
 .checkout-caixa.pix-gerado #mp-pix-status{display:none}
 #mp-pix-copia{height:52px;resize:none}
+
+/* Approved: só sucesso 👍, som curto, saldo atualizado e o
+   checkout desaparece sozinho — nada do pagamento fica na tela. */
+#modal-compra{transition:opacity .35s ease}
+#modal-compra.desaparecendo{opacity:0;pointer-events:none}
+.checkout-caixa.pagamento-aprovado .checkout-topo,
+.checkout-caixa.pagamento-aprovado .checkout-resumo,
+.checkout-caixa.pagamento-aprovado .checkout-secao,
+.checkout-caixa.pagamento-aprovado #mp-brick,
+.checkout-caixa.pagamento-aprovado #mp-pix,
+.checkout-caixa.pagamento-aprovado .checkout-botoes{display:none!important}
+.checkout-caixa.pagamento-aprovado #modal-sucesso{
+  display:grid;justify-items:center;align-content:center;gap:10px;
+  min-height:min(430px,78dvh);margin:0;padding:36px 24px;
+  border:0;border-radius:22px;text-align:center;color:#fff;
+  background:radial-gradient(circle at 50% 28%,#14532d 0,#0b2b1a 42%,#071426 78%);
+  animation:pagamento-aprovado-entra .35s ease both}
+.pagamento-aprovado-icone{font-size:5.2rem;line-height:1;
+  filter:drop-shadow(0 12px 24px #0009);
+  animation:pagamento-aprovado-pulso .55s ease both}
+.checkout-caixa.pagamento-aprovado #modal-sucesso h3{
+  margin:4px 0 0;font-size:1.8rem;line-height:1.15}
+.checkout-caixa.pagamento-aprovado #modal-sucesso p{
+  margin:0;font-size:1.08rem;font-weight:800;color:#bbf7d0}
+.checkout-caixa.pagamento-aprovado #modal-sucesso strong{
+  padding:10px 16px;border:1px solid #4ade8066;border-radius:999px;
+  background:#052e16;color:#fff;font-size:1.05rem}
+@keyframes pagamento-aprovado-entra{
+  from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+@keyframes pagamento-aprovado-pulso{
+  0%{transform:scale(.55) rotate(-8deg)}
+  65%{transform:scale(1.14) rotate(3deg)}
+  100%{transform:scale(1) rotate(0)}}
