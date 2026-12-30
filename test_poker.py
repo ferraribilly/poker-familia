@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v59-comprar-azul" in sw.data
+      sw.status_code == 200 and b"poker-v60-instalar-visivel" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -993,6 +993,15 @@ check("botão baixar app com X, prompt PWA e instruções Android/iPhone",
       and "poker-instalar-dispensado" in js_comum
       and "display-mode: standalone" in js_comum
       and 'navigator.serviceWorker.register("/sw.js"' in js_comum)
+check("instalar: fechar só na sessão, volta na próxima visita instalável",
+      'sessionStorage.setItem(CHAVE_INSTALAR_DISPENSADO, "1")' in js_comum
+      and "localStorage.removeItem(CHAVE_INSTALAR_DISPENSADO)" in js_comum
+      and 'localStorage.setItem(CHAVE_INSTALAR_DISPENSADO' not in js_comum
+      and 'id="btn-instalar"' in html_lobby
+      and ".baixar-card .baixar-card-botao{display:inline-flex" in css)
+check("carteira: campo outro valor sem R$ do lado",
+      '<span aria-hidden="true">R$</span>' not in html_loja
+      and ".compra-livre-linha{display:block}" in css)
 html_ranking = william.get("/ranking").get_data(as_text=True)
 js_ranking = anon.get("/static/js/ranking.js").get_data(as_text=True)
 check("nome visível só Poker e ranking com troféus/foto abaixo",
@@ -1055,7 +1064,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v59-comprar-azul" in sw.get_data(as_text=True))
+      and "poker-v60-instalar-visivel" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
