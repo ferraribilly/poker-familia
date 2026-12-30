@@ -20,7 +20,15 @@
 <meta name="viewport" id="viewport-meta" content="width=device-width, initial-scale=1.0">
 <script>
   try {
-    if (localStorage.getItem("poker-modo-tela") === "computador") {
+    /* Admin em aparelho pequeno NUNCA usa width=1280: sidebar +
+       mesa + chat espremidos numa tela de celular ficam
+       ilegíveis (print do William, 29/12/2026). No celular o
+       admin fica empilhado e legível; a versão computador de
+       verdade, largura toda, abre em tela grande. */
+    var adminPequeno = location.pathname.indexOf("/admin") === 0
+      && Math.min(screen.width, screen.height) <= 760;
+    if (!adminPequeno
+        && localStorage.getItem("poker-modo-tela") === "computador") {
       document.getElementById("viewport-meta")
         .setAttribute("content", "width=1280");
       document.documentElement.classList.add("modo-computador");
@@ -157,7 +165,7 @@
   window.CONTA = {{ conta | tojson if conta else 'null' }};
   window.AVATARES = {{ avatares | tojson }};
 </script>
-<script src="/static/js/comum.js?v=20261229-push-audio"></script>
+<script src="/static/js/comum.js?v=20261229-admin-computador"></script>
 {% block js_extra %}{% endblock %}
 </body>
 </html>
