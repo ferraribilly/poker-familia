@@ -89,7 +89,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const abrir = painelAdv.classList.contains("oculto");
     painelAdv.classList.toggle("oculto", !abrir);
     btnCasa.setAttribute("aria-expanded", String(abrir));
-    if (abrir) painelAdv.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (abrir) painelAdv.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   document.getElementById("btn-jogar-casa")?.addEventListener("click",
     tentar(async () => {
