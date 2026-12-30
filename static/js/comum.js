@@ -637,25 +637,26 @@ function pintarBotaoNotificacoes() {
   const ajuda = document.getElementById("notificacoes-config-ajuda");
   if (ajuda) {
     ajuda.textContent = estado === "granted"
-      ? "Quando você sacar via Pix, chega uma notificação só com o valor e o ID do saque."
+      ? "Quando você sacar via Pix, chega só o valor e o ID; áudio novo na mesa chega com nome e foto de quem enviou."
       : estado === "denied"
         ? "Para ativar, libere as notificações deste site nas configurações do navegador. Sem isso, o aviso do saque aparece só na tela."
-        : "Ative para receber uma notificação quando sacar via Pix, só com o valor e o ID do saque.";
+        : "Ative para receber o saque (valor + ID) e áudio novo da mesa com nome e foto de quem enviou.";
   }
 }
 /* Mostra notificação pelo service worker (no celular,
    new Notification() é proibido e falhava em silêncio).
    Espera o SW ficar ativo de verdade antes de desistir. */
-async function mostrarNotificacao(titulo, corpo, tag) {
+async function mostrarNotificacao(titulo, corpo, tag, extras = {}) {
   const opcoes = {
     body: corpo,
-    icon: "/static/icons/pix-192.png",
+    icon: extras.icon || "/static/icons/pix-192.png",
     badge: "/static/icons/pix-192.png",
     tag,
     renotify: true,
     vibrate: [120, 60, 120],
-    data: { url: "/carteira" },
+    data: { url: extras.url || "/carteira", audio_url: extras.audio_url || "" },
   };
+  if (extras.image) opcoes.image = extras.image;
   try {
     const registro = await swPronto();
     if (registro && registro.showNotification) {
@@ -674,6 +675,22 @@ async function notificarSaque(valorCentavos, saqueId) {
   return mostrarNotificacao(fmtBRL(valorCentavos),
     `ID: ${saqueId}`, `poker-saque-${saqueId}`);
 }
+/* Áudio novo na mesa: push pra quem está na mesa, com nome e
+   foto/avatar de quem enviou. Tocar abre a mesa já tocando o
+   áudio (ouvir_audio na URL; a tela da mesa dá o play). */
+async function notificarAudioMesa(mensagem, codigoMesa) {
+  if (estadoNotificacoes() !== "granted" || !mensagem?.audio_url) return false;
+  const nome = mensagem.name || "Jogador";
+  const avatar = (window.AVATARES || []).find((a) => a.id === mensagem.avatar);
+  const imagem = mensagem.foto || avatar?.img || "/static/icons/icon-192.png";
+  const destino = `/mesa/${encodeURIComponent(codigoMesa)}`
+    + `?ouvir_audio=${encodeURIComponent(mensagem.id || "")}`;
+  return mostrarNotificacao(`${nome} enviou um áudio`,
+    `Áudio de ${Number(mensagem.duracao) || 1}s · Toque para ouvir`,
+    `poker-audio-${mensagem.id || mensagem.audio_url}`,
+    { icon: imagem, image: imagem, url: destino,
+      audio_url: mensagem.audio_url });
+}
 /* Ao entrar, já pede a permissão no começo: navegadores
    exigem gesto, então arma no primeiro toque/clique da
    sessão. Negado ou já concedido: nunca repete o pedido;
@@ -690,6 +707,7 @@ function pedirNotificacoesAoEntrar() {
 }
 window.ativarNotificacoes = ativarNotificacoes;
 window.notificarSaque = notificarSaque;
+window.notificarAudioMesa = notificarAudioMesa;
 window.estadoNotificacoes = estadoNotificacoes;
 window.pedirNotificacoesAoEntrar = pedirNotificacoesAoEntrar;
 
