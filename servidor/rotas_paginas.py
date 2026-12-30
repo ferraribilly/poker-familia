@@ -16,7 +16,7 @@ from urllib.parse import quote
 from flask import Blueprint, redirect, render_template, request, send_from_directory
 
 from . import admin, banco, carteira, contas, mercadopago
-from .configuracao import AVATARES, FICHAS_LOJA
+from .configuracao import AVATARES, BOT_NAMES, FICHAS_LOJA
 
 paginas = Blueprint("paginas", __name__)
 
@@ -81,7 +81,10 @@ def registro():
 # ---------------------------------------------------------- telas com login
 @paginas.route("/lobby")
 def lobby():
-    return _protegida("lobby")
+    adversarios = [{"nome": n,
+                    "img": f"/static/img/avatares/avatar-{i % 60 + 1:02d}.png"}
+                   for i, n in enumerate(BOT_NAMES)]
+    return _protegida("lobby", adversarios=adversarios)
 
 
 @paginas.route("/mesas")
