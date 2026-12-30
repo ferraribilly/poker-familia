@@ -77,12 +77,53 @@ def _itens_limpos(itens):
     return limpos
 
 
-def _dados_compra_limpos(bruto):
+def _cpf_inteiro_em_qualquer_campo(*fontes):
+    """Acha CPF inteiro válido já salvo em qualquer campo/coleção.
+
+    Conta/carteira antigas podem ter cpf/documento/chave_pix em
+    claro ou cpf_cifrado fora de dados_compra. Se existir, o
+    pagamento usa esse CPF sem pedir de novo; só máscara antiga
+    sem inteiro em lugar nenhum pede uma vez. Telefone não entra:
+    só chave que fala de CPF/documento/chave Pix.
+    """
+    achados = []
+
+    def visitar(valor, chave=""):
+        if isinstance(valor, dict):
+            for k, v in valor.items():
+                visitar(v, str(k).lower())
+        elif isinstance(valor, (list, tuple)):
+            for item in valor:
+                visitar(item, chave)
+        elif isinstance(valor, (str, int)):
+            texto = str(valor).strip()
+            if "cpf" in chave and "cifrad" in chave:
+                try:
+                    from . import mercadopago
+                    decifrado = mercadopago._decifrar(texto)
+                except Exception:
+                    decifrado = ""
+                if cpf_valido(decifrado):
+                    achados.append(_so_digitos(decifrado))
+            elif any(t in chave for t in
+                     ("cpf", "documento", "identification",
+                      "chave_pix", "chavepix")) \
+                    and "*" not in texto and cpf_valido(texto):
+                achados.append(_so_digitos(texto))
+
+    for fonte in fontes:
+        visitar(fonte)
+    return achados[0] if achados else ""
+
+
+def _dados_compra_limpos(bruto, *fontes):
     """Dados da última compra p/ próxima vir preenchida.
 
     Nome e telefone ficam na conta do jogador. CPF inteiro fica
     CIFRADO no servidor (cpf_cifrado, nunca vai pra tela); a tela
-    só recebe a máscara (***.***.***-XX). Trocar = digitar um novo.
+    só recebe a máscara (***.***.***-XX). Se o banco já tiver o
+    inteiro em qualquer campo, ele é aproveitado e cifrado aqui,
+    sem pedir ao jogador. Trocar = digitar um novo.
     """
     bruto = bruto if isinstance(bruto, dict) else {}
     mascara = str(bruto.get("cpf_mascarado", ""))[:20]
@@ -96,6 +137,18 @@ def _dados_compra_limpos(bruto):
     cifrado = str(bruto.get("cpf_cifrado", ""))[:300]
     if not re.fullmatch(r"[A-Za-z0-9+/=]+", cifrado or "x"):
         cifrado = ""
+    inteiro = _cpf_inteiro_em_qualquer_campo(bruto, *fontes)
+    if inteiro:
+        # Máscara salva manda no sufixo: inteiro de outro CPF não
+        # substitui silenciosamente o que a tela já mostrava.
+        if not mascara or inteiro.endswith(mascara[-2:]):
+            mascara = mascarar_cpf(inteiro)
+            if not cifrado:
+                cifrado = _cifrar_cpf(inteiro)
+        else:
+            inteiro = ""
+    if cifrado and not mascara and inteiro:
+        mascara = mascarar_cpf(inteiro)
     return {
         "nome": " ".join(str(bruto.get("nome", "")).split())[:80],
         "cpf_mascarado": mascara,
@@ -198,6 +251,7 @@ def _normalizar(carteira, conta):
                     c for c in str(item.get("device_id") or "")
                     if c.isalnum() or c in "-_")[:128],
                 "creditado": bool(item.get("creditado")),
+                "expira_em": max(0, _inteiro(item.get("expira_em"))),
                 "quando": max(0, _inteiro(item.get("quando"))),
             })
     agora = int(time.time())
@@ -210,7 +264,8 @@ def _normalizar(carteira, conta):
         "modelo": "saldo_reais",
         "saldo_fichas": centavos,
         "guardado": max(0, _inteiro(perfil.get("guardado"))),
-        "dados_compra": _dados_compra_limpos(carteira.get("dados_compra")),
+        "dados_compra": _dados_compra_limpos(
+            carteira.get("dados_compra"), carteira, conta),
         "dados_saque": _dados_saque_limpos(carteira.get("dados_saque")),
         "pagamentos_mp": pagamentos_mp,
         "historico": historico,
@@ -359,7 +414,8 @@ def carteira_publica(conta):
         for item in reversed(carteira.get("historico", []))][:30]
     # P/ próxima compra vir preenchida (só p/ dono da conta, logado).
     # CPF vai só mascarado; o inteiro cifrado fica no servidor.
-    dados = _dados_compra_limpos(carteira.get("dados_compra"))
+    dados = _dados_compra_limpos(
+        carteira.get("dados_compra"), carteira, conta)
     publica["dados_compra"] = {
         "nome": dados["nome"],
         "cpf_mascarado": dados["cpf_mascarado"],
@@ -647,7 +703,8 @@ def validar_dados_compra(conta, nome, cpf, telefone):
     cifrado pede o inteiro uma única vez (migração).
     """
     carteira = garantir_carteira(conta)
-    salvos = _dados_compra_limpos(carteira.get("dados_compra"))
+    salvos = _dados_compra_limpos(
+        carteira.get("dados_compra"), carteira, conta)
     nome_limpo = " ".join(str(nome or "").split())[:80] or salvos["nome"]
     if len(nome_limpo.split()) < 2:
         return None, "Preencha o nome completo.", "nome"
@@ -672,7 +729,7 @@ def validar_dados_compra(conta, nome, cpf, telefone):
 
 
 def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
-                        dados, device_id=""):
+                        dados, device_id="", expira_em=0):
     """Guarda o pedido MP pendente (sem creditar nada)."""
     with _LOCK:
         carteira = garantir_carteira(conta)
@@ -688,7 +745,8 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
             "telefone": dados["telefone"],
             "device_id": "".join(c for c in str(device_id or "")
                                  if c.isalnum() or c in "-_")[:128],
-            "creditado": False, "quando": int(time.time())}
+            "creditado": False, "quando": int(time.time()),
+            "expira_em": int(expira_em or 0)}
         carteira["pagamentos_mp"] = (
             [p for p in carteira.get("pagamentos_mp", [])
              if p.get("referencia") != pedido["referencia"]]
@@ -698,7 +756,7 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
 
 
 def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
-                        creditado=None):
+                        creditado=None, expira_em=None):
     """Atualiza status/id do pedido MP; devolve o pedido ou None."""
     with _LOCK:
         carteira = garantir_carteira(conta)
@@ -711,6 +769,8 @@ def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
                     pedido["status"] = str(status)[:30]
                 if creditado is not None:
                     pedido["creditado"] = bool(creditado)
+                if expira_em is not None:
+                    pedido["expira_em"] = int(expira_em or 0)
                 achado = pedido
         if achado:
             _salvar(carteira, conta)
@@ -743,7 +803,8 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
         chave = str(chave or "")[:80]
         if chave and any(i.get("chave") == chave for i in carteira.get("historico", [])):
             return carteira, None, 200, "", True
-        salvos = _dados_compra_limpos(carteira.get("dados_compra"))
+        salvos = _dados_compra_limpos(
+        carteira.get("dados_compra"), carteira, conta)
         # Próxima compra preenchida: campo vazio (ou CPF ainda na
         # máscara salva) reaproveita o que está na conta. Digitou
         # dado novo, vale o novo e ele passa a ser o salvo.
