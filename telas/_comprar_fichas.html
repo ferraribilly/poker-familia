@@ -40,13 +40,11 @@
           <label>CPF<input id="pag-cpf" type="text" inputmode="numeric" pattern="[0-9.-]*" autocomplete="off" placeholder="Digite seu CPF inteiro" maxlength="14"></label>
           <label>Telefone com DDD<input id="pag-telefone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(16) 99999-9999" maxlength="15"></label>
         </div>
-        <p id="dados-salvos-aviso" class="checkout-aviso oculto">✓ Dados salvos na sua conta — pode editar.</p>
       </form>
     </section>
     <section class="checkout-secao" aria-labelledby="checkout-metodo">
       <h3 id="checkout-metodo">Forma de pagamento</h3>
       {% if mp_ativo %}
-      <p class="checkout-aviso"><strong>Mercado Pago em modo teste</strong><br>Escolha Pix ou cartão de teste. Sem dinheiro real; saldo só após aprovação.</p>
       <div class="checkout-metodos" role="radiogroup" aria-label="Forma de pagamento Mercado Pago">
         <button type="button" class="checkout-metodo ativo" data-metodo-mp="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Botão Pagar gera o QR Code</span></button>
         <button type="button" class="checkout-metodo" data-metodo-mp="cartao" role="radio" aria-checked="false"><strong>▭ Cartão</strong><span>Formulário seguro do Mercado Pago</span></button>
@@ -56,7 +54,6 @@
         <button type="button" class="checkout-metodo ativo" data-metodo-simulado="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Simulado · aprovação imediata</span></button>
         <button type="button" class="checkout-metodo" data-metodo-simulado="cartao" role="radio" aria-checked="false"><strong>▭ Cartão</strong><span>Simulado · sem dados do cartão</span></button>
       </div>
-      <p class="checkout-aviso">Pagamento simulado, sem dinheiro real. Mercado Pago de teste não configurado no servidor (MP_ACCESS_TOKEN_TESTE e MP_PUBLIC_KEY_TESTE no Render).</p>
       {% endif %}
     </section>
     {% if mp_ativo %}

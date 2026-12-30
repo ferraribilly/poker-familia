@@ -112,11 +112,6 @@ function preencherDadosCompraSalvos(forcar = false) {
     campoCpf.readOnly = true;
     campoCpf.setAttribute("aria-readonly", "true");
   }
-  const aviso = document.getElementById("dados-salvos-aviso");
-  if (aviso) {
-    aviso.textContent = "✓ Dados salvos na sua conta.";
-    aviso.classList.remove("oculto");
-  }
 }
 
 function atualizarPainelCompra() {

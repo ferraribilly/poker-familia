@@ -933,7 +933,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v67-cpf-sem-mascara" in sw.data
+      sw.status_code == 200 and b"poker-v68-checkout-sem-cards" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1069,7 +1069,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v67-cpf-sem-mascara" in sw.get_data(as_text=True))
+      and "poker-v68-checkout-sem-cards" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1826,10 +1826,11 @@ check("deviceId MP: compra envia device_id do MP_DEVICE_SESSION_ID",
 # approved consultado credita uma vez só, recusado não credita.
 from servidor import mercadopago as mp_mod
 
+_comprar_html = open("telas/_comprar_fichas.html", encoding="utf-8").read()
 check("MP teste: sem variáveis no ambiente, fica simulado",
       not mp_mod.ativo()
-      and "MP_ACCESS_TOKEN_TESTE" in open(
-          "telas/_comprar_fichas.html", encoding="utf-8").read())
+      and 'data-metodo-simulado="pix"' in _comprar_html
+      and "Pagamento simulado, sem dinheiro real" not in _comprar_html)
 os.environ["MP_ACCESS_TOKEN_TESTE"] = "TEST-token-de-teste"
 os.environ["MP_PUBLIC_KEY_TESTE"] = "TEST-public-key"
 check("MP teste: ativo só com token + public key do ambiente",
@@ -1874,7 +1875,9 @@ check("MP teste: Carteira carrega SDK + public key, sem token",
       "sdk.mercadopago.com/js/v2" in html_mp
       and "TEST-public-key" in html_mp
       and "TEST-token-de-teste" not in html_mp
-      and "Mercado Pago em modo teste" in html_mp)
+      and "Mercado Pago em modo teste" not in html_mp
+      and "dados-salvos-aviso" not in html_mp
+      and "Dados salvos na sua conta" not in html_mp)
 check("MP teste: botão Pagar nosso nunca some no checkout",
       'confirmar.classList.add("oculto")' not in _loja_js
       and "function mostrarBotaoPagar()" in _loja_js
@@ -2064,7 +2067,16 @@ _loja_js = open("static/js/loja.js", encoding="utf-8").read()
 check("CPF salvo: checkout só leitura, sem pedir edição",
       "campoCpf.readOnly = true" in _loja_js
       and "uma única vez" not in _loja_js
-      and "só desta vez" not in _loja_js)
+      and "só desta vez" not in _loja_js
+      and "dados-salvos-aviso" not in _loja_js)
+_base_css_checkout = open("static/css/base.css", encoding="utf-8").read()
+check("checkout: Voltar e Pagar um debaixo do outro, largura total",
+      ".checkout-botoes{position:sticky!important;bottom:0;z-index:3;"
+      "display:grid!important;grid-template-columns:1fr;" in _base_css_checkout
+      and ".checkout-botoes #modal-confirmar{order:3;width:100%;"
+          "min-height:58px}" in _base_css_checkout
+      and ".checkout-botoes #modal-cancelar{order:4;width:100%;"
+          "min-height:58px}" in _base_css_checkout)
 _admin_js_cpf = open("static/js/admin.js", encoding="utf-8").read()
 check("admin CPF sem máscara",
       '["CPF", j.cpf' in _admin_js_cpf
