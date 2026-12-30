@@ -916,16 +916,45 @@ document.addEventListener("DOMContentLoaded", async () => {
       `[data-audio-id="${CSS.escape(alvo.id || "")}"]`));
   }
 
-  // Áudio flutuante ao lado do Live, igual WhatsApp: SEGURAR grava,
-  // SOLTAR envia; arrastar pra esquerda cancela. Máx. 10s: atingiu,
+  // Áudio flutuante ao lado do Live, igual WhatsApp: SEGURAR parado
+  // grava, SOLTAR envia. Arrastar com o dedo MOVE o botão (posição
+  // guardada no aparelho) e cancela a gravação, sem enviar. Máx. 10s: atingiu,
   // envia sozinho mesmo com o dedo ainda no botão. Sobe pro
   // Cloudinary pelo servidor; sem Cloudinary, aviso discreto.
   const btnAudio = document.getElementById("btn-chat-audio");
   const statusAudio = document.getElementById("chat-audio-status");
-  const AUDIO_MAX_MS = 10000, AUDIO_CANCELAR_PX = 70;
+  const AUDIO_MAX_MS = 10000;
   let gravador = null, pedacos = [], inicioGravacao = 0, timerAudio = null;
   let dedoAudio = null, inicioToque = null, cancelandoAudio = false;
   let enviandoAudio = false;
+  const CHAVE_POS_AUDIO = "poker-audio-posicao";
+  let origemBotaoAudio = null, arrastandoBotaoAudio = false;
+  const limitarBotaoAudio = (x, y) => ({
+    x: Math.min(Math.max(4, x), Math.max(4, innerWidth - btnAudio.offsetWidth - 4)),
+    y: Math.min(Math.max(4, y), Math.max(4, innerHeight - btnAudio.offsetHeight - 4)),
+  });
+  const colocarBotaoAudio = (x, y) => {
+    const pos = limitarBotaoAudio(x, y);
+    btnAudio.classList.add("posicionado");
+    btnAudio.style.left = pos.x + "px"; btnAudio.style.top = pos.y + "px";
+    return pos;
+  };
+  const guardarPosicaoAudio = () => {
+    const r = btnAudio.getBoundingClientRect();
+    try { localStorage.setItem(CHAVE_POS_AUDIO,
+      JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch {}
+  };
+  if (btnAudio) {
+    try {
+      const pos = JSON.parse(localStorage.getItem(CHAVE_POS_AUDIO) || "null");
+      if (pos && isFinite(pos.x) && isFinite(pos.y)) colocarBotaoAudio(pos.x, pos.y);
+    } catch { /* posição padrão ao lado do Live */ }
+    addEventListener("resize", () => {
+      if (!btnAudio.classList.contains("posicionado")) return;
+      const r = btnAudio.getBoundingClientRect();
+      colocarBotaoAudio(r.left, r.top);
+    });
+  }
   const limparBotaoAudio = () => {
     btnAudio.classList.remove("gravando", "cancelando");
     btnAudio.setAttribute("aria-pressed", "false");
@@ -945,7 +974,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (dedoAudio === null) { // soltou enquanto pedia permissão
         stream.getTracks().forEach((t) => t.stop()); return;
       }
-      pedacos = []; inicioGravacao = Date.now(); cancelandoAudio = false;
+      pedacos = []; inicioGravacao = Date.now(); cancelandoAudio = arrastandoBotaoAudio;
       gravador = new MediaRecorder(stream);
       gravador.addEventListener("dataavailable", (e) => { if (e.data.size) pedacos.push(e.data); });
       gravador.addEventListener("stop", async () => {
@@ -955,7 +984,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         const duracaoMs = Date.now() - inicioGravacao;
         const tipo = gravador.mimeType || "audio/webm";
         const blob = new Blob(pedacos, { type: tipo });
-        gravador = null; cancelandoAudio = false; dedoAudio = null;
+        gravador = null; cancelandoAudio = false; if (!arrastandoBotaoAudio) dedoAudio = null;
         limparBotaoAudio();
         if (cancelar) { statusAudio.textContent = "Áudio cancelado."; return; }
         if (duracaoMs < 350 || !blob.size) {
@@ -985,8 +1014,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       gravador.start();
       btnAudio.classList.add("gravando");
       btnAudio.setAttribute("aria-pressed", "true");
-      btnAudio.setAttribute("aria-label", "Gravando: solte para enviar, arraste para cancelar");
-      statusAudio.textContent = "Gravando… solte para enviar · arraste ◀ para cancelar (máx. 10s)";
+      btnAudio.setAttribute("aria-label", "Gravando: solte para enviar, arraste para mover e cancelar");
+      statusAudio.textContent = "Gravando… solte para enviar · arraste para mover/cancelar (máx. 10s)";
       timerAudio = setTimeout(pararGravacao, AUDIO_MAX_MS);
     } catch {
       dedoAudio = null; limparBotaoAudio();
@@ -998,31 +1027,41 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (dedoAudio !== null) return;
     dedoAudio = e.pointerId;
     inicioToque = { x: e.clientX, y: e.clientY };
+    const r = btnAudio.getBoundingClientRect();
+    origemBotaoAudio = { x: r.left, y: r.top };
+    arrastandoBotaoAudio = false;
     try { btnAudio.setPointerCapture(e.pointerId); } catch {}
     comecarGravacao();
   });
   btnAudio?.addEventListener("pointermove", (e) => {
-    if (e.pointerId !== dedoAudio || !inicioToque || !gravador) return;
-    const arrastou = inicioToque.x - e.clientX;
-    const cancelar = arrastou > AUDIO_CANCELAR_PX;
-    if (cancelar !== cancelandoAudio) {
-      cancelandoAudio = cancelar;
-      btnAudio.classList.toggle("cancelando", cancelar);
-      statusAudio.textContent = cancelar
-        ? "Solte para cancelar o áudio."
-        : "Gravando… solte para enviar · arraste ◀ para cancelar (máx. 10s)";
+    if (e.pointerId !== dedoAudio || !inicioToque || !origemBotaoAudio) return;
+    const dx = e.clientX - inicioToque.x, dy = e.clientY - inicioToque.y;
+    if (!arrastandoBotaoAudio && Math.hypot(dx, dy) < 14) return;
+    if (!arrastandoBotaoAudio) {
+      arrastandoBotaoAudio = true;
+      cancelandoAudio = true; // mover o botão nunca envia o áudio
+      btnAudio.classList.add("arrastando", "cancelando");
+      statusAudio.textContent = "Movendo botão · áudio cancelado.";
     }
+    colocarBotaoAudio(origemBotaoAudio.x + dx, origemBotaoAudio.y + dy);
+    e.preventDefault();
   });
   const soltarAudio = (e) => {
     if (e.pointerId !== dedoAudio) return;
     e.preventDefault();
-    dedoAudio = null; inicioToque = null;
-    pararGravacao(); // soltar envia (ou cancela, se arrastou)
+    if (arrastandoBotaoAudio) guardarPosicaoAudio();
+    btnAudio.classList.remove("arrastando");
+    dedoAudio = null; inicioToque = null; origemBotaoAudio = null;
+    arrastandoBotaoAudio = false;
+    pararGravacao(); // soltar parado envia; arrastou, cancela
   };
   btnAudio?.addEventListener("pointerup", soltarAudio);
   btnAudio?.addEventListener("pointercancel", (e) => {
     if (e.pointerId !== dedoAudio) return;
+    if (arrastandoBotaoAudio) guardarPosicaoAudio();
+    btnAudio.classList.remove("arrastando");
     cancelandoAudio = true; dedoAudio = null; inicioToque = null;
+    origemBotaoAudio = null; arrastandoBotaoAudio = false;
     pararGravacao();
   });
   btnAudio?.addEventListener("contextmenu", (e) => e.preventDefault());
