@@ -141,7 +141,7 @@ check("compra 6 botões compactos R$3/10/20/30/50/100 + valor digitado",
       and 'id="valor-livre"' in html_loja and "mínimo R$ 0,50" in html_loja
       and "saldo-250" not in html_loja and "saldo-500" not in html_loja
       and "ficha-card" not in html_loja
-      and "saldo cai" in html_loja and "Abastecer" not in html_loja
+      and "Deposite para jogar" in html_loja and "Abastecer" not in html_loja
       and "ficha" not in __import__("re").sub(r"<[^>]+>"," ",__import__("re").sub(r"<script.*?</script>","",html_loja_min,flags=__import__("re").S)))
 js_loja = anon.get("/static/js/loja.js").get_data(as_text=True)
 check("loja não recarrega sozinha (só polling do Pix MP, sem catálogo)",
@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v56-deposito-050" in sw.data
+      sw.status_code == 200 and b"poker-v57-carteira-saque-oculto" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1055,7 +1055,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v56-deposito-050" in sw.get_data(as_text=True))
+      and "poker-v57-carteira-saque-oculto" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1066,10 +1066,14 @@ check("menus sem Loja/Saque: só Início, Mesas, Carteira, Ranking, Perfil",
               ("Início", "Mesas", "Carteira", "Ranking", "Perfil"))
       and menu_cel.count("<a ") == 5)
 html_carteira = william.get("/carteira").get_data(as_text=True)
-check("carteira completa sem abas: um saldo só, comprar, sacar e histórico",
+check("carteira sem card saldo duplicado e saque oculto atrás do botão",
       "carteira-abas" not in html_carteira
       and "?aba=" not in html_carteira
-      and html_carteira.count('id="saldo"') == 1
+      and 'id="carteira-saldo"' not in html_carteira
+      and "saldo total em reais" not in html_carteira
+      and html_carteira.count('id="saldo-topo"') == 1
+      and "Solicitação de saque" in html_carteira
+      and 'id="area-saque" class="area-saque oculto"' in html_carteira
       and html_carteira.count('id="comprar"') == 1
       and html_carteira.count('id="saque"') == 1
       and "Histórico da carteira" in html_carteira
