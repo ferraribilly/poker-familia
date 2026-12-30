@@ -159,9 +159,9 @@ de ambiente.
 | `MP_ACCESS_TOKEN_TESTE` | Access token de TESTE do Mercado Pago (só no Render; compra de saldo pelo checkout transparente de teste) |
 | `MP_PUBLIC_KEY_TESTE` | Public key de TESTE do Mercado Pago (vai p/ o navegador montar o Payment Brick Pix/cartão de teste) |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary p/ áudio das mensagens da mesa (opcional; sem ele o chat fica só texto) |
-| `CLOUDINARY_UPLOAD_PRESET` | Preset unsigned do Cloudinary (com o cloud name, liga o áudio) |
-| `CLOUDINARY_API_KEY` | Alternativa ao preset: API key do Cloudinary (upload assinado no servidor) |
-| `CLOUDINARY_API_SECRET` | Alternativa ao preset: API secret do Cloudinary (só no Render) |
+| `CLOUDINARY_UPLOAD_PRESET` | OPCIONAL: nome de preset unsigned do Cloudinary (não é API Key nem Secret; só alternativa sem key+secret) |
+| `CLOUDINARY_API_KEY` | API key do Cloudinary (com cloud name + secret, liga o áudio assinado, sem preset) |
+| `CLOUDINARY_API_SECRET` | API secret do Cloudinary (só no Render; com cloud name + key, liga o áudio assinado, sem preset) |
 
 **Mercado Pago em modo teste:** com `MP_ACCESS_TOKEN_TESTE` e
 `MP_PUBLIC_KEY_TESTE` definidas no Render, a compra de saldo usa o
@@ -177,9 +177,10 @@ em .txt no admin → Configuração (salvas cifradas no Mongo).
 
 **Áudio nas mensagens:** botão de microfone no chat da mesa grava
 (segurar grava, soltar envia, arrastar cancela; máx. 10s) e sobe pro Cloudinary; quem está na mesa toca pra ouvir.
-Liga com `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_UPLOAD_PRESET`
-(unsigned) ou + `CLOUDINARY_API_KEY`/`CLOUDINARY_API_SECRET`, no
-Render ou colado/enviado em .txt no admin → Configuração (cifrado
+Liga com `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_API_KEY` +
+`CLOUDINARY_API_SECRET` (upload assinado, SEM preset), no
+Render — `CLOUDINARY_UPLOAD_PRESET` é opcional, só nome de preset
+unsigned como alternativa — ou colado/enviado em .txt no admin → Configuração (cifrado
 no Mongo). Sem Cloudinary, fica sem áudio com aviso discreto e o
 chat continua em texto. Nenhuma tela recarrega puxando pra baixo
 (pull-to-refresh desligado no app inteiro, rolagem normal segue).
