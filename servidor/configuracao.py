@@ -75,7 +75,7 @@ PACOTES_SALDO = [
      "serve": "Potes maiores",
      "cor": "#171717", "borda": "#f2c14e", "texto": "#ffffff"},
 ]
-COMPRA_MINIMA_CENTAVOS = 300       # valor digitado: mínimo R$ 3,00
+COMPRA_MINIMA_CENTAVOS = 50        # depósito/valor digitado: mínimo R$ 0,50
 COMPRA_MAXIMA_CENTAVOS = 10000000  # teto de sanidade: R$ 100.000,00
 FICHAS_LOJA = PACOTES_SALDO
 FICHA_POR_ID = {f["id"]: f for f in PACOTES_SALDO}
