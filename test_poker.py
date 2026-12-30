@@ -933,7 +933,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v68-checkout-sem-cards" in sw.data
+      sw.status_code == 200 and b"poker-v69-pix-centro-recebedor" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1069,7 +1069,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v68-checkout-sem-cards" in sw.get_data(as_text=True))
+      and "poker-v69-pix-centro-recebedor" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1865,6 +1865,15 @@ def _mp_consultar_mock(pagamento_id):
 
 mp_mod.criar_pagamento = _mp_criar_mock
 mp_mod.consultar_pagamento = _mp_consultar_mock
+mp_mod.recebedor_conta = lambda: {"nome": "Empresa Exemplo",
+                                  "conta": "EMPRESA_EXEMPLO"}
+check("Pix: recebedor lido do copia e cola (nome 59, cidade 60)",
+      mp_mod.recebedor_do_qr(
+          "00020126250014br.gov.bcb.pix0136abc520400005303986"
+          "54040.505802BR5915EMPRESA EXEMPLO6009SAO PAULO62070503***")
+      == {"nome": "EMPRESA EXEMPLO", "cidade": "SAO PAULO"}
+      and mp_mod.dados_recebedor("sem-emv")["nome"]
+          == "Empresa Exemplo")
 
 mp_cli = app.test_client()
 mp_cli.post("/api/conta/registrar", json={
@@ -1898,6 +1907,11 @@ check("MP teste: Pix pendente gera QR e NÃO credita saldo",
       resp_pix.status_code == 200 and not dados_pix["ok"]
       and dados_pix["status_pagamento"] == "pending"
       and dados_pix["pix"]["qr_code"] == "pix-copia-e-cola-teste"
+      and dados_pix["pix"]["recebedor"]["nome"] == "Empresa Exemplo"
+      and "de teste" not in dados_pix["mensagem"]
+      and "Pix copia e cola de teste" not in html_mp
+      and 'id="mp-pix-recebedor"' in html_mp
+      and "pix-gerado" in _loja_js
       and dados_pix["saldo"] == 1000
       and mp_cli.get("/api/conta/eu").get_json()
           ["conta"]["perfil"]["saldo"] == 1000)
@@ -1922,7 +1936,8 @@ _mp_estado["status"] = "approved"
 resp_ok = mp_cli.get("/api/loja/pagamento/123456789").get_json()
 check("MP teste: approved consultado credita o saldo",
       resp_ok["ok"] and resp_ok["saldo"] == 2000
-      and "Mercado Pago de teste aprovado" in resp_ok["mensagem"])
+      and "Mercado Pago aprovado" in resp_ok["mensagem"]
+      and "de teste" not in resp_ok["mensagem"])
 resp_rep = mp_cli.get("/api/loja/pagamento/123456789").get_json()
 check("MP teste: approved de novo não credita duas vezes",
       resp_rep["ok"] and resp_rep["repetida"]

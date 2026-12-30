@@ -59,9 +59,14 @@
     {% if mp_ativo %}
     <div id="mp-brick" class="oculto" aria-live="polite"></div>
     <div id="mp-pix" class="oculto">
-      <img id="mp-pix-qr" alt="QR Code Pix de teste" width="220" height="220">
-      <label>Pix copia e cola de teste<textarea id="mp-pix-copia" readonly rows="3"></textarea></label>
-      <button id="mp-pix-copiar" type="button" class="btn-acao cinza">Copiar código Pix</button>
+      <div id="mp-pix-recebedor" class="mp-pix-recebedor oculto">
+        <small>Você vai pagar para</small>
+        <strong id="mp-pix-recebedor-nome"></strong>
+        <span id="mp-pix-recebedor-detalhe"></span>
+      </div>
+      <img id="mp-pix-qr" alt="QR Code Pix" width="260" height="260">
+      <label>Pix copia e cola<textarea id="mp-pix-copia" readonly rows="3"></textarea></label>
+      <button id="mp-pix-copiar" type="button" class="btn-acao azul">Copiar código Pix</button>
       <p id="mp-pix-status" class="texto" role="status"></p>
     </div>
     {% endif %}

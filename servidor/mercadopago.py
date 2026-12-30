@@ -294,6 +294,71 @@ def criar_pagamento(corpo, idempotencia="", device_id=""):
                    idempotencia=idempotencia, device_id=device_id)
 
 
+def _emv_campos(payload):
+    """Lê os campos TLV do copia e cola Pix (BR Code/EMV)."""
+    campos, i, texto = {}, 0, str(payload or "")
+    while i + 4 <= len(texto):
+        campo, tam = texto[i:i + 2], texto[i + 2:i + 4]
+        if not tam.isdigit():
+            break
+        fim = i + 4 + int(tam)
+        if fim > len(texto):
+            break
+        campos[campo] = texto[i + 4:fim]
+        i = fim
+    return campos
+
+
+def recebedor_do_qr(qr_code):
+    """Nome (59) e cidade (60) do recebedor dentro do próprio Pix:
+    é o nome que o banco mostra pra quem vai pagar."""
+    campos = _emv_campos(qr_code)
+    return {"nome": str(campos.get("59") or "").strip()[:60],
+            "cidade": str(campos.get("60") or "").strip()[:40]}
+
+
+_RECEBEDOR_CACHE = {}
+
+
+def recebedor_conta():
+    """Dono da conta Mercado Pago (GET /users/me), com cache.
+
+    Só nome/empresa e apelido da conta — nunca documento. Se a API
+    não responder, devolve vazio e o Pix segue sem travar.
+    """
+    token = access_token()
+    if not token:
+        return {}
+    chave = hashlib.sha256(token.encode()).hexdigest()
+    if chave in _RECEBEDOR_CACHE:
+        return _RECEBEDOR_CACHE[chave]
+    dados = {}
+    try:
+        conta = _chamar("GET", "/users/me")
+        nome = " ".join(str(conta.get(c) or "").strip()
+                        for c in ("first_name", "last_name")).strip()
+        empresa = conta.get("company") or {}
+        dados = {
+            "nome": (str(empresa.get("corporate_name") or "").strip()
+                     or nome)[:60],
+            "conta": str(conta.get("nickname") or "").strip()[:40],
+        }
+    except Exception:
+        dados = {}
+    _RECEBEDOR_CACHE[chave] = dados
+    return dados
+
+
+def dados_recebedor(qr_code):
+    """Recebedor pra mostrar acima do QR: nome do Pix primeiro,
+    dono da conta como reserva."""
+    do_qr = recebedor_do_qr(qr_code)
+    da_conta = recebedor_conta() if not do_qr["nome"] else {}
+    return {"nome": do_qr["nome"] or da_conta.get("nome", ""),
+            "cidade": do_qr["cidade"],
+            "conta": da_conta.get("conta", "")}
+
+
 def consultar_pagamento(pagamento_id):
     """GET /v1/payments/<id>: a verdade sobre o status."""
     pid = "".join(c for c in str(pagamento_id or "") if c.isdigit())

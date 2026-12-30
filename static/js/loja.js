@@ -243,6 +243,8 @@ function expirarPagamentoMP(mensagem = "") {
   pagamentoGerado = false;
   pagamentoExpirado = true;
   document.getElementById("mp-pix")?.classList.add("oculto");
+  document.querySelector(".checkout-caixa")
+    ?.classList.remove("pix-gerado");
   const aviso = document.getElementById("mp-expiracao");
   if (aviso) {
     aviso.textContent = mensagem
@@ -317,6 +319,8 @@ function abrirConfirmacao(escolha) {
   pagamentoExpirado = false;
   pararContadorExpiracaoMP();
   document.getElementById("mp-pix")?.classList.add("oculto");
+  document.querySelector(".checkout-caixa")
+    ?.classList.remove("pix-gerado");
   mostrarBotaoPagar();
   document.getElementById("mp-pix-copiar")
     ?.addEventListener("click", async () => {
@@ -324,7 +328,12 @@ function abrirConfirmacao(escolha) {
       try { await navigator.clipboard.writeText(campo.value); }
       catch { campo.select(); document.execCommand("copy"); }
       document.getElementById("mp-pix-status").textContent =
-        "Código Pix de teste copiado. Pague e aguarde aprovar.";
+        "Código Pix copiado. Pague e aguarde aprovar.";
+      const btnCopiar = document.getElementById("mp-pix-copiar");
+      if (btnCopiar) {
+        btnCopiar.textContent = "Copiado ✓";
+        setTimeout(() => { btnCopiar.textContent = "Copiar código Pix"; }, 2500);
+      }
     });
   document.querySelectorAll("[data-metodo-simulado]").forEach((btn) =>
     btn.addEventListener("click", () => {
@@ -365,7 +374,7 @@ async function montarBrickMP(escolha) {
     if (!mpBrickPronto && metodoMP === "cartao") {
       document.getElementById("modal-erro").textContent =
         "Mercado Pago não terminou de carregar o cartão. "
-        + "Confira a public key de teste ou pague no Pix pelo botão abaixo.";
+        + "Confira a public key ou pague no Pix pelo botão abaixo.";
       mostrarBotaoPagar();
     }
   }, 12000);
@@ -413,7 +422,7 @@ async function montarBrickMP(escolha) {
     caixa.innerHTML = "";
     document.getElementById("modal-erro").textContent =
       "Erro do Mercado Pago: " + erroRealMP(err)
-      + ". Confira a public key de teste ou pague no Pix pelo botão abaixo.";
+      + ". Confira a public key ou pague no Pix pelo botão abaixo.";
     mostrarBotaoPagar();
   }
 }
@@ -425,6 +434,22 @@ function mostrarPixMP(dados) {
   const caixa = document.getElementById("mp-pix");
   if (!caixa || !dados.pix) return;
   caixa.classList.remove("oculto");
+  // QR no centro da tela: dados do pagador, forma de pagamento e
+  // resumo saem da frente; fica recebedor, QR, copia e cola.
+  const modal = document.querySelector(".checkout-caixa");
+  modal?.classList.add("pix-gerado");
+  const recebedor = dados.pix.recebedor || {};
+  const bloco = document.getElementById("mp-pix-recebedor");
+  if (bloco) {
+    bloco.classList.toggle("oculto", !recebedor.nome);
+    document.getElementById("mp-pix-recebedor-nome").textContent =
+      recebedor.nome || "";
+    document.getElementById("mp-pix-recebedor-detalhe").textContent =
+      [recebedor.cidade, recebedor.conta
+        ? "conta Mercado Pago " + recebedor.conta : ""]
+        .filter(Boolean).join(" · ");
+  }
+  if (modal) modal.scrollTop = 0;
   const qr = document.getElementById("mp-pix-qr");
   if (dados.pix.qr_code_base64) {
     qr.src = "data:image/png;base64," + dados.pix.qr_code_base64;
@@ -492,7 +517,12 @@ function compraConcluida(dados) {
       try { await navigator.clipboard.writeText(campo.value); }
       catch { campo.select(); document.execCommand("copy"); }
       document.getElementById("mp-pix-status").textContent =
-        "Código Pix de teste copiado. Pague e aguarde aprovar.";
+        "Código Pix copiado. Pague e aguarde aprovar.";
+      const btnCopiar = document.getElementById("mp-pix-copiar");
+      if (btnCopiar) {
+        btnCopiar.textContent = "Copiado ✓";
+        setTimeout(() => { btnCopiar.textContent = "Copiar código Pix"; }, 2500);
+      }
     });
   document.getElementById("modal-cancelar").textContent = "Fechar";
   pintarMeuAvatar();
@@ -559,7 +589,7 @@ async function confirmarCompra(formDataMP = null) {
           || "Pagamento aguardando aprovação.";
         iniciarPollingMP(dados, null);
       } else erroModal.textContent = dados.mensagem
-        || "Pagamento de teste não aprovado.";
+        || "Pagamento não aprovado.";
       mostrarBotaoPagar();
       return dados;
     }
@@ -608,7 +638,12 @@ document.addEventListener("DOMContentLoaded", () => {
       try { await navigator.clipboard.writeText(campo.value); }
       catch { campo.select(); document.execCommand("copy"); }
       document.getElementById("mp-pix-status").textContent =
-        "Código Pix de teste copiado. Pague e aguarde aprovar.";
+        "Código Pix copiado. Pague e aguarde aprovar.";
+      const btnCopiar = document.getElementById("mp-pix-copiar");
+      if (btnCopiar) {
+        btnCopiar.textContent = "Copiado ✓";
+        setTimeout(() => { btnCopiar.textContent = "Copiar código Pix"; }, 2500);
+      }
     });
   document.getElementById("modal-cancelar")
     ?.addEventListener("click", fecharModal);

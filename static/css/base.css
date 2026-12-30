@@ -2705,3 +2705,19 @@ html.modo-computador .som-flutuante{bottom:94px;left:24px}
 
 .checkout-botoes #modal-erro{grid-column:1/-1;order:2}
 .checkout-botoes #mp-expiracao{grid-column:1/-1;order:1;margin:0;text-align:center;font-weight:800}
+
+/* Pix gerado: QR no centro da tela, recebedor acima do QR. */
+.checkout-caixa.pix-gerado .checkout-resumo,
+.checkout-caixa.pix-gerado .checkout-secao{display:none}
+.checkout-caixa.pix-gerado #mp-pix{padding:16px 20px 4px;gap:10px}
+.mp-pix-recebedor{display:grid;gap:2px;justify-items:center;text-align:center}
+.mp-pix-recebedor.oculto{display:none}
+.mp-pix-recebedor small{color:#37e0ff;font-weight:900;letter-spacing:.1em;font-size:.68rem;text-transform:uppercase}
+.mp-pix-recebedor strong{font-size:1.25rem;color:#fff}
+.mp-pix-recebedor span{opacity:.8;font-size:.9rem}
+#mp-pix-qr{width:min(238px,68vw);height:auto;background:#fff;border-radius:16px;padding:10px;box-sizing:border-box}
+#mp-pix-copiar{width:100%;min-height:56px}
+#mp-pix textarea{border-radius:12px;border:1px solid #ffffff33;background:#050b16;color:#fff;padding:12px;font-size:.92rem}
+#mp-pix-status:empty{display:none}
+.checkout-caixa.pix-gerado #mp-pix-status{display:none}
+#mp-pix-copia{height:52px;resize:none}

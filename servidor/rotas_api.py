@@ -596,7 +596,7 @@ def _resposta_compra(conta, itens, preco, total, repetida, player,
     publica = contas.conta_publica(conta)
     detalhe = ", ".join(
         f"{i['quantidade']}× {i['cor_nome']}" for i in itens)
-    rotulo = ("Pagamento Mercado Pago de teste aprovado"
+    rotulo = ("Pagamento Mercado Pago aprovado"
               if origem == "mercadopago_teste"
               else "Pagamento simulado aprovado")
     corpo = {
@@ -666,11 +666,11 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
             "pagamento_id": pedido["pagamento_id"],
             "expira_em": expira_em,
             "expiracao_segundos": EXPIRACAO_PAGAMENTO_SEGUNDOS,
-            "mensagem": ("Pagamento Pix de teste aguardando: pague "
+            "mensagem": ("Pagamento Pix aguardando: pague "
                          "o QR Code/copia e cola que o saldo cai "
                          "assim que aprovar."
                          if status in ("pending", "in_process")
-                         else "Pagamento de teste não aprovado "
+                         else "Pagamento não aprovado "
                               f"({status}); nenhum saldo creditado."),
             "saldo": conta["perfil"].get("saldo", 0),
             "conta": contas.conta_publica(conta),
@@ -703,7 +703,7 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
     """Cria pagamento de teste (Pix/cartão do Brick) e confirma."""
     form = dados.get("pagamento_mp")
     if not isinstance(form, dict) or not form.get("payment_method_id"):
-        return _erro("Escolha Pix ou cartão de teste no Mercado Pago "
+        return _erro("Escolha Pix ou cartão no Mercado Pago "
                      "para gerar o pagamento.", 400)
     comprador, erro, campo = carteira.validar_dados_compra(
         conta, dados.get("nome"), dados.get("cpf"),
@@ -713,7 +713,7 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
     metodo = str(form.get("payment_method_id"))[:40]
     token = str(form.get("token") or "")[:200]
     if metodo != "pix" and not token:
-        return _erro("Cartão de teste não foi tokenizado pelo "
+        return _erro("Cartão não foi tokenizado pelo "
                      "Mercado Pago; confira os dados do cartão.", 400)
     referencia = "poker-" + uuid.uuid4().hex
     expira_em, date_of_expiration = _expiracao_pagamento()
@@ -812,13 +812,15 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
             "qr_code": transacao.get("qr_code", ""),
             "qr_code_base64": transacao.get("qr_code_base64", ""),
             "ticket_url": transacao.get("ticket_url", ""),
+            "recebedor": mercadopago.dados_recebedor(
+                transacao.get("qr_code", "")),
         } if metodo == "pix" else None,
         "mensagem": (
-            "Pix de teste gerado: pague o QR Code/copia e cola "
+            "Pix gerado: pague o QR Code/copia e cola "
             "em até 15 minutos. O saldo só cai quando o Mercado "
             "Pago aprovar."
             if metodo == "pix" and status in ("pending", "in_process")
-            else f"Pagamento de teste {status or 'não aprovado'}; "
+            else f"Pagamento {status or 'não aprovado'}; "
                  "nenhum saldo foi creditado."),
         "saldo": conta["perfil"].get("saldo", 0),
         "conta": contas.conta_publica(conta),
@@ -833,7 +835,7 @@ def api_consultar_pagamento(pagamento_id):
     if not conta:
         return _erro("Entre na sua conta para comprar saldo.", 401)
     if not mercadopago.ativo():
-        return _erro("Mercado Pago de teste não configurado.", 400)
+        return _erro("Mercado Pago não configurado.", 400)
     pedido = carteira.pedido_mp_por_pagamento(conta, pagamento_id)
     if not pedido:
         return _erro("Pagamento não encontrado nesta conta.", 404)
