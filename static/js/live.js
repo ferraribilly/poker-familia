@@ -260,7 +260,65 @@
     }
   }
 
-  botao.addEventListener("click", () => {
+  /* Botão Live arrastável com o dedo: arrastou, move e guarda a
+     posição neste aparelho, sem ligar/desligar. Toque parado
+     continua ligando/desligando a câmera. */
+  const CHAVE_POS_LIVE = "poker-live-posicao";
+  let suprimirCliqueLive = 0;
+  const colocarBotaoLive = (x, y) => {
+    const pos = {
+      x: Math.min(Math.max(4, x), Math.max(4, innerWidth - botao.offsetWidth - 4)),
+      y: Math.min(Math.max(4, y), Math.max(4, innerHeight - botao.offsetHeight - 4)),
+    };
+    botao.classList.add("posicionado");
+    botao.style.left = pos.x + "px"; botao.style.top = pos.y + "px";
+    return pos;
+  };
+  try {
+    const pos = JSON.parse(localStorage.getItem(CHAVE_POS_LIVE) || "null");
+    if (pos && isFinite(pos.x) && isFinite(pos.y)) colocarBotaoLive(pos.x, pos.y);
+  } catch { /* posição padrão ao lado do áudio */ }
+  let dedoLive = null, inicioLive = null, origemLive = null, arrastouLive = false;
+  botao.addEventListener("pointerdown", (e) => {
+    if (dedoLive !== null) return;
+    dedoLive = e.pointerId; arrastouLive = false;
+    inicioLive = { x: e.clientX, y: e.clientY };
+    const r = botao.getBoundingClientRect();
+    origemLive = { x: r.left, y: r.top };
+    try { botao.setPointerCapture(e.pointerId); } catch {}
+  });
+  botao.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== dedoLive || !inicioLive || !origemLive) return;
+    const dx = e.clientX - inicioLive.x, dy = e.clientY - inicioLive.y;
+    if (!arrastouLive && Math.hypot(dx, dy) < 8) return;
+    arrastouLive = true;
+    botao.classList.add("arrastando");
+    colocarBotaoLive(origemLive.x + dx, origemLive.y + dy);
+    e.preventDefault();
+  });
+  const soltarLive = (e) => {
+    if (e.pointerId !== dedoLive) return;
+    dedoLive = null; inicioLive = null; origemLive = null;
+    botao.classList.remove("arrastando");
+    if (arrastouLive) {
+      suprimirCliqueLive = Date.now();
+      const r = botao.getBoundingClientRect();
+      try { localStorage.setItem(CHAVE_POS_LIVE,
+        JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch {}
+    }
+    arrastouLive = false;
+  };
+  botao.addEventListener("pointerup", soltarLive);
+  botao.addEventListener("pointercancel", soltarLive);
+  botao.addEventListener("contextmenu", (e) => e.preventDefault());
+  addEventListener("resize", () => {
+    if (!botao.classList.contains("posicionado")) return;
+    const r = botao.getBoundingClientRect();
+    colocarBotaoLive(r.left, r.top);
+  });
+
+  botao.addEventListener("click", (e) => {
+    if (Date.now() - suprimirCliqueLive < 350) { e.preventDefault(); return; }
     if (!meuId) { erroMesa("Entrando na mesa… tente de novo."); return; }
     if (meuStream) desligar(); else ligar();
   });
