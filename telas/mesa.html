@@ -139,11 +139,11 @@
   </button>
   <div class="mesa-acoes-flutuantes">
     <button type="button" id="btn-chat-audio" class="audio-flutuante"
-            aria-label="Segurar para gravar áudio" aria-pressed="false" title="Segurar para gravar, soltar para enviar (máx. 10s)">
+            aria-label="Segurar para gravar áudio" aria-pressed="false" title="Segurar parado para gravar, soltar para enviar · arrastar para mover (máx. 10s)">
       <svg class="icone" aria-hidden="true"><use href="#i-mic"></use></svg>
     </button>
     <button id="btn-live-flutuante" class="live-flutuante" type="button"
-            aria-label="Ligar câmera ao vivo" aria-pressed="false">
+            aria-label="Ligar câmera ao vivo" aria-pressed="false" title="Toque para ligar/desligar · arraste para mover">
       <span class="live-ponto" aria-hidden="true"></span> Live
     </button>
   </div>
@@ -175,4 +175,4 @@
   </section>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/mesa.js?v=20261229-computador-padrao-mesa-inativa"></script><script src="/static/js/live.js?v=20261229-audio-lado-live"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/mesa.js?v=20261229-live-audio-arrastaveis"></script><script src="/static/js/live.js?v=20261229-live-audio-arrastaveis"></script>{% endblock %}
