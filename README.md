@@ -176,7 +176,7 @@ tela avisa. As credenciais de teste também podem ser coladas/enviadas
 em .txt no admin → Configuração (salvas cifradas no Mongo).
 
 **Áudio nas mensagens:** botão de microfone no chat da mesa grava
-(máx. 60s) e sobe pro Cloudinary; quem está na mesa toca pra ouvir.
+(segurar grava, soltar envia, arrastar cancela; máx. 10s) e sobe pro Cloudinary; quem está na mesa toca pra ouvir.
 Liga com `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_UPLOAD_PRESET`
 (unsigned) ou + `CLOUDINARY_API_KEY`/`CLOUDINARY_API_SECRET`, no
 Render ou colado/enviado em .txt no admin → Configuração (cifrado
