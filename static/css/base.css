@@ -2848,3 +2848,19 @@ html,body{height:auto;min-height:0;max-height:none}
 .carta-cm playing-card{display:block;width:100%;height:100%}
 .carta-cm playing-card img{width:100%;height:100%;display:block;border-radius:9px;box-shadow:0 6px 14px #0008}
 .assento .carta-cm playing-card img{border-radius:7px}
+
+/* Bordas das cartas (30/12/2026): o raio grande cortava as pontas
+   (valor/naipe dos cantos) das comunitárias e das próprias.
+   Raio proporcional ao tamanho, respiro interno e SVG sem esticar. */
+.carta-cm{border:0;padding:1px;box-sizing:border-box;overflow:visible}
+.carta-cm playing-card{overflow:visible}
+.carta-cm playing-card img{object-fit:contain;border-radius:5px}
+.comunitarias .carta-cm playing-card img{border-radius:4px}
+.assento .mini-cartas .carta-cm playing-card img{border-radius:3px}
+.assento.eu .cartas-heroi .carta-cm{padding:1.5px}
+.assento.eu .cartas-heroi .carta-cm playing-card img{border-radius:6px}
+/* baralho atual: cantos mais pra dentro, longe da borda arredondada */
+.carta .canto{top:4px;left:6px}
+.carta .canto.baixo{bottom:4px;right:6px}
+.comunitarias .carta .canto{top:3px;left:4px}
+.comunitarias .carta .canto.baixo{bottom:3px;right:4px}
