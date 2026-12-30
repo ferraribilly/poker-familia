@@ -145,7 +145,29 @@ if (caixaJogadores) {
           </div>
           <p class="texto">Fica salvo cifrado no banco (Mongo) e só é usado se as variáveis do Render faltarem.${cl.salvas_em_br ? " Salvas em " + escapar(cl.salvas_em_br) + "." : ""}</p>
           <p id="erro-admin-cloud" class="erro" role="alert"></p>
-        </div>`; })()}`;
+        </div>`; })()}
+      <div class="admin-config-mp">
+        <div class="admin-config-linha"><strong>Valores de depósito (botões da Carteira)</strong></div>
+        <p class="texto">Altere os valores dos botões de compra de saldo. Salvou, o jogador já vê os botões novos na Carteira.</p>
+        <div class="admin-deposito-valores">
+          ${(configuracao.valores_deposito_centavos || []).map((v, i) => `
+            <label>Botão ${i + 1} (R$)
+              <input class="admin-deposito-valor" data-indice="${i}" inputmode="decimal"
+                     value="${(v / 100).toFixed(2).replace(".", ",")}"></label>`).join("")}
+        </div>
+        <div class="admin-config-mp-acoes">
+          <button class="btn-mini dourado" type="button" id="btn-admin-deposito-salvar">Salvar valores</button>
+        </div>
+        <p id="erro-admin-deposito" class="erro" role="alert"></p>
+      </div>
+      <div class="admin-config-mp">
+        <div class="admin-config-linha"><strong>Limpar banco de dados</strong></div>
+        <p class="texto">Apaga salas/mesas, chat, históricos de compra/saque e auditoria.
+          <strong>Contas, saldo de cada jogador e credenciais salvas (Mercado Pago/Cloudinary) ficam intactos.</strong></p>
+        <div class="admin-config-mp-acoes">
+          <button class="btn-mini" type="button" id="btn-admin-limpar-banco">Limpar banco (mantém saldos)</button>
+        </div>
+      </div>`;
   }
 
   function pintarAuditoria(auditoria) {
@@ -287,6 +309,8 @@ if (caixaJogadores) {
   function pedirConfirmacao(acao) {
     pendente = acao;
     $("#admin-confirmar-texto").textContent = acao.resumo;
+    $("#admin-confirmar-motivo-rotulo").style.display =
+      acao.semMotivo ? "none" : "";
     $("#admin-confirmar-motivo-rotulo").firstChild.textContent =
       acao.motivoObrigatorio
         ? "Motivo real do bloqueio (obrigatório — aparece para o jogador)"
@@ -396,7 +420,27 @@ if (caixaJogadores) {
       const erro = $("#erro-admin-mp");
       const mostrarErro = (msg) => { if (erro) erro.textContent = msg; };
       try {
-        if (e.target.closest("#btn-admin-mp-salvar")) {
+        if (e.target.closest("#btn-admin-deposito-salvar")) {
+          const erroDep = $("#erro-admin-deposito");
+          const valores = [...document.querySelectorAll(".admin-deposito-valor")]
+            .map((campo) => valorDigitado(campo.value, "saldo"));
+          if (valores.some((v) => v === null || v < 300)) {
+            if (erroDep) erroDep.textContent = "Cada valor precisa ser de R$ 3,00 pra cima, ex.: 15,00.";
+            return;
+          }
+          try {
+            const dados = await apiAdmin(
+              "/api/admin/configuracao/valores-deposito",
+              { valores_centavos: valores });
+            toast(dados.mensagem); await carregar();
+          } catch (err) { if (erroDep) erroDep.textContent = err.message; }
+        } else if (e.target.closest("#btn-admin-limpar-banco")) {
+          pedirConfirmacao({
+            url: "/api/admin/limpar-banco", semMotivo: true,
+            resumo: "Limpar o banco? Salas/mesas, chat, históricos e auditoria são apagados. Contas, saldo de cada jogador e credenciais salvas ficam intactos.",
+            corpo: { confirmacao: "LIMPAR" },
+          });
+        } else if (e.target.closest("#btn-admin-mp-salvar")) {
           const texto = $("#admin-mp-texto").value;
           if (!texto.trim()) {
             mostrarErro("Cole o retorno do Mercado Pago primeiro.");
