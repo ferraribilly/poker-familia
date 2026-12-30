@@ -2671,3 +2671,30 @@ html.modo-computador .som-flutuante{bottom:94px;left:24px}
 /* Botão de saque separado do Histórico: respiro organizado,
    nunca colado (área de saque oculta não segura espaço). */
 .carteira-historico-painel{margin-top:18px}
+
+/* Checkout profissional: cada valor uma vez, dados e método separados. */
+.checkout-caixa{text-align:left;padding:0!important;overflow-y:auto;background:#0b1220;border:1px solid #f2c14e88;border-radius:22px}
+.checkout-topo{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:18px 20px;background:linear-gradient(135deg,#10233d,#0b1220);border-bottom:1px solid #ffffff1f}
+.checkout-topo small{color:#37e0ff;font-weight:900;letter-spacing:.12em;font-size:.68rem}
+.checkout-topo h2{margin:2px 0 0!important;font-size:1.45rem!important}
+.checkout-selo{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#12351f;border:1px solid #25d36688}
+.checkout-resumo{margin:0!important;padding:8px 20px;background:#0e1a2c;border-bottom:1px solid #ffffff14}
+.checkout-resumo .checkout-linha{display:flex!important;justify-content:space-between;align-items:center;gap:16px;padding:11px 0!important;background:none!important;border:0!important;border-bottom:1px solid #ffffff12!important;border-radius:0!important}
+.checkout-resumo .checkout-linha:last-child{border-bottom:0!important}
+.checkout-linha span{opacity:.82}.checkout-linha strong{color:#fff!important;font-size:1rem!important;white-space:nowrap}
+.checkout-total strong{color:#ffe9a8!important;font-size:1.35rem!important}
+.checkout-depois strong{color:#4ade80!important}
+.checkout-secao{padding:18px 20px 4px}.checkout-secao h3{margin:0 0 12px;font-size:1rem}
+.checkout-secao form{display:grid;gap:12px}.checkout-secao label{display:grid;gap:6px;font-weight:800;text-align:left}
+.checkout-secao input{width:100%;box-sizing:border-box;padding:13px 14px;border-radius:12px;border:1px solid #ffffff33;background:#050b16;color:#fff}
+.checkout-secao input:focus{outline:2px solid #37e0ff;border-color:transparent}
+.checkout-duas-colunas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.checkout-aviso{margin:12px 0;padding:11px 12px;border-radius:12px;background:#37e0ff14;border:1px solid #37e0ff33;line-height:1.45;font-size:.9rem}
+.checkout-metodos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.checkout-metodo{display:grid;gap:4px;text-align:left;padding:14px;border-radius:14px;border:2px solid #ffffff26;background:#050b16;color:#fff;cursor:pointer}
+.checkout-metodo span{font-size:.82rem;opacity:.75}.checkout-metodo.ativo{border-color:#25d366;background:#0d2b1a;box-shadow:0 0 0 1px #25d36655}
+.checkout-caixa #mp-brick,.checkout-caixa #mp-pix{padding:8px 20px}
+.checkout-caixa #modal-erro{padding:0 20px}
+.checkout-botoes{margin:14px 0 0!important;padding:14px 20px 18px!important;background:#0b1220;border-top:1px solid #ffffff1f}
+.checkout-botoes #modal-confirmar{background:linear-gradient(180deg,#22c55e,#15803d);color:#fff;border:0;font-weight:900}
+@media(max-width:520px){.checkout-duas-colunas{grid-template-columns:1fr 1fr}.checkout-metodos{grid-template-columns:1fr 1fr}.checkout-topo,.checkout-secao{padding-left:16px;padding-right:16px}.checkout-resumo{padding-left:16px;padding-right:16px}}
