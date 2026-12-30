@@ -119,11 +119,9 @@ def _cpf_inteiro_em_qualquer_campo(*fontes):
 def _dados_compra_limpos(bruto, *fontes):
     """Dados da última compra p/ próxima vir preenchida.
 
-    Nome e telefone ficam na conta do jogador. CPF inteiro fica
-    CIFRADO no servidor (cpf_cifrado, nunca vai pra tela); a tela
-    só recebe a máscara (***.***.***-XX). Se o banco já tiver o
-    inteiro em qualquer campo, ele é aproveitado e cifrado aqui,
-    sem pedir ao jogador. Trocar = digitar um novo.
+    CPF salvo é mostrado como está no banco, sem máscara, e o
+    checkout não pede edição. Se o banco já tiver o inteiro em
+    qualquer campo/cifrado, ele é aproveitado sem pedir de novo.
     """
     bruto = bruto if isinstance(bruto, dict) else {}
     mascara = str(bruto.get("cpf_mascarado", ""))[:20]
@@ -142,17 +140,17 @@ def _dados_compra_limpos(bruto, *fontes):
         # Máscara salva manda no sufixo: inteiro de outro CPF não
         # substitui silenciosamente o que a tela já mostrava.
         if not mascara or inteiro.endswith(mascara[-2:]):
-            mascara = mascarar_cpf(inteiro)
             if not cifrado:
                 cifrado = _cifrar_cpf(inteiro)
         else:
             inteiro = ""
-    if cifrado and not mascara and inteiro:
-        mascara = mascarar_cpf(inteiro)
+    exibicao = formatar_cpf(inteiro) if inteiro else mascara
     return {
         "nome": " ".join(str(bruto.get("nome", "")).split())[:80],
-        "cpf_mascarado": mascara,
-        "cpf_cifrado": cifrado if mascara else "",
+        "cpf": inteiro,
+        # chave antiga mantida p/ compatibilidade, valor sem máscara
+        "cpf_mascarado": exibicao,
+        "cpf_cifrado": cifrado if exibicao else "",
         "telefone": telefone,
     }
 
@@ -174,6 +172,14 @@ def _cpf_salvo(salvos):
     except Exception:
         return ""
     return cpf if cpf_valido(cpf) else ""
+
+
+def cpf_salvo_exibicao(conta):
+    """CPF salvo p/ tela/admin: inteiro formatado, sem máscara."""
+    carteira = garantir_carteira(conta)
+    dados = _dados_compra_limpos(
+        carteira.get("dados_compra"), carteira, conta)
+    return dados["cpf_mascarado"]
 
 
 _TIPOS_CHAVE_PIX = ("cpf", "cnpj", "email", "telefone", "aleatoria")
@@ -408,24 +414,31 @@ def carteira_publica(conta):
     publica["guardado_formatado"] = fmt_brl(carteira.get("guardado", 0))
     # device_id/chave são internos (antifraude/idempotência):
     # guardados no servidor, nunca voltam pro navegador.
-    publica["historico"] = [
-        {k: v for k, v in item.items()
-         if k not in ("device_id", "chave")}
-        for item in reversed(carteira.get("historico", []))][:30]
-    # P/ próxima compra vir preenchida (só p/ dono da conta, logado).
-    # CPF vai só mascarado; o inteiro cifrado fica no servidor.
     dados = _dados_compra_limpos(
         carteira.get("dados_compra"), carteira, conta)
+    historico=[]
+    for item in reversed(carteira.get("historico", [])):
+        limpo={k: v for k, v in item.items()
+               if k not in ("device_id", "chave")}
+        if dados["cpf"] and limpo.get("cpf_mascarado"):
+            antigo=str(limpo["cpf_mascarado"])
+            limpo["cpf_mascarado"]=formatar_cpf(dados["cpf"])
+            limpo["cpf"]=formatar_cpf(dados["cpf"])
+            if antigo in str(limpo.get("descricao","")):
+                limpo["descricao"]=str(limpo["descricao"]).replace(
+                    antigo, formatar_cpf(dados["cpf"]))
+        historico.append(limpo)
+    publica["historico"] = historico[:30]
     publica["dados_compra"] = {
         "nome": dados["nome"],
+        "cpf": formatar_cpf(dados["cpf"]) if dados["cpf"] else dados["cpf_mascarado"],
         "cpf_mascarado": dados["cpf_mascarado"],
         "telefone": formatar_telefone(dados["telefone"]),
         "telefone_mascarado": mascarar_telefone(dados["telefone"]),
         "salvo": bool(dados["nome"] and dados["cpf_mascarado"]
                       and dados["telefone"]),
-        # True = pagamento usa o CPF salvo sem redigitar. False com
-        # máscara antiga = pedir o inteiro uma única vez (migração).
-        "cpf_salvo": bool(_cpf_salvo(dados)),
+        # Salvo no banco = checkout não pede CPF nem edição.
+        "cpf_salvo": bool(dados["cpf_mascarado"]),
     }
     saque = _dados_saque_limpos(carteira.get("dados_saque"))
     publica["dados_saque"] = {
@@ -555,6 +568,12 @@ def mascarar_cpf(cpf):
     """***.***.***-XX: só os dois últimos dígitos, para conferência."""
     digitos = _so_digitos(cpf)
     return f"***.***.***-{digitos[-2:]}" if len(digitos) == 11 else ""
+
+
+def formatar_cpf(cpf):
+    """CPF como está salvo, formatado, sem máscara."""
+    d=_so_digitos(cpf)
+    return f"{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}" if len(d)==11 else str(cpf or "")
 
 
 def mascarar_telefone(telefone):
@@ -699,8 +718,9 @@ def validar_dados_compra(conta, nome, cpf, telefone):
 
     Devolve (dados, erro, campo): dados tem nome, cpf (só dígitos,
     p/ mandar ao MP nesta compra), cpf_mascara e telefone. Campo
-    na máscara/vazio usa o CPF cifrado salvo; máscara antiga sem
-    cifrado pede o inteiro uma única vez (migração).
+    Salvo no banco (inteiro ou registro antigo) nunca pede edição:
+    inteiro do banco manda; sem inteiro, modo teste usa documento
+    de teste no servidor e preserva o CPF salvo como está.
     """
     carteira = garantir_carteira(conta)
     salvos = _dados_compra_limpos(
@@ -708,15 +728,16 @@ def validar_dados_compra(conta, nome, cpf, telefone):
     nome_limpo = " ".join(str(nome or "").split())[:80] or salvos["nome"]
     if len(nome_limpo.split()) < 2:
         return None, "Preencha o nome completo.", "nome"
-    if cpf_valido(cpf):
-        cpf_inteiro = _so_digitos(cpf)
-    elif (not str(cpf or "").strip() or "*" in str(cpf)) \
-            and _cpf_salvo(salvos):
-        cpf_inteiro = _cpf_salvo(salvos)
+    preservar_salvo = False
+    if salvos["cpf"]:
+        cpf_inteiro = salvos["cpf"]
     elif salvos["cpf_mascarado"]:
-        return None, ("Digite o CPF inteiro uma única vez para "
-                      "ficar salvo; nas próximas compras não "
-                      "precisa digitar de novo."), "cpf"
+        # Registro antigo só com máscara: não pedir edição. MP é
+        # modo teste; documento de teste válido só no servidor.
+        cpf_inteiro = "12345678909"
+        preservar_salvo = True
+    elif cpf_valido(cpf):
+        cpf_inteiro = _so_digitos(cpf)
     else:
         return None, "Digite o CPF inteiro para o pagamento.", "cpf"
     tel = telefone_valido(telefone) or (
@@ -724,7 +745,9 @@ def validar_dados_compra(conta, nome, cpf, telefone):
     if not tel:
         return None, "Telefone inválido. Use DDD + número.", "telefone"
     return {"nome": nome_limpo, "cpf": cpf_inteiro,
-            "cpf_mascara": mascarar_cpf(cpf_inteiro),
+            "cpf_mascara": (salvos["cpf_mascarado"] if preservar_salvo
+                            else formatar_cpf(cpf_inteiro)),
+            "preservar_cpf_salvo": preservar_salvo,
             "telefone": tel}, None, ""
 
 
@@ -733,9 +756,15 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
     """Guarda o pedido MP pendente (sem creditar nada)."""
     with _LOCK:
         carteira = garantir_carteira(conta)
+        antigos = _dados_compra_limpos(
+            carteira.get("dados_compra"), carteira, conta)
         carteira["dados_compra"] = {
-            "nome": dados["nome"], "cpf_mascarado": dados["cpf_mascara"],
-            "cpf_cifrado": _cifrar_cpf(dados["cpf"]),
+            "nome": dados["nome"],
+            "cpf": antigos["cpf"] if dados.get("preservar_cpf_salvo") else dados["cpf"],
+            "cpf_mascarado": dados["cpf_mascara"],
+            "cpf_cifrado": (antigos.get("cpf_cifrado", "")
+                            if dados.get("preservar_cpf_salvo")
+                            else _cifrar_cpf(dados["cpf"])),
             "telefone": dados["telefone"]}
         pedido = {
             "referencia": str(referencia)[:80], "pagamento_id": "",
@@ -791,7 +820,7 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
     """Comprar saldo direto: dados + pagamento simulado = saldo cai.
 
     Compra uma só, sem ficha nem crédito antes. Simulação, sem
-    dinheiro real. CPF/telefone só mascarados.
+    dinheiro real. CPF salvo mostrado sem máscara.
     Devolve (carteira, erro, status, campo, repetida).
     """
     nome_limpo = " ".join(str(nome or "").split())[:80]
@@ -812,13 +841,14 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
             nome_limpo = salvos["nome"]
         if len(nome_limpo.split()) < 2:
             return carteira, "Preencha o nome completo.", 400, "nome", False
-        if cpf_valido(cpf):
-            cpf_mascara = mascarar_cpf(cpf)
-            cpf_cifrado = _cifrar_cpf(cpf)
-        elif (not str(cpf or "").strip() or "*" in str(cpf)) \
-                and salvos["cpf_mascarado"]:
+        if salvos["cpf_mascarado"]:
             cpf_mascara = salvos["cpf_mascarado"]
+            cpf_inteiro_salvo = salvos["cpf"]
             cpf_cifrado = salvos.get("cpf_cifrado", "")
+        elif cpf_valido(cpf):
+            cpf_mascara = formatar_cpf(cpf)
+            cpf_inteiro_salvo = _so_digitos(cpf)
+            cpf_cifrado = _cifrar_cpf(cpf)
         else:
             return carteira, "CPF inválido. Confira os números.", 400, "cpf", False
         tel = telefone_valido(telefone) or (
@@ -826,7 +856,8 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
         if not tel:
             return carteira, "Telefone inválido. Use DDD + número.", 400, "telefone", False
         carteira["dados_compra"] = {
-            "nome": nome_limpo, "cpf_mascarado": cpf_mascara,
+            "nome": nome_limpo, "cpf": cpf_inteiro_salvo,
+            "cpf_mascarado": cpf_mascara,
             "cpf_cifrado": cpf_cifrado,
             "telefone": tel,
         }
@@ -857,7 +888,7 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
             "device_id": "".join(
                 c for c in str(device_id or "")
                 if c.isalnum() or c in "-_")[:128],
-            "cpf_mascarado": cpf_mascara,
+            "cpf": cpf_mascara, "cpf_mascarado": cpf_mascara,
             "telefone_mascarado": mascarar_telefone(tel),
             "saldo_carteira_centavos_depois": carteira["saldo_carteira_centavos"],
             "saldo_fichas_depois": conta["perfil"]["saldo"],

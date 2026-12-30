@@ -176,21 +176,25 @@ def jogador_admin(conta):
                   + player.get("recompra_pendente", 0))
     ultima = int(conta.get("ultima_atividade", 0) or 0)
     criada = int(conta.get("criada_em", 0) or 0)
-    # Histórico p/ o clique no jogador: só compra e saque, só
-    # campos mascarados — senha/hash e CPF inteiro nunca saem.
+    cpf_exibicao = carteira.cpf_salvo_exibicao(conta)
+    # Histórico p/ o clique no jogador: CPF salvo sem máscara.
     historico = []
     for item in reversed(cart.get("historico", [])):
         if item.get("tipo") not in ("compra_saldo", "saque_pix"):
             continue
         historico.append({
             "tipo": item.get("tipo", ""),
-            "descricao": str(item.get("descricao", ""))[:220],
+            "descricao": str(item.get("descricao", ""))[:220].replace(
+                str(item.get("cpf_mascarado", "")), cpf_exibicao)
+                if item.get("cpf_mascarado") and cpf_exibicao else
+                str(item.get("descricao", ""))[:220],
             "valor_centavos": int(item.get("fichas", 0) or 0),
             "quando_br": str(item.get("quando_br", ""))[:40],
             "saque_id": str(item.get("saque_id", ""))[:20],
             "chave_pix_mascarada": str(
                 item.get("chave_pix_mascarada", ""))[:80],
-            "cpf_mascarado": str(item.get("cpf_mascarado", ""))[:20],
+            "cpf": cpf_exibicao,
+            "cpf_mascarado": cpf_exibicao,
             "telefone_mascarado": str(
                 item.get("telefone_mascarado", ""))[:20],
         })
@@ -219,7 +223,8 @@ def jogador_admin(conta):
         "sala": room["code"] if room else "",
         "fase": room["street"] if room else "",
         "pilha_na_mesa": player["chips"] if player else 0,
-        "cpf_mascarado": str(dados_compra.get("cpf_mascarado", ""))[:20],
+        "cpf": cpf_exibicao,
+        "cpf_mascarado": cpf_exibicao,
         "telefone_mascarado": carteira.mascarar_telefone(
             dados_compra.get("telefone", "")),
         "chave_pix_mascarada": str(

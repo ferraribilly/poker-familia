@@ -94,8 +94,7 @@ function escolhaDoValorLivre() {
            valorCentavos: centavos };
 }
 /* Dados da última compra salvos na conta: próxima já vem
-   preenchida (CPF só mascarado). Editável: digitou por cima,
-   vale o novo. Só preenche campo vazio, sem apagar edição. */
+   preenchida com CPF salvo sem máscara, só leitura. */
 function preencherDadosCompraSalvos(forcar = false) {
   const dados = window.CONTA?.carteira?.dados_compra;
   if (!dados?.salvo) return;
@@ -107,33 +106,15 @@ function preencherDadosCompraSalvos(forcar = false) {
       campo.value = valor;
     }
   });
-  /* CPF: inteiro salvo no banco = tela mostra só a máscara e o
-     pagamento usa o banco, sem pedir. Só máscara antiga sem
-     inteiro em lugar nenhum = campo VAZIO editável p/ digitar o
-     inteiro uma vez (máscara ocupando o campo travava a digitação
-     no celular, maxlength cheio). */
   const campoCpf = document.getElementById("pag-cpf");
-  if (campoCpf) {
-    campoCpf.inputMode = "numeric";
-    campoCpf.autocomplete = "off";
-    if (dados.cpf_salvo) {
-      if (forcar || !campoCpf.value.trim()
-          || campoCpf.value.includes("*")) {
-        campoCpf.value = dados.cpf_mascarado || "";
-      }
-      campoCpf.placeholder = "000.000.000-00";
-    } else if (dados.cpf_mascarado) {
-      if (campoCpf.value.includes("*")) campoCpf.value = "";
-      campoCpf.placeholder =
-        "Digite seu CPF inteiro (só desta vez)";
-    }
+  if (campoCpf && dados.cpf_mascarado) {
+    campoCpf.value = dados.cpf || dados.cpf_mascarado;
+    campoCpf.readOnly = true;
+    campoCpf.setAttribute("aria-readonly", "true");
   }
   const aviso = document.getElementById("dados-salvos-aviso");
   if (aviso) {
-    aviso.textContent = dados.cpf_salvo
-      ? "✓ Dados salvos na sua conta — pode editar."
-      : "Digite o CPF inteiro uma única vez para ficar salvo; "
-        + "nas próximas compras não precisa digitar de novo.";
+    aviso.textContent = "✓ Dados salvos na sua conta.";
     aviso.classList.remove("oculto");
   }
 }
@@ -551,19 +532,12 @@ async function confirmarCompra(formDataMP = null) {
     const cpf = document.getElementById("pag-cpf")?.value.trim() || "";
     const telefone = document.getElementById("pag-telefone")?.value.trim() || "";
     const dadosSalvos = window.CONTA?.carteira?.dados_compra;
-    const cpfDoBanco = Boolean(dadosSalvos?.cpf_salvo)
-      && (!cpf || cpf.includes("*"));
+    const cpfDoBanco = Boolean(dadosSalvos?.cpf_salvo
+      || dadosSalvos?.cpf_mascarado);
     if (nome.split(/\s+/).filter(Boolean).length < 2
         || (!cpfDoBanco && cpf.replace(/\D/g, "").length !== 11)
         || telefone.replace(/\D/g, "").length < 10) {
-      if (!cpfDoBanco && cpf.replace(/\D/g, "").length !== 11) {
-        const campoCpf = document.getElementById("pag-cpf");
-        if (campoCpf?.value.includes("*")) campoCpf.value = "";
-        campoCpf?.focus();
-      }
-      throw new Error(dadosSalvos?.cpf_mascarado && !dadosSalvos?.cpf_salvo
-        ? "Digite o CPF inteiro uma única vez para ficar salvo; nas próximas compras não precisa digitar de novo."
-        : "Preencha nome completo, CPF e telefone com DDD pra gerar o pagamento.");
+      throw new Error("Preencha nome completo, CPF e telefone com DDD pra gerar o pagamento.");
     }
     const dados = await apiPost("/api/loja/comprar", {
       ...(compraPendente.valorCentavos
@@ -612,19 +586,9 @@ async function confirmarCompra(formDataMP = null) {
 document.addEventListener("DOMContentLoaded", () => {
   atualizarPainelCompra();
   preencherDadosCompraSalvos();
-  // CPF: máscara antiga sem inteiro no banco limpa ao tocar e
-  // digita livre (teclado numérico, formata 000.000.000-00).
-  // Com inteiro salvo, tocar e digitar troca por um novo.
   const campoCpf = document.getElementById("pag-cpf");
-  campoCpf?.addEventListener("focus", (e) => {
-    if (e.target.value.includes("*")
-        && !window.CONTA?.carteira?.dados_compra?.cpf_salvo) {
-      e.target.value = "";
-    } else if (e.target.value.includes("*")) {
-      e.target.select();
-    }
-  });
   campoCpf?.addEventListener("input", (e) => {
+    if (e.target.readOnly) return;
     const digitos = e.target.value.replace(/\D/g, "").slice(0, 11);
     e.target.value = digitos
       .replace(/(\d{3})(\d)/, "$1.$2")

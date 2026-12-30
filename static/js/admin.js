@@ -198,7 +198,7 @@ if (caixaJogadores) {
     const extra = [
       item.saque_id ? `ID ${item.saque_id}` : "",
       item.chave_pix_mascarada ? `chave ${item.chave_pix_mascarada}` : "",
-      item.cpf_mascarado ? `CPF ${item.cpf_mascarado}` : "",
+      (item.cpf || item.cpf_mascarado) ? `CPF ${item.cpf || item.cpf_mascarado}` : "",
       item.telefone_mascarado ? `tel. ${item.telefone_mascarado}` : "",
     ].filter(Boolean).join(" · ");
     return `<div class="admin-historico-item">
@@ -218,7 +218,7 @@ if (caixaJogadores) {
       ["Cadastrado em", j.criada_em_br || "—"],
       ["Última atividade", j.ultima_atividade_br || "—"],
       ["Na mesa", j.sala ? `${j.sala} (${j.fase})` : "Não"],
-      ["CPF (mascarado)", j.cpf_mascarado || "Não cadastrado"],
+      ["CPF", j.cpf || j.cpf_mascarado || "Não cadastrado"],
       ["Telefone (mascarado)", j.telefone_mascarado || "Não cadastrado"],
       ["Chave Pix (mascarada)",
        j.chave_pix_mascarada

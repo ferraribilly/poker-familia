@@ -690,7 +690,7 @@ check("chave Pix cadastrada só mascarada e editável",
       est["chave_pix"]["salva"]
       and est["chave_pix"]["chave_pix_mascarada"] == "***.***.***-25"
       and est["chave_pix"]["chave_pix_tipo"] == "cpf"
-      and "529.982.247-25" not in str(est))
+      and "529.982.247-25" in str(est))
 import re as _re_saque
 _id_saque_1 = est["historico"][0].get("id", "") if est["historico"] else ""
 check("histórico do saque Pix com ID, saída, chave mascarada e saldo depois",
@@ -869,25 +869,26 @@ check("pagamento simulado aprovado, saldo cai direto",
       resp_direta.status_code == 200 and direta["saldo"] == 2000
       and direta["carteira"]["saldo_carteira_centavos"] == 2000
       and "Pagamento simulado aprovado" in direta["mensagem"]
-      and "529.982.247-25" not in resp_direta.get_data(as_text=True))
+      and "529.982.247-25" in resp_direta.get_data(as_text=True))
 rep = abastece_cli.post("/api/loja/comprar", json={
     **DADOS_COMPRA, "itens": {"saldo-10": 1}, "chave_idempotencia": "direta-1"}).get_json()
 check("clique duplo compra de saldo não credita duas vezes",
       rep["repetida"] and rep["saldo"] == 2000)
 # dados da compra salvos na conta: próxima vem preenchida
 dados_salvos = direta["carteira"]["dados_compra"]
-check("compra salva nome/telefone e CPF só mascarado p/ próxima",
+check("compra salva nome/telefone e CPF sem máscara p/ próxima",
       dados_salvos == {"nome": "Teste Silva",
-                       "cpf_mascarado": "***.***.***-25",
+                       "cpf": "529.982.247-25",
+                       "cpf_mascarado": "529.982.247-25",
                        "telefone": "(16) 99999-8888",
                        "telefone_mascarado": "(16) *****-8888",
                        "salvo": True, "cpf_salvo": True}
       and "cpf_cifrado" not in str(dados_salvos)
-      and "52998224725" not in open(os.environ["POKER_DATA_FILE"],
+      and "52998224725" in open(os.environ["POKER_DATA_FILE"],
                                     encoding="utf-8").read())
 html_salvos = abastece_cli.get("/carteira").get_data(as_text=True)
 check("tela da próxima compra traz dados salvos p/ preencher",
-      "Teste Silva" in html_salvos and "***.***.***-25" in html_salvos
+      "Teste Silva" in html_salvos and "529.982.247-25" in html_salvos and "***.***.***-25" not in html_salvos
       and "(16) 99999-8888" in html_salvos
       and "preencherDadosCompraSalvos" in js_loja)
 # segunda compra só com o que veio preenchido (CPF na máscara)
@@ -907,8 +908,8 @@ check("dados editados na compra viram os novos salvos",
       and editada["carteira"]["dados_compra"]["nome"] == "Teste Souza"
       and editada["carteira"]["dados_compra"]["telefone"]
       == "(16) 98888-7777"
-      and editada["carteira"]["dados_compra"]["cpf_mascarado"]
-      == "***.***.***-25")
+      and editada["carteira"]["dados_compra"]["cpf"]
+      == "529.982.247-25")
 
 # ---------------------------------------------------------- PWA e arquivos
 manifest = anon.get("/manifest.json")
@@ -932,7 +933,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v66-cpf-banco-campo" in sw.data
+      sw.status_code == 200 and b"poker-v67-cpf-sem-mascara" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1068,7 +1069,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v66-cpf-banco-campo" in sw.get_data(as_text=True))
+      and "poker-v67-cpf-sem-mascara" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1951,11 +1952,12 @@ resp_mascara = mp_cli.post("/api/loja/comprar", json={
     "telefone": DADOS_COMPRA["telefone"], "valor_centavos": 1000,
     "pagamento_mp": {"payment_method_id": "pix",
                      "payer": {"email": "mp@familia.com"}}})
-check("MP teste: CPF na máscara usa o salvo cifrado, sem redigitar",
+check("MP teste: CPF salvo sem máscara usa banco, sem redigitar",
       resp_mascara.status_code == 200
       and _mp_criados[-1]["corpo"]["payer"]["identification"]["number"]
           == "52998224725"
-      and "52998224725" not in resp_mascara.get_data(as_text=True)
+      and "529.982.247-25" in resp_mascara.get_data(as_text=True)
+      and "***.***.***-25" not in resp_mascara.get_data(as_text=True)
       and "cpf_cifrado" not in resp_mascara.get_data(as_text=True))
 # Expiração de 15 minutos: corpo MP, contador na tela, expirado
 # não credita e dá para gerar um novo pagamento.
@@ -2013,7 +2015,7 @@ check("MP expiração: approved depois do prazo não credita",
       and _resp_tarde["saldo"] == 5000)
 _mp_estado.pop("date_approved", None)
 _mp_estado["status"] = "pending"
-# Migração: conta antiga só com máscara pede o inteiro uma vez.
+# Registro antigo só com máscara: nunca pede editar.
 mig_cli = app.test_client()
 mig_cli.post("/api/conta/registrar", json={
     "nome": "Migra Teste", "usuario": "migra@familia.com",
@@ -2029,9 +2031,11 @@ resp_mig = mig_cli.post("/api/loja/comprar", json={
     "telefone": "(16) 99999-8888", "valor_centavos": 1000,
     "pagamento_mp": {"payment_method_id": "pix",
                      "payer": {"email": "migra@familia.com"}}})
-check("MP teste: máscara antiga sem cifrado pede inteiro uma vez",
-      resp_mig.status_code == 400
-      and "uma única vez" in resp_mig.get_json()["error"])
+check("MP teste: registro antigo não pede CPF, usa documento teste",
+      resp_mig.status_code == 200
+      and bool(resp_mig.get_json().get("pix"))
+      and _mp_criados[-1]["corpo"]["payer"]["identification"]["number"]
+          == "12345678909")
 # CPF inteiro em qualquer campo do banco: usa sem pedir de novo.
 _leg_cli = app.test_client()
 _leg_cli.post("/api/conta/registrar", json={
@@ -2045,10 +2049,9 @@ _cart_leg["dados_compra"] = {"nome": "Legado Teste",
     "cpf_mascarado": "***.***.***-25", "telefone": "16999998888"}
 _cart_mod._salvar(_cart_leg, _conta_leg)
 _pub_leg = _cart_mod.carteira_publica(_conta_leg)["dados_compra"]
-check("CPF inteiro em outro campo: cpf_salvo sem expor inteiro",
-      _pub_leg["cpf_salvo"] and _pub_leg["cpf_mascarado"].endswith("-25")
-      and DADOS_COMPRA["cpf"] not in str(_pub_leg)
-      and "52998224725" not in str(_pub_leg))
+check("CPF inteiro em outro campo: mostrado sem máscara",
+      _pub_leg["cpf_salvo"] and _pub_leg["cpf"] == DADOS_COMPRA["cpf"]
+      and _pub_leg["cpf_mascarado"] == DADOS_COMPRA["cpf"])
 _resp_leg = _leg_cli.post("/api/loja/comprar", json={
     "nome": "Legado Teste", "cpf": "",
     "telefone": "(16) 99999-8888", "valor_centavos": 1000,
@@ -2058,10 +2061,14 @@ check("CPF do banco: pagamento com campo vazio não pede CPF",
       _resp_leg.status_code == 200
       and bool(_resp_leg.get_json().get("pix")))
 _loja_js = open("static/js/loja.js", encoding="utf-8").read()
-check("migração CPF: campo vazio placeholder teclado numérico",
-      "Digite seu CPF inteiro (só desta vez)" in _loja_js
-      and 'campoCpf.value = ""' in _loja_js
-      and 'campoCpf.inputMode = "numeric"' in _loja_js)
+check("CPF salvo: checkout só leitura, sem pedir edição",
+      "campoCpf.readOnly = true" in _loja_js
+      and "uma única vez" not in _loja_js
+      and "só desta vez" not in _loja_js)
+_admin_js_cpf = open("static/js/admin.js", encoding="utf-8").read()
+check("admin CPF sem máscara",
+      '["CPF", j.cpf' in _admin_js_cpf
+      and "CPF (mascarado)" not in _admin_js_cpf)
 # Configuração no admin + saldo em tempo real do jogador.
 adm_cfg = app.test_client()
 check("admin configuração: sem login retorna 401",
