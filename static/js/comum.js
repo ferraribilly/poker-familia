@@ -470,13 +470,25 @@ function modoComputadorAtivo() {
 
 /* Aplica o modo na meta viewport e atualiza o botão
    [data-modo-tela], que mora só em Configurações. */
+/* Admin em aparelho pequeno: width=1280 espreme sidebar, mesa
+   e chat até ficar ilegível. A escolha guardada continua valendo
+   nas outras telas e no computador; aqui a viewport fica no
+   tamanho do aparelho e o painel empilha legível. */
+function adminEmTelaPequena() {
+  try {
+    return location.pathname.startsWith("/admin")
+      && Math.min(window.screen.width, window.screen.height) <= 760;
+  } catch { return false; }
+}
+
 function aplicarModoTela(modo) {
   const computador = modo === "computador";
+  const largo = computador && !adminEmTelaPequena();
   const meta = document.getElementById("viewport-meta");
   if (meta) meta.setAttribute("content",
-    computador ? VIEWPORT_COMPUTADOR : VIEWPORT_CELULAR);
-  document.documentElement.classList.toggle("modo-computador", computador);
-  document.body?.classList.toggle("modo-computador", computador);
+    largo ? VIEWPORT_COMPUTADOR : VIEWPORT_CELULAR);
+  document.documentElement.classList.toggle("modo-computador", largo);
+  document.body?.classList.toggle("modo-computador", largo);
   $$("[data-modo-tela]").forEach((btn) => {
     btn.setAttribute("aria-pressed", computador);
     btn.innerHTML = computador
@@ -491,7 +503,9 @@ function alternarModoComputador() {
   const novoModo = modoComputadorAtivo() ? "celular" : "computador";
   try { localStorage.setItem(CHAVE_MODO_TELA, novoModo); } catch { /* segue sem guardar */ }
   aplicarModoTela(novoModo);
-  toast(novoModo === "computador"
+  toast(novoModo === "computador" && adminEmTelaPequena()
+    ? "No celular o admin fica empilhado e legível. A versão computador completa abre em tela grande."
+    : novoModo === "computador"
     ? "Versão para computador ligada. Dê zoom com os dedos para aproximar."
     : "Versão celular de volta.");
   return novoModo;
