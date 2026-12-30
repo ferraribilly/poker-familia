@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v62-admin-computador" in sw.data
+      sw.status_code == 200 and b"poker-v63-botao-pagar-mp" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1064,7 +1064,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v62-admin-computador" in sw.get_data(as_text=True))
+      and "poker-v63-botao-pagar-mp" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1867,6 +1867,12 @@ check("MP teste: Carteira carrega SDK + public key, sem token",
       and "TEST-public-key" in html_mp
       and "TEST-token-de-teste" not in html_mp
       and "Mercado Pago em modo teste" in html_mp)
+check("MP teste: botão Pagar nosso nunca some no checkout",
+      'confirmar.classList.add("oculto")' not in _loja_js
+      and "function mostrarBotaoPagar()" in _loja_js
+      and 'data-metodo-mp="pix"' in html_mp
+      and 'id="modal-confirmar"' in html_mp
+      and "Erro do Mercado Pago: " in _loja_js)
 check("MP teste: sem Pix/cartão do Brick, compra é recusada",
       mp_cli.post("/api/loja/comprar",
                   json={**DADOS_COMPRA,
