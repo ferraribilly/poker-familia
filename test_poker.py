@@ -853,7 +853,7 @@ check("carteira sem abastecer, comprar saldo com dados no card",
       "Abastecer carteira" not in html_direta
       and 'id="pag-nome"' in html_direta and 'id="pag-cpf"' in html_direta
       and 'id="pag-telefone"' in html_direta
-      and "Gerar pagamento e comprar" in html_direta)
+      and "Finalizar compra" in html_direta and "Forma de pagamento" in html_direta)
 resp_cpf = abastece_cli.post("/api/loja/comprar", json={
     **DADOS_COMPRA, "itens": {"saldo-10": 1}, "cpf": "529.982.247-24"})
 check("CPF inválido recusado sem creditar",
@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v60-instalar-visivel" in sw.data
+      sw.status_code == 200 and b"poker-v61-checkout-profissional" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1064,7 +1064,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v60-instalar-visivel" in sw.get_data(as_text=True))
+      and "poker-v61-checkout-profissional" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
