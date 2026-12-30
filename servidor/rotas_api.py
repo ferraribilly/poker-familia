@@ -197,6 +197,7 @@ def _estado(room, player_id):
         conta = banco.get_banco().buscar_conta(player.get("usuario"))
         _juntar_saldo_na_mesa(conta, player)
         estado = jogo.public_state(room, player_id)
+    estado["baralho"] = configuracao.baralho()
     fichas = _minhas_fichas(room, player)
     if fichas:
         estado["minhas_fichas"] = fichas

@@ -288,7 +288,8 @@ def configuracao_admin():
             "cloudinary": cloudinary_audio.status_configuracao(),
             "bitly": bitly.status_configuracao(),
             "valores_deposito_centavos":
-                configuracao.valores_deposito()}
+                configuracao.valores_deposito(),
+            "baralho": configuracao.baralho()}
 
 
 @admin_api.route("/api/admin/configuracao/valores-deposito",
@@ -319,6 +320,29 @@ def api_admin_valores_deposito():
         "ok": True,
         "mensagem": "Valores de depósito salvos. O jogador já vê "
                     "os botões novos na Carteira.",
+        "configuracao": configuracao_admin(),
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
+@admin_api.route("/api/admin/configuracao/baralho", methods=["POST"])
+def api_admin_baralho():
+    """Escolhe o baralho do jogo: {baralho: "atual"|"cardmeister"}."""
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    escolhido = dados.get("baralho")
+    if escolhido not in configuracao.BARALHOS:
+        return _erro("Escolha o baralho atual ou o CardMeister.", 400)
+    salvo = configuracao.salvar_baralho(escolhido)
+    auditar("baralho", None,
+            "Baralho do jogo alterado para "
+            + ("CardMeister." if salvo == "cardmeister" else "o atual."))
+    return jsonify({
+        "ok": True,
+        "mensagem": "Baralho salvo: "
+                    + ("CardMeister" if salvo == "cardmeister"
+                       else "atual")
+                    + ". O jogo já usa o escolhido.",
         "configuracao": configuracao_admin(),
         "auditoria": banco.get_banco().listar_auditoria(50)})
 

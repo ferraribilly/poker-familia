@@ -23,7 +23,7 @@ os.environ.setdefault("POKER_SENHA_ADMIN", "senha-teste-local-admin")
 os.environ["POKER_DATA_FILE"] = os.path.join(tempfile.mkdtemp(), "contas.json")
 
 from servidor import admin as admin_mod
-from servidor import (banco, carteira, contas, criar_app, jogo,
+from servidor import (banco, carteira, configuracao, contas, criar_app, jogo,
                       salas_salvas)
 
 app = criar_app()
@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v88-painel-fechado" in sw.data
+      sw.status_code == 200 and b"poker-v89-baralho-cardmeister" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1076,7 +1076,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v88-painel-fechado" in sw.get_data(as_text=True))
+      and "poker-v89-baralho-cardmeister" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1839,6 +1839,31 @@ check("approved uma vez por ID: push sem Date.now, dedupe cliente",
       and "renotify: false" in _comum_js
       and "pagamentosAprovadosVistos" in _loja_js
       and "mpPollingGeracao" in _loja_js)
+
+
+# -------------------------------------- baralho CardMeister (30/12/2026)
+_adm_bar = app.test_client()
+check("baralho: sem login admin não troca",
+      _adm_bar.post("/api/admin/configuracao/baralho",
+                    json={"baralho": "cardmeister"}).status_code == 401)
+_adm_bar.post("/api/admin/entrar", json={"senha": SENHA_ADMIN_FIXA})
+_r = _adm_bar.post("/api/admin/configuracao/baralho",
+                   json={"baralho": "cardmeister"})
+check("baralho: admin escolhe CardMeister e salva",
+      _r.status_code == 200
+      and _r.get_json()["configuracao"]["baralho"] == "cardmeister"
+      and configuracao.baralho() == "cardmeister")
+check("baralho: inválido recusado",
+      _adm_bar.post("/api/admin/configuracao/baralho",
+                    json={"baralho": "x"}).status_code == 400)
+_mesa_js_bar = open("static/js/mesa.js", encoding="utf-8").read()
+check("baralho: mesa usa playing-card cid quando CardMeister",
+      '<playing-card cid="${cid}">' in _mesa_js_bar
+      and 'estado.baralho' in _mesa_js_bar)
+check("baralho: arquivo CardMeister no projeto",
+      pathlib.Path("static/js/cardmeister.min.js").stat().st_size > 10000)
+_adm_bar.post("/api/admin/configuracao/baralho", json={"baralho": "atual"})
+check("baralho: volta pro atual", configuracao.baralho() == "atual")
 
 
 print(f"\n{ok} verificações OK")
@@ -2643,7 +2668,7 @@ check("admin celular sem corte: centro/tabela contidos, AO VIVO/Todas inteiros",
       and ".adm-live-selo{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-abas{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-tabela-wrap{max-width:100%;min-width:0}" in _admin_css
-      and "admin.css?v=20261230-contas-mp-split" in
+      and "admin.css?v=20261230-baralho" in
       pathlib.Path("telas/admin.html").read_text(encoding="utf-8"))
 
 # computador por padrão + mesa inativa para de consultar/encerrar

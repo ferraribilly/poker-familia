@@ -117,6 +117,32 @@ def salvar_valores_deposito(valores):
     return valores_deposito()
 
 
+BARALHOS = ("atual", "cardmeister")
+
+
+def baralho():
+    """Baralho escolhido no admin: "atual" (desenho próprio) ou
+    "cardmeister" (SVG do CardMeister, Unlicense). Padrão: atual."""
+    try:
+        from . import banco
+        doc = banco.get_banco().buscar_configuracao() or {}
+    except Exception:
+        return "atual"
+    escolhido = doc.get("baralho")
+    return escolhido if escolhido in BARALHOS else "atual"
+
+
+def salvar_baralho(escolhido):
+    if escolhido not in BARALHOS:
+        raise ValueError("baralho inválido")
+    from . import banco
+    db = banco.get_banco()
+    doc = dict(db.buscar_configuracao() or {})
+    doc["baralho"] = escolhido
+    db.salvar_configuracao(doc)
+    return baralho()
+
+
 def pacotes_saldo():
     """Pacotes com os valores atuais (admin pode ter alterado)."""
     pacotes = []

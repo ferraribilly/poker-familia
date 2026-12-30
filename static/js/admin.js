@@ -238,6 +238,35 @@ if (caixaJogadores) {
         <p id="erro-admin-deposito" class="erro" role="alert"></p>
       </div>
       <div class="admin-config-mp">
+        <div class="admin-config-linha"><strong>Baralho do jogo</strong>
+          <span class="admin-estado verde">${configuracao.baralho === "cardmeister" ? "CardMeister" : "Atual"}</span></div>
+        <p class="texto">Escolha o baralho que aparece na mesa pra todo mundo. Salvou, o jogo já usa o escolhido.</p>
+        <div class="admin-baralho-opcoes">
+          <label class="admin-baralho-opcao">
+            <input type="radio" name="admin-baralho" value="atual" ${configuracao.baralho === "cardmeister" ? "" : "checked"}>
+            <span><strong>Atual</strong><small>Desenho próprio do Poker</small></span>
+            <span class="admin-baralho-preview">
+              <span class="carta"><span class="canto">A<i>♠</i></span><span class="naipe">♠</span><span class="canto baixo">A<i>♠</i></span></span>
+              <span class="carta vermelha"><span class="canto">K<i>♥</i></span><span class="naipe">♥</span><span class="canto baixo">K<i>♥</i></span></span>
+              <span class="carta verso"><span class="verso-arte">♠</span></span>
+            </span>
+          </label>
+          <label class="admin-baralho-opcao">
+            <input type="radio" name="admin-baralho" value="cardmeister" ${configuracao.baralho === "cardmeister" ? "checked" : ""}>
+            <span><strong>CardMeister</strong><small>Baralho SVG clássico, figuras completas</small></span>
+            <span class="admin-baralho-preview">
+              <playing-card cid="As"></playing-card>
+              <playing-card cid="Kh"></playing-card>
+              <playing-card cid="00"></playing-card>
+            </span>
+          </label>
+        </div>
+        <div class="admin-config-mp-acoes">
+          <button class="btn-mini dourado" type="button" id="btn-admin-baralho-salvar">Salvar baralho</button>
+        </div>
+        <p id="erro-admin-baralho" class="erro" role="alert"></p>
+      </div>
+      <div class="admin-config-mp">
         <div class="admin-config-linha"><strong>Limpar banco de dados</strong></div>
         <p class="texto">Apaga salas/mesas, chat, históricos de compra/saque e auditoria.
           <strong>Contas, saldo de cada jogador e credenciais salvas (Mercado Pago/Cloudinary/Bitly) ficam intactos.</strong></p>
@@ -511,6 +540,15 @@ if (caixaJogadores) {
               { valores_centavos: valores });
             toast(dados.mensagem); await carregar();
           } catch (err) { if (erroDep) erroDep.textContent = err.message; }
+        } else if (e.target.closest("#btn-admin-baralho-salvar")) {
+          const erroBar = $("#erro-admin-baralho");
+          const escolhido = document.querySelector(
+            'input[name="admin-baralho"]:checked')?.value;
+          try {
+            const dados = await apiAdmin(
+              "/api/admin/configuracao/baralho", { baralho: escolhido });
+            toast(dados.mensagem); await carregar();
+          } catch (err) { if (erroBar) erroBar.textContent = err.message; }
         } else if (e.target.closest("#btn-admin-limpar-banco")) {
           pedirConfirmacao({
             url: "/api/admin/limpar-banco", semMotivo: true,

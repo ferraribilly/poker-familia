@@ -147,7 +147,14 @@ function rolarParaMesa() {
 
 /* Carta bonita estilo profissional: valor+ naipe nos cantos e naipe
    grande no meio. Nas cartinhas dos outros o CSS esconde os cantos. */
+let baralhoAtual = "atual"; // admin escolhe: atual | cardmeister
 function cartaHtml(carta) {
+  if (baralhoAtual === "cardmeister") {
+    const cid = carta === "back" ? "00" : carta;
+    const valor = carta === "back" ? "virada"
+      : (carta[0] === "T" ? "10" : carta[0]) + " de " + (NAIPES[carta[1]] || "");
+    return `<div class="carta carta-cm" aria-label="Carta ${valor}"><playing-card cid="${cid}"></playing-card></div>`;
+  }
   if (carta === "back") {
     return `<div class="carta verso" aria-label="Carta virada"><span class="verso-arte">♠</span></div>`;
   }
@@ -430,6 +437,7 @@ function desenhar(estado) {
   const anterior = estadoAtual;
   const poteAnterior = estadoAtual ? estadoAtual.pot : 0;
   estadoAtual = estado;
+  if (estado.baralho) baralhoAtual = estado.baralho;
   document.getElementById("sala-codigo").textContent = estado.code;
   document.getElementById("mesa-nome").textContent = estado.nome_mesa || ("Mesa " + (estado.numero || ""));
   document.getElementById("mao-num").textContent = estado.hand_no || "-";

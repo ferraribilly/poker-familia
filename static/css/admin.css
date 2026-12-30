@@ -259,3 +259,11 @@ html.modo-computador .adm-live-rodape .btn-modo-tela{display:none}
 .admin-mp-contas{display:grid;gap:8px;margin:10px 0}
 .admin-mp-contas .admin-config-linha{align-items:center}
 .admin-mp-contas small{display:block;opacity:.75}
+
+.admin-baralho-opcoes{display:grid;gap:10px;margin:10px 0}
+.admin-baralho-opcao{display:flex;align-items:center;gap:12px;border:1px solid #ffffff2a;border-radius:12px;padding:12px;cursor:pointer}
+.admin-baralho-opcao small{display:block;opacity:.75}
+.admin-baralho-preview{display:flex;gap:8px;margin-left:auto}
+.admin-baralho-preview .carta{width:46px;height:64px;font-size:1rem;animation:none;position:relative}
+.admin-baralho-preview playing-card{width:46px;height:64px;display:block}
+.admin-baralho-preview playing-card img{width:100%;height:100%;display:block;border-radius:6px}
