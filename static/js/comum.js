@@ -609,16 +609,20 @@ window.aplicarModoTela = aplicarModoTela;
 
 /* ---------- baixar/instalar app (PWA), com X para dispensar ---------- */
 /* O manifest.json + service worker fazem o navegador reconhecer o
-   Poker como app. O botão flutuante "Baixar app" tem um X:
-   fechou, some e fica lembrado neste aparelho; só então o caminho
-   para baixar aparece em Configurações, sem duplicar na tela.
+   Poker como app. O card flutuante "Baixar" tem um X discreto:
+   fechou, some SÓ nesta sessão — na próxima visita, se o app
+   continua instalável (não instalado), o card volta a aparecer.
+   (Antes o fechamento era gravado pra sempre no aparelho e o
+   botão nunca mais aparecia — reclamação do Ferrari 30/12/2026.)
    Já aberto como app instalado, nenhum dos dois aparece. */
 const CHAVE_INSTALAR_DISPENSADO = "poker-instalar-dispensado";
 let promptInstalar = null;
 window.addEventListener("beforeinstallprompt", (e) => {
   // Guarda o convite do navegador para abrir só quando a pessoa tocar
-  // em "Baixar app" (o Chrome só deixa usar esse convite uma vez).
+  // em "Baixar" (o Chrome só deixa usar esse convite uma vez) e
+  // garante o card visível: instalável de verdade, botão na tela.
   e.preventDefault(); promptInstalar = e;
+  aplicarEstadoInstalar();
 });
 function jaInstalado() {
   return window.matchMedia("(display-mode: standalone)").matches
@@ -627,17 +631,23 @@ function jaInstalado() {
 function aplicarEstadoInstalar() {
   const instalado = jaInstalado();
   let dispensado = false;
-  try { dispensado = localStorage.getItem(CHAVE_INSTALAR_DISPENSADO) === "1"; }
-  catch { /* sem localStorage, mostra o botão */ }
+  try {
+    // Migração: apaga o "dispensado pra sempre" antigo, que
+    // escondia o botão de baixar de vez neste aparelho.
+    localStorage.removeItem(CHAVE_INSTALAR_DISPENSADO);
+    dispensado = sessionStorage.getItem(CHAVE_INSTALAR_DISPENSADO) === "1";
+  } catch { /* sem storage, mostra o botão */ }
   $("#instalar-wrap")?.classList.toggle("oculto", instalado || dispensado);
   // Em Configurações só aparece depois de dispensar o flutuante
   // (nunca os dois juntos); some quando já está instalado.
   $("#baixar-app-config")?.classList.toggle("oculto", instalado || !dispensado);
 }
 function dispensarInstalar() {
-  try { localStorage.setItem(CHAVE_INSTALAR_DISPENSADO, "1"); } catch { /* segue */ }
+  // Fechar discreto: esconde só nesta sessão; na próxima visita
+  // o card volta se o app ainda não estiver instalado.
+  try { sessionStorage.setItem(CHAVE_INSTALAR_DISPENSADO, "1"); } catch { /* segue */ }
   aplicarEstadoInstalar();
-  toast("Botão escondido. Para baixar depois: Perfil → Configurações.");
+  toast("Card escondido por agora. Para baixar: Perfil → Configurações.");
 }
 function abrirInstrucoesInstalar() {
   const modal = $("#dica-instalar");
