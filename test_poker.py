@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v43-admin-computador" in sw.data
+      sw.status_code == 200 and b"poker-v44-modo-computador-toggle" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1013,10 +1013,11 @@ html_cfg = william.get("/configuracoes").get_data(as_text=True)
 check("meta viewport com id p/ alternar celular/computador",
       'id="viewport-meta"' in html_lobby
       and "width=device-width, initial-scale=1.0" in html_lobby)
-check("Versão para Computador só em Configurações, header fixo e baixar flutuante",
-      html_lobby.count("data-modo-tela") == 0
-      and html_mesa.count("data-modo-tela") == 0
-      and html_cfg.count("data-modo-tela") == 1
+check("Versão para Computador em Configurações + voltar flutuante, header fixo e baixar flutuante",
+      html_lobby.count("data-modo-tela") == 1
+      and html_mesa.count("data-modo-tela") == 1
+      and html_cfg.count("data-modo-tela") == 2
+      and "btn-voltar-celular-flutuante" in html_lobby
       and "btn-modo-tela-config" in html_cfg
       and "instalar-flutuante" in html_lobby
       and ".topo{position:sticky" in css.replace(" ", "")
@@ -1039,7 +1040,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v43-admin-computador" in sw.get_data(as_text=True))
+      and "poker-v44-modo-computador-toggle" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2268,17 +2269,20 @@ check("sala encerrada é apagada do banco, não ressuscita",
                   for s in banco.get_banco().listar_salas()))
 
 
-# admin modo computador: celular não espreme, desktop largura toda
+# modo computador entra em todas as telas, inclusive admin no celular
 _base_html = pathlib.Path("telas/base.html").read_text(encoding="utf-8")
 _comum_js = pathlib.Path("static/js/comum.js").read_text(encoding="utf-8")
 _admin_css = pathlib.Path("static/css/admin.css").read_text(encoding="utf-8")
-check("admin em tela pequena nunca usa viewport width=1280",
-      "adminPequeno" in _base_html and "adminEmTelaPequena" in _comum_js
-      and "largo ? VIEWPORT_COMPUTADOR : VIEWPORT_CELULAR" in _comum_js)
+check("modo computador sem bloqueio: entra também no admin pelo celular",
+      "adminPequeno" not in _base_html and "adminEmTelaPequena" not in _comum_js
+      and "const largo = computador;" in _comum_js
+      and "largo ? VIEWPORT_COMPUTADOR : VIEWPORT_CELULAR" in _comum_js
+      and 'closest?.("[data-modo-tela]")' in _comum_js
+      and "btn-voltar-celular-flutuante" in _base_html)
 check("admin desktop usa largura toda, sem teto de 1600px",
       "max-width:1600px" not in _admin_css
       and "grid-template-columns:230px minmax(0,1fr) 320px" in _admin_css)
-check("admin celular continua empilhado (1 coluna)",
+check("admin celular sem modo computador continua empilhado (1 coluna)",
       "@media (max-width:720px)" in _admin_css
       and ".adm-corpo{grid-template-columns:minmax(0,1fr)" in _admin_css)
 
