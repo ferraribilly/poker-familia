@@ -21,6 +21,10 @@ let telaAntesDoModal = null;
    MP_ATIVO, a compra segue simulada como antes. */
 let mpBrick = null;
 let mpPolling = null;
+let metodoMP = "pix";
+let mpBrickPronto = false;
+let mpBrickTimer = null;
+let pagamentoGerado = false;
 
 function saldoCarteiraCentavos() {
   return Number(window.CONTA?.carteira?.saldo_carteira_centavos || 0);
@@ -174,6 +178,8 @@ function restaurarTelaDepoisDaConfirmacao() {
 function fecharModal() {
   if (comprando) return;             // não fecha no meio da confirmação
   if (mpPolling) { clearInterval(mpPolling); mpPolling = null; }
+  if (mpBrickTimer) { clearTimeout(mpBrickTimer); mpBrickTimer = null; }
+  mpBrickPronto = false;
   if (mpBrick) { try { mpBrick.unmount(); } catch {} mpBrick = null; }
   document.getElementById("modal-compra")?.classList.add("oculto");
   // Destrava a rolagem do fundo: a página volta exatamente
@@ -181,6 +187,57 @@ function fecharModal() {
   document.body.classList.remove("modal-aberto");
   restaurarTelaDepoisDaConfirmacao();
   compraPendente = null;
+}
+
+
+function mostrarBotaoPagar() {
+  const confirmar = document.getElementById("modal-confirmar");
+  if (!confirmar) return;
+  confirmar.classList.remove("oculto");
+  confirmar.removeAttribute("hidden");
+  confirmar.style.display = "";
+  if (!document.getElementById("modal-sucesso")?.classList.contains("oculto")
+      && document.getElementById("modal-sucesso")?.textContent) {
+    confirmar.disabled = true;
+    confirmar.textContent = "Compra concluída";
+    return;
+  }
+  if (pagamentoGerado) {
+    confirmar.disabled = true;
+    confirmar.textContent = "Aguardando pagamento Pix…";
+    return;
+  }
+  if (compraPendente && !comprando) {
+    confirmar.disabled = false;
+    confirmar.textContent = window.MP_ATIVO && metodoMP === "pix"
+      ? `Pagar ${fmtBRL(compraPendente.totalCentavos)} no Pix`
+      : `Pagar ${fmtBRL(compraPendente.totalCentavos)}`;
+  }
+}
+function erroRealMP(erro) {
+  const partes = [erro?.message, erro?.cause, erro?.code, erro?.type]
+    .filter(Boolean).map(String);
+  return [...new Set(partes)].join(" · ")
+    || "erro desconhecido ao carregar o formulário do Mercado Pago";
+}
+function selecionarMetodoMP(metodo) {
+  metodoMP = metodo === "cartao" ? "cartao" : "pix";
+  document.querySelectorAll("[data-metodo-mp]").forEach((btn) => {
+    const ativo = btn.dataset.metodoMp === metodoMP;
+    btn.classList.toggle("ativo", ativo);
+    btn.setAttribute("aria-checked", ativo ? "true" : "false");
+  });
+  const caixa = document.getElementById("mp-brick");
+  if (metodoMP === "cartao") {
+    caixa?.classList.remove("oculto");
+    if (compraPendente) montarBrickMP(compraPendente);
+  } else {
+    caixa?.classList.add("oculto");
+    if (mpBrick) { try { mpBrick.unmount(); } catch {} mpBrick = null; }
+    mpBrickPronto = false;
+    document.getElementById("modal-erro").textContent = "";
+  }
+  mostrarBotaoPagar();
 }
 
 function abrirConfirmacao(escolha) {
@@ -204,9 +261,9 @@ function abrirConfirmacao(escolha) {
     <div class="checkout-linha checkout-depois"><span>Saldo após pagamento</span><strong>${fmtBRL(saldoAtual + escolha.totalCentavos)}</strong></div>`;
   document.getElementById("modal-sucesso").classList.add("oculto");
   document.getElementById("modal-erro").textContent = "";
-  const confirmar = document.getElementById("modal-confirmar");
-  confirmar.disabled = false;
-  confirmar.textContent = `Pagar ${fmtBRL(escolha.totalCentavos)}`;
+  metodoMP = "pix";
+  pagamentoGerado = false;
+  mostrarBotaoPagar();
   document.getElementById("mp-pix-copiar")
     ?.addEventListener("click", async () => {
       const campo = document.getElementById("mp-pix-copia");
@@ -231,21 +288,37 @@ function abrirConfirmacao(escolha) {
   prepararTelaParaConfirmacao();
   document.body.classList.add("modal-aberto");
   document.getElementById("modal-compra").classList.remove("oculto");
-  if (window.MP_ATIVO) montarBrickMP(escolha);
+  if (window.MP_ATIVO) selecionarMetodoMP("pix");
+  mostrarBotaoPagar();
 }
 
 /* Payment Brick: Pix e cartão de teste na mesma tela. O Brick
    tokeniza o cartão; o servidor cria o pagamento e só credita
    saldo depois de consultar o MP e ver approved. */
 async function montarBrickMP(escolha) {
-  const confirmar = document.getElementById("modal-confirmar");
-  confirmar.classList.add("oculto");   // quem paga é o Brick
+  // Botão nosso NUNCA some: se o Brick falhar, Pix pelo botão
+  // continua disponível e o erro real aparece na tela.
+  mostrarBotaoPagar();
   document.getElementById("mp-pix")?.classList.add("oculto");
   const caixa = document.getElementById("mp-brick");
   if (!caixa) return;
-  caixa.innerHTML = "";
+  caixa.classList.remove("oculto");
+  caixa.innerHTML = "<p class=\"checkout-aviso\">Carregando formulário seguro do Mercado Pago…</p>";
+  mpBrickPronto = false;
   if (mpBrick) { try { mpBrick.unmount(); } catch {} mpBrick = null; }
+  if (mpBrickTimer) clearTimeout(mpBrickTimer);
+  mpBrickTimer = setTimeout(() => {
+    if (!mpBrickPronto && metodoMP === "cartao") {
+      document.getElementById("modal-erro").textContent =
+        "Mercado Pago não terminou de carregar o cartão. "
+        + "Confira a public key de teste ou pague no Pix pelo botão abaixo.";
+      mostrarBotaoPagar();
+    }
+  }, 12000);
   try {
+    if (typeof MercadoPago === "undefined") {
+      throw new Error("SDK do Mercado Pago não carregou (sdk.mercadopago.com/js/v2).");
+    }
     const mp = new MercadoPago(window.MP_PUBLIC_KEY_TESTE,
                                { locale: "pt-BR" });
     mpBrick = await mp.bricks().create("payment", "mp-brick", {
@@ -253,34 +326,47 @@ async function montarBrickMP(escolha) {
       customization: {
         paymentMethods: {
           creditCard: "all", debitCard: "all",
-          bankTransfer: "all", maxInstallments: 12,
+          maxInstallments: 12,
         },
       },
       callbacks: {
-        onReady: () => {},
+        onReady: () => {
+          mpBrickPronto = true;
+          if (mpBrickTimer) { clearTimeout(mpBrickTimer); mpBrickTimer = null; }
+          document.getElementById("modal-erro").textContent = "";
+          mostrarBotaoPagar();
+        },
         onSubmit: ({ formData }) => new Promise((resolve, reject) => {
           confirmarCompra(formData)
             .then((dados) => {
-              if (dados && dados.ok) resolve();
-              else if (dados && dados.pix) resolve();
-              else reject();
+              if (dados && (dados.ok || dados.pix)) resolve();
+              else reject(new Error(document.getElementById("modal-erro").textContent
+                || "Pagamento não aprovado."));
             })
             .catch(reject);
         }),
         onError: (erro) => {
+          mpBrickPronto = false;
           document.getElementById("modal-erro").textContent =
-            "Mercado Pago de teste: " + (erro?.message || "erro no pagamento.");
+            "Erro do Mercado Pago: " + erroRealMP(erro)
+            + ". O botão Pagar continua abaixo; no Pix ele gera o QR Code.";
+          mostrarBotaoPagar();
         },
       },
     });
   } catch (err) {
+    mpBrickPronto = false;
+    caixa.innerHTML = "";
     document.getElementById("modal-erro").textContent =
-      "Não carregou o Mercado Pago de teste. Confira a public key "
-      + "de teste no servidor e tente de novo.";
+      "Erro do Mercado Pago: " + erroRealMP(err)
+      + ". Confira a public key de teste ou pague no Pix pelo botão abaixo.";
+    mostrarBotaoPagar();
   }
 }
 
 function mostrarPixMP(dados) {
+  pagamentoGerado = true;
+  mostrarBotaoPagar();
   const caixa = document.getElementById("mp-pix");
   if (!caixa || !dados.pix) return;
   caixa.classList.remove("oculto");
@@ -314,6 +400,8 @@ function mostrarPixMP(dados) {
                  && !["pending", "in_process"]
                    .includes(conf.status_pagamento)) {
         clearInterval(mpPolling); mpPolling = null;
+        pagamentoGerado = false;
+        mostrarBotaoPagar();
         status.textContent = conf.mensagem || "";
       }
     } catch { /* rede piscou: tenta de novo no próximo giro */ }
@@ -332,8 +420,10 @@ function compraConcluida(dados) {
     sucessoLoja.classList.remove("oculto");
   }
   document.getElementById("erro-loja").textContent = "";
-  document.getElementById("modal-confirmar").textContent =
-    "Compra concluída";
+  const btnConcluida = document.getElementById("modal-confirmar");
+  btnConcluida.classList.remove("oculto");
+  btnConcluida.disabled = true;
+  btnConcluida.textContent = "Compra concluída";
   document.getElementById("mp-pix-copiar")
     ?.addEventListener("click", async () => {
       const campo = document.getElementById("mp-pix-copia");
@@ -398,8 +488,7 @@ async function confirmarCompra(formDataMP = null) {
       if (dados.pix) mostrarPixMP(dados);
       else erroModal.textContent = dados.mensagem
         || "Pagamento de teste não aprovado.";
-      confirmar.disabled = false;
-      confirmar.textContent = `Pagar ${fmtBRL(compraPendente.totalCentavos)}`;
+      mostrarBotaoPagar();
       return dados;
     }
     compraConcluida(dados);
@@ -408,11 +497,11 @@ async function confirmarCompra(formDataMP = null) {
     // Saldo insuficiente ou outro erro: modal continua aberto, a
     // escolha não se perde e nenhum saldo foi creditado.
     erroModal.textContent = err.message;
-    confirmar.disabled = false;
-    confirmar.textContent = `Pagar ${fmtBRL(compraPendente.totalCentavos)}`;
+    mostrarBotaoPagar();
   } finally {
     comprando = false;
     cancelar.disabled = false;
+    mostrarBotaoPagar();
     atualizarPainelCompra();
   }
 }
@@ -446,8 +535,21 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   document.getElementById("modal-cancelar")
     ?.addEventListener("click", fecharModal);
+  document.querySelectorAll("[data-metodo-mp]").forEach((btn) =>
+    btn.addEventListener("click", () => selecionarMetodoMP(btn.dataset.metodoMp)));
   document.getElementById("modal-confirmar")
-    ?.addEventListener("click", () => confirmarCompra());
+    ?.addEventListener("click", () => {
+      mostrarBotaoPagar();
+      if (!window.MP_ATIVO) return confirmarCompra();
+      if (metodoMP === "pix") {
+        return confirmarCompra({ payment_method_id: "pix" });
+      }
+      const caixa = document.getElementById("mp-brick");
+      caixa?.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById("modal-erro").textContent = mpBrickPronto
+        ? "Preencha o cartão no formulário do Mercado Pago acima e toque em Pagar dentro dele — ou volte para Pix e use este botão."
+        : "Formulário de cartão do Mercado Pago ainda não carregou. Veja o erro acima ou volte para Pix e use este botão.";
+    });
   document.getElementById("modal-compra")?.addEventListener("click", (e) => {
     if (e.target.id === "modal-compra") fecharModal();
   });
