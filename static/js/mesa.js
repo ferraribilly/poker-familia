@@ -869,37 +869,58 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
-  // Áudio flutuante ao lado do Live: grava no aparelho e sobe pro
-  // Cloudinary pelo servidor. Sem Cloudinary, aviso discreto.
+  // Áudio flutuante ao lado do Live, igual WhatsApp: SEGURAR grava,
+  // SOLTAR envia; arrastar pra esquerda cancela. Máx. 10s: atingiu,
+  // envia sozinho mesmo com o dedo ainda no botão. Sobe pro
+  // Cloudinary pelo servidor; sem Cloudinary, aviso discreto.
   const btnAudio = document.getElementById("btn-chat-audio");
   const statusAudio = document.getElementById("chat-audio-status");
+  const AUDIO_MAX_MS = 10000, AUDIO_CANCELAR_PX = 70;
   let gravador = null, pedacos = [], inicioGravacao = 0, timerAudio = null;
-  const pararGravacao = () => { if (gravador && gravador.state !== "inactive") gravador.stop(); };
-  btnAudio?.addEventListener("click", async () => {
-    if (gravador && gravador.state === "recording") { pararGravacao(); return; }
+  let dedoAudio = null, inicioToque = null, cancelandoAudio = false;
+  let enviandoAudio = false;
+  const limparBotaoAudio = () => {
+    btnAudio.classList.remove("gravando", "cancelando");
+    btnAudio.setAttribute("aria-pressed", "false");
+    btnAudio.setAttribute("aria-label", "Segurar para gravar áudio");
+  };
+  const pararGravacao = () => {
+    if (gravador && gravador.state !== "inactive") gravador.stop();
+  };
+  const comecarGravacao = async () => {
+    if (gravador || enviandoAudio) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       statusAudio.textContent = "Este aparelho não grava áudio no navegador.";
-      return;
+      dedoAudio = null; return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      pedacos = []; inicioGravacao = Date.now();
+      if (dedoAudio === null) { // soltou enquanto pedia permissão
+        stream.getTracks().forEach((t) => t.stop()); return;
+      }
+      pedacos = []; inicioGravacao = Date.now(); cancelandoAudio = false;
       gravador = new MediaRecorder(stream);
       gravador.addEventListener("dataavailable", (e) => { if (e.data.size) pedacos.push(e.data); });
       gravador.addEventListener("stop", async () => {
         clearTimeout(timerAudio);
         stream.getTracks().forEach((t) => t.stop());
-        btnAudio.classList.remove("gravando");
-        btnAudio.setAttribute("aria-pressed", "false");
-        btnAudio.setAttribute("aria-label", "Gravar áudio");
-        const duracao = Math.max(1, Math.round((Date.now() - inicioGravacao) / 1000));
+        const cancelar = cancelandoAudio;
+        const duracaoMs = Date.now() - inicioGravacao;
         const tipo = gravador.mimeType || "audio/webm";
         const blob = new Blob(pedacos, { type: tipo });
-        if (!blob.size) { statusAudio.textContent = "Áudio vazio, tente de novo."; return; }
+        gravador = null; cancelandoAudio = false; dedoAudio = null;
+        limparBotaoAudio();
+        if (cancelar) { statusAudio.textContent = "Áudio cancelado."; return; }
+        if (duracaoMs < 350 || !blob.size) {
+          statusAudio.textContent = "Segure o microfone para gravar (máx. 10s).";
+          return;
+        }
+        enviandoAudio = true;
         statusAudio.textContent = "Enviando áudio…";
         const form = new FormData();
         form.append("code", codigo); form.append("player_id", meuId);
-        form.append("duracao", String(duracao));
+        form.append("duracao", String(Math.min(10,
+          Math.max(1, Math.round(duracaoMs / 1000)))));
         form.append("audio", blob, "audio." + (tipo.includes("mp4") ? "m4a" : "webm"));
         try {
           const resp = await fetch("/api/chat/audio", { method: "POST", body: form });
@@ -912,15 +933,51 @@ document.addEventListener("DOMContentLoaded", async () => {
               statusAudio.textContent = "";
           }, 3500);
         } catch (err) { statusAudio.textContent = err.message; }
+        enviandoAudio = false;
       });
       gravador.start();
       btnAudio.classList.add("gravando");
       btnAudio.setAttribute("aria-pressed", "true");
-      btnAudio.setAttribute("aria-label", "Parar e enviar áudio");
-      statusAudio.textContent = "Gravando… toque no microfone ao lado do Live pra enviar (máx. 60s).";
-      timerAudio = setTimeout(pararGravacao, 60000);
+      btnAudio.setAttribute("aria-label", "Gravando: solte para enviar, arraste para cancelar");
+      statusAudio.textContent = "Gravando… solte para enviar · arraste ◀ para cancelar (máx. 10s)";
+      timerAudio = setTimeout(pararGravacao, AUDIO_MAX_MS);
     } catch {
+      dedoAudio = null; limparBotaoAudio();
       statusAudio.textContent = "Microfone não liberado neste aparelho.";
     }
+  };
+  btnAudio?.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (dedoAudio !== null) return;
+    dedoAudio = e.pointerId;
+    inicioToque = { x: e.clientX, y: e.clientY };
+    try { btnAudio.setPointerCapture(e.pointerId); } catch {}
+    comecarGravacao();
   });
+  btnAudio?.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== dedoAudio || !inicioToque || !gravador) return;
+    const arrastou = inicioToque.x - e.clientX;
+    const cancelar = arrastou > AUDIO_CANCELAR_PX;
+    if (cancelar !== cancelandoAudio) {
+      cancelandoAudio = cancelar;
+      btnAudio.classList.toggle("cancelando", cancelar);
+      statusAudio.textContent = cancelar
+        ? "Solte para cancelar o áudio."
+        : "Gravando… solte para enviar · arraste ◀ para cancelar (máx. 10s)";
+    }
+  });
+  const soltarAudio = (e) => {
+    if (e.pointerId !== dedoAudio) return;
+    e.preventDefault();
+    dedoAudio = null; inicioToque = null;
+    pararGravacao(); // soltar envia (ou cancela, se arrastou)
+  };
+  btnAudio?.addEventListener("pointerup", soltarAudio);
+  btnAudio?.addEventListener("pointercancel", (e) => {
+    if (e.pointerId !== dedoAudio) return;
+    cancelandoAudio = true; dedoAudio = null; inicioToque = null;
+    pararGravacao();
+  });
+  btnAudio?.addEventListener("contextmenu", (e) => e.preventDefault());
+  btnAudio?.addEventListener("click", (e) => e.preventDefault());
 });
