@@ -19,6 +19,8 @@ let eraMinhaVez = false;
 let rolagemDaVezPendente = false;
 let chatAberto = false;
 let totalChatConhecido = null;
+let audiosConhecidos = null; // ids já vistos: push só de áudio NOVO
+let audioParaTocar = null; // veio do toque na notificação
 let minhasCartasAmpliadas = false;
 let atualizandoEstado = false;
 const htmlDesenhado = new Map();
@@ -579,13 +581,32 @@ function desenhar(estado) {
   // Chat flutuante: só mensagens escritas pela família, com
   // foto/avatar, nome e hora. Sem mensagens genéricas/modelo.
   const mensagensChat = estado.chat || [];
+  // Push de áudio: chegou áudio novo de outro jogador, notifica
+  // com nome + foto/avatar; tocar abre a mesa tocando o áudio.
+  // Primeira carga só registra os que já existiam (sem push velho).
+  const audiosChat = mensagensChat.filter((m) => m.audio_url);
+  if (audiosConhecidos === null) {
+    audiosConhecidos = new Set(audiosChat.map((m) => m.id || m.audio_url));
+  } else {
+    for (const m of audiosChat) {
+      const chave = m.id || m.audio_url;
+      if (audiosConhecidos.has(chave)) continue;
+      audiosConhecidos.add(chave);
+      if (m.player_id !== meuId) window.notificarAudioMesa?.(m, codigo);
+    }
+  }
+  const ouvirId = new URLSearchParams(location.search).get("ouvir_audio");
+  if (ouvirId && !audioParaTocar) {
+    const alvo = audiosChat.find((m) => m.id === ouvirId);
+    if (alvo) audioParaTocar = alvo;
+  }
   definirHtmlComRolagem(document.getElementById("chat-mensagens"),
     mensagensChat.map((m) => `
     <div class="chat-msg">
       <span class="chat-avatar">${avatarHtml({ nome: m.name, avatar: m.avatar, foto: m.foto })}</span>
       <span class="chat-texto"><strong>${escapar(m.name)}</strong>
       <time>${horaDe(m.hora)}</time><br>${m.audio_url
-        ? `<button type="button" class="chat-audio-ouvir" data-audio-url="${escapar(m.audio_url)}" aria-label="Ouvir áudio de ${escapar(m.name)}"><span class="chat-audio-play" aria-hidden="true">▶</span> Áudio ${Number(m.duracao) || 1}s</button>`
+        ? `<button type="button" class="chat-audio-ouvir" data-audio-url="${escapar(m.audio_url)}" data-audio-id="${escapar(m.id || "")}" aria-label="Ouvir áudio de ${escapar(m.name)}"><span class="chat-audio-play" aria-hidden="true">▶</span> Áudio ${Number(m.duracao) || 1}s</button>`
         : escapar(m.text)}</span>
     </div>`).join("")
     || `<p class="chat-vazio">Nenhuma mensagem ainda. Escreva sua mensagem.</p>`);
@@ -843,8 +864,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Áudio recebido: botãozinho no chat pra todo mundo; apertou,
   // escuta; apertou de novo, pausa. Um áudio por vez.
   let audioTocando = null, botaoTocando = null;
-  document.getElementById("chat-mensagens")?.addEventListener("click", (e) => {
-    const botao = e.target.closest("[data-audio-url]");
+  const tocarAudioBotao = (botao) => {
     if (!botao) return;
     const marcar = (tocando) => {
       botao.classList.toggle("tocando", tocando);
@@ -865,9 +885,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     audioTocando.play().then(() => marcar(true)).catch(() => {
       marcar(false);
       const status = document.getElementById("chat-audio-status");
-      if (status) status.textContent = "Não consegui tocar este áudio.";
+      if (status) status.textContent = "Toque no botão do áudio para ouvir.";
     });
+  };
+  document.getElementById("chat-mensagens")?.addEventListener("click", (e) => {
+    tocarAudioBotao(e.target.closest("[data-audio-url]"));
   });
+  // Veio do toque na notificação: abre o chat e já toca o áudio.
+  if (audioParaTocar) {
+    const alvo = audioParaTocar; audioParaTocar = null;
+    history.replaceState(null, "", location.pathname);
+    alternarChat(true);
+    document.getElementById("chat-texto")?.blur();
+    tocarAudioBotao(document.querySelector(
+      `[data-audio-id="${CSS.escape(alvo.id || "")}"]`));
+  }
 
   // Áudio flutuante ao lado do Live, igual WhatsApp: SEGURAR grava,
   // SOLTAR envia; arrastar pra esquerda cancela. Máx. 10s: atingiu,
