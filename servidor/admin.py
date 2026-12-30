@@ -302,7 +302,7 @@ def api_admin_valores_deposito():
         if isinstance(valor, bool) or not isinstance(valor, int) \
                 or valor < configuracao.COMPRA_MINIMA_CENTAVOS \
                 or valor > configuracao.COMPRA_MAXIMA_CENTAVOS:
-            return _erro("Cada valor precisa ser de R$ 3,00 a "
+            return _erro("Cada valor precisa ser de R$ 0,50 a "
                          "R$ 100.000,00.", 400)
     salvos = configuracao.salvar_valores_deposito(valores)
     auditar("valores_deposito", None,
