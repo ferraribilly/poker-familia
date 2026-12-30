@@ -598,7 +598,7 @@ def _resposta_compra(conta, itens, preco, total, repetida, player,
         f"{i['quantidade']}× {i['cor_nome']}" for i in itens)
     rotulo = ("Pagamento Mercado Pago aprovado"
               if origem == "mercadopago_teste"
-              else "Pagamento simulado aprovado")
+              else "Pagamento aprovado")
     corpo = {
         "ok": True, "moedas": total, "fichas": total, "itens": itens,
         "preco_centavos": preco,
@@ -631,7 +631,8 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
     pagamento = mercadopago.consultar_pagamento(pedido["pagamento_id"])
     status = str(pagamento.get("status") or "")
     carteira.atualizar_pedido_mp(
-        conta, pedido["referencia"], status=status)
+        conta, pedido["referencia"], status=status,
+        metodo=pagamento.get("payment_method_id") or pedido.get("metodo"))
     valor_mp = round(float(pagamento.get("transaction_amount") or 0) * 100)
     if (str(pagamento.get("external_reference") or "")
             != pedido["referencia"]
@@ -684,7 +685,8 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
                 chave="mp-" + str(pedido["pagamento_id"]),
                 device_id=pedido.get("device_id", ""),
                 origem="mercadopago_teste",
-                pagamento_id=pedido["pagamento_id"])
+                pagamento_id=pedido["pagamento_id"],
+                metodo=pedido.get("metodo") or pagamento.get("payment_method_id"))
         if erro:
             return jsonify({"error": erro, "campo": campo}), http, False
         player, pendente = _creditar_na_mesa(
@@ -696,7 +698,8 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
         int(pedido["saldo_centavos"]), repetida, player, pendente,
         origem="mercadopago_teste",
         extra={"status_pagamento": "approved",
-               "pagamento_id": pedido["pagamento_id"]}), 200, True
+               "pagamento_id": pedido["pagamento_id"],
+               "metodo": pedido.get("metodo") or "pix"}), 200, True
 
 
 def _comprar_mercadopago(conta, dados, itens, preco, total):
@@ -719,7 +722,8 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
     expira_em, date_of_expiration = _expiracao_pagamento()
     pedido = carteira.registrar_pedido_mp(
         conta, referencia, itens, preco, total, comprador,
-        device_id=dados.get("device_id", ""), expira_em=expira_em)
+        device_id=dados.get("device_id", ""), expira_em=expira_em,
+        metodo=metodo)
     nome_partes = comprador["nome"].split()
     payer_form = form.get("payer") if isinstance(
         form.get("payer"), dict) else {}
@@ -792,7 +796,8 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
         date_of_expiration = str(pagamento["date_of_expiration"])
     pedido = carteira.atualizar_pedido_mp(
         conta, referencia, pagamento_id=pagamento_id, status=status,
-        expira_em=expira_em) or pedido
+        expira_em=expira_em,
+        metodo=pagamento.get("payment_method_id") or metodo) or pedido
     if status == "approved":
         # Mesmo aprovado na criação, confirma CONSULTANDO o MP.
         try:
@@ -869,12 +874,15 @@ def api_comprar_saldo():
             conta, itens, preco, total, dados.get("nome"),
             dados.get("cpf"), dados.get("telefone"),
             chave=dados.get("chave_idempotencia", ""),
-            device_id=dados.get("device_id", ""))
+            device_id=dados.get("device_id", ""),
+            metodo=dados.get("metodo_pagamento") or dados.get("metodo") or "pix")
         if erro:
             return jsonify({"error": erro, "campo": campo}), status
         player, pendente = _creditar_na_mesa(conta, dados, total, repetida)
     return _resposta_compra(conta, itens, preco, total, repetida,
-                            player, pendente)
+                            player, pendente,
+                            extra={"status_pagamento": "approved",
+                                   "metodo": dados.get("metodo_pagamento") or "pix"})
 
 
 # ------------------------------------------------------------------ saque

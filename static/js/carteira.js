@@ -31,13 +31,26 @@ function pintarCarteira(carteira) {
   const lista = document.getElementById("carteira-historico");
   if (lista && Array.isArray(carteira.historico)) {
     lista.innerHTML = carteira.historico.length
-      ? carteira.historico.map((item) => `<li>
-          <span class="carteira-hist-icone">${icone("coin")}</span>
+      ? carteira.historico.map((item) => {
+          const desc = String(item.descricao || "")
+            .replace(/Mercado Pago de teste aprovado/gi, "Pagamento aprovado")
+            .replace(/\(?simulad[oa]\)?/gi, "").replace(/\bde teste\b/gi, "")
+            .replace(/\s{2,}/g, " ").trim();
+          const classe = item.status_classe || (item.tipo === "saque_pix" ? "saque" : "aprovado");
+          const rotulo = item.status_rotulo || (classe === "saque" ? "Saque" : "Aprovado");
+          const ic = item.tipo === "saque_pix" ? "saque"
+            : item.metodo === "pix" ? "pix"
+            : item.metodo === "cartao" ? "cartao"
+            : item.tipo === "bonus_dia" ? "gift" : "coin";
+          return `<li class="hist-${escapar(classe)}">
+          <span class="carteira-hist-icone">${icone(ic)}</span>
           <span class="carteira-hist-texto">
-            <strong>${escapar(item.descricao)}</strong>
+            <strong>${escapar(desc)}</strong>
             <small>${escapar(item.quando_br || fmtDataHoraBR(item.quando))}${
               item.sala ? " • Sala " + escapar(item.sala) : ""}</small>
-          </span></li>`).join("")
+          </span>
+          <span class="carteira-hist-status">${escapar(rotulo)}</span></li>`;
+        }).join("")
       : `<li class="texto">Nenhum movimento ainda.</li>`;
   }
 }

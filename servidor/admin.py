@@ -184,7 +184,8 @@ def jogador_admin(conta):
             continue
         historico.append({
             "tipo": item.get("tipo", ""),
-            "descricao": str(item.get("descricao", ""))[:220].replace(
+            "status": item.get("status", ""), "metodo": item.get("metodo", ""),
+            "descricao": carteira._limpar_descricao_historico(str(item.get("descricao", ""))[:220]).replace(
                 str(item.get("cpf_mascarado", "")), cpf_exibicao)
                 if item.get("cpf_mascarado") and cpf_exibicao else
                 str(item.get("descricao", ""))[:220],

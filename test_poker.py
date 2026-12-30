@@ -868,7 +868,7 @@ direta = resp_direta.get_json()
 check("pagamento simulado aprovado, saldo cai direto",
       resp_direta.status_code == 200 and direta["saldo"] == 2000
       and direta["carteira"]["saldo_carteira_centavos"] == 2000
-      and "Pagamento simulado aprovado" in direta["mensagem"]
+      and "Pagamento aprovado" in direta["mensagem"] and "simulado" not in direta["mensagem"]
       and "529.982.247-25" in resp_direta.get_data(as_text=True))
 rep = abastece_cli.post("/api/loja/comprar", json={
     **DADOS_COMPRA, "itens": {"saldo-10": 1}, "chave_idempotencia": "direta-1"}).get_json()
@@ -933,7 +933,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v70-pagamento-aprovado" in sw.data
+      sw.status_code == 200 and b"poker-v71-historico-push" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1069,7 +1069,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v70-pagamento-aprovado" in sw.get_data(as_text=True))
+      and "poker-v71-historico-push" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1761,6 +1761,36 @@ check("limpar banco mantém contas e saldo de cada um intacto",
           "valores_deposito_centavos") == [300, 1000, 2000, 3000, 5000, 10000])
 
 
+# histórico colorido/ícones + push pagamento aprovado
+from servidor import carteira as _cart_mod
+_comum_js = pathlib.Path("static/js/comum.js").read_text(encoding="utf-8")
+_loja_js = pathlib.Path("static/js/loja.js").read_text(encoding="utf-8")
+_cart_js = pathlib.Path("static/js/carteira.js").read_text(encoding="utf-8")
+_css_hist = pathlib.Path("static/css/base.css").read_text(encoding="utf-8")
+_base_hist = pathlib.Path("telas/base.html").read_text(encoding="utf-8")
+check("histórico: aprovado verde/azul, pendente laranja, recusado/saque vermelho",
+      "hist-aprovado" in _css_hist and "#16a34a" in _css_hist
+      and "#0284c7" in _css_hist and "hist-pendente" in _css_hist
+      and "#f59e0b" in _css_hist and "hist-recusado" in _css_hist
+      and "hist-saque" in _css_hist and "#dc2626" in _css_hist
+      and "status_classe" in _cart_js and "status_rotulo" in _cart_js)
+check("histórico: ícone Pix/cartão/saque e sem texto teste/simulado",
+      'id="i-pix"' in _base_hist and 'id="i-cartao"' in _base_hist
+      and 'item.metodo === "pix"' in _cart_js
+      and 'item.metodo === "cartao"' in _cart_js
+      and _cart_mod._limpar_descricao_historico(
+          "Pagamento Mercado Pago de teste aprovado") == "Pagamento aprovado"
+      and _cart_mod._limpar_descricao_historico(
+          "Saque via Pix (simulado): -R$ 1,00") == "Saque via Pix: -R$ 1,00")
+check("push pagamento aprovado: permissão no Pagar + notificação no approved",
+      "notificarPagamentoAprovado" in _comum_js
+      and "prepararNotificacoesPagamento" in _comum_js
+      and "Pagamento aprovado 👍" in _comum_js
+      and "notificarPagamentoAprovado(entrou" in _loja_js
+      and "prepararNotificacoesPagamento();" in _loja_js
+      and "metodo_pagamento: metodoMP" in _loja_js)
+
+
 print(f"\n{ok} verificações OK")
 
 
@@ -1806,7 +1836,7 @@ check("push saque: service worker mostra push e clique abre Carteira",
       and 'addEventListener("notificationclick"' in _sw_js)
 
 check("push saque: ícone da notificação é o símbolo do Pix, não a logo",
-      _comum_js.count('"/static/icons/pix-192.png"') == 2
+      _comum_js.count('"/static/icons/pix-192.png"') >= 2
       and _sw_js.count('"/static/icons/pix-192.png"') >= 2
       and anon.get("/static/icons/pix-192.png").status_code == 200)
 

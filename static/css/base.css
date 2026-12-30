@@ -2754,3 +2754,34 @@ html.modo-computador .som-flutuante{bottom:94px;left:24px}
   0%{transform:scale(.55) rotate(-8deg)}
   65%{transform:scale(1.14) rotate(3deg)}
   100%{transform:scale(1) rotate(0)}}
+
+/* Histórico colorido: aprovado verde/azul, pendente laranja,
+   recusado vermelho/branco, saque vermelho. */
+.carteira-historico li{grid-template-columns:38px 1fr auto}
+.carteira-hist-status{flex:none;border-radius:999px;padding:4px 11px;
+  font-size:.78rem;font-weight:900;letter-spacing:.02em}
+.carteira-historico li.hist-aprovado{border-color:#22c55e88;
+  background:linear-gradient(90deg,#052e22,#071a33)}
+.carteira-historico li.hist-aprovado .carteira-hist-icone{
+  background:#22c55e26;color:#4ade80;border-color:#22c55e88}
+.carteira-historico li.hist-aprovado .carteira-hist-status{
+  background:linear-gradient(90deg,#16a34a,#0284c7);color:#fff}
+.carteira-historico li.hist-pendente{border-color:#f59e0b99;background:#2a1a05}
+.carteira-historico li.hist-pendente .carteira-hist-icone{
+  background:#f59e0b26;color:#fbbf24;border-color:#f59e0b88}
+.carteira-historico li.hist-pendente .carteira-hist-status{
+  background:#f59e0b;color:#1a1000}
+.carteira-historico li.hist-recusado{border-color:#ef4444;background:#3a0a0a}
+.carteira-historico li.hist-recusado .carteira-hist-icone{
+  background:#ef444426;color:#fca5a5;border-color:#ef444488}
+.carteira-historico li.hist-recusado .carteira-hist-status{
+  background:#dc2626;color:#fff}
+.carteira-historico li.hist-saque,.saque-historico li.hist-saque{
+  border-color:#ef444488;background:#2a0d12}
+.carteira-historico li.hist-saque .carteira-hist-icone,
+.saque-historico li.hist-saque .saque-hist-icone{
+  background:#ef444426;color:#f87171;border-color:#ef444488}
+.carteira-historico li.hist-saque .carteira-hist-status{
+  background:#dc2626;color:#fff}
+@media(max-width:760px){.carteira-historico li{grid-template-columns:38px 1fr}
+.carteira-hist-status{grid-column:2;justify-self:start}}

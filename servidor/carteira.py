@@ -48,6 +48,42 @@ def _inteiro(valor, padrao=0):
         return padrao
 
 
+def _limpar_descricao_historico(texto):
+    """Histórico limpo: sem 'teste'/'simulado' sujando a tela."""
+    t = str(texto or "")
+    t = re.sub(r"(?:Pagamento )?Mercado Pago de teste aprovado", "Pagamento aprovado", t, flags=re.I)
+    t = re.sub(r"pagamento simulado aprovado", "Pagamento aprovado", t, flags=re.I)
+    t = re.sub(r"\bsimulado aprovado\b", "aprovado", t, flags=re.I)
+    t = re.sub(r"\s*\(simulado\)", "", t, flags=re.I)
+    t = re.sub(r"\bde teste\b", "", t, flags=re.I)
+    t = re.sub(r"\bsimulad[oa]\b", "", t, flags=re.I)
+    return re.sub(r"\s{2,}", " ", t).replace(" .", ".").strip()
+
+
+def _metodo_limpo(metodo):
+    m = str(metodo or "").strip().lower()
+    if m == "pix":
+        return "pix"
+    if m in ("cartao", "cartão", "credit_card", "debit_card") or m:
+        # payment_method_id do MP (visa/master/elo...) é cartão.
+        return "cartao" if m not in ("bonus", "cadastro", "ajuste") else m
+    return ""
+
+
+def _status_historico(item):
+    """(classe, rótulo) p/ cor do histórico."""
+    tipo = str(item.get("tipo", ""))
+    status = str(item.get("status", "")).strip().lower()
+    if tipo == "saque_pix" or status == "saque":
+        return "saque", "Saque"
+    if status in ("pending", "in_process", "criado", "pendente"):
+        return "pendente", "Pendente"
+    if status in ("rejected", "cancelled", "canceled", "expired",
+                  "erro", "refunded", "charged_back", "recusado"):
+        return "recusado", ("Expirado" if status == "expired" else "Recusado")
+    return "aprovado", "Aprovado"
+
+
 def _fmt_fichas(numero):
     """70 / 5.000 no modelo brasileiro."""
     return f"{int(numero):,}".replace(",", ".")
@@ -224,6 +260,8 @@ def _normalizar(carteira, conta):
                     item.get("chave_pix_mascarada", ""))[:80],
                 "saque_id": str(item.get("saque_id", ""))[:20],
                 "pagamento_id": str(item.get("pagamento_id", ""))[:30],
+                "status": str(item.get("status", ""))[:30],
+                "metodo": _metodo_limpo(item.get("metodo")),
                 # deviceId MP da compra (interno, antifraude)
                 "device_id": "".join(
                     c for c in str(item.get("device_id") or "")
@@ -257,6 +295,7 @@ def _normalizar(carteira, conta):
                     c for c in str(item.get("device_id") or "")
                     if c.isalnum() or c in "-_")[:128],
                 "creditado": bool(item.get("creditado")),
+                "metodo": _metodo_limpo(item.get("metodo")),
                 "expira_em": max(0, _inteiro(item.get("expira_em"))),
                 "quando": max(0, _inteiro(item.get("quando"))),
             })
@@ -380,6 +419,8 @@ def sincronizar(conta, movimento=None):
                 "chave_pix_mascarada": str(
                     movimento.get("chave_pix_mascarada", ""))[:80],
                 "saque_id": str(movimento.get("saque_id", ""))[:20],
+                "status": str(movimento.get("status", ""))[:30],
+                "metodo": _metodo_limpo(movimento.get("metodo")),
                 "saldo_carteira_centavos_depois":
                     carteira["saldo_carteira_centavos"],
                 "saldo_fichas_depois": max(
@@ -417,6 +458,7 @@ def carteira_publica(conta):
     dados = _dados_compra_limpos(
         carteira.get("dados_compra"), carteira, conta)
     historico=[]
+    ids_aprovados=set()
     for item in reversed(carteira.get("historico", [])):
         limpo={k: v for k, v in item.items()
                if k not in ("device_id", "chave")}
@@ -427,7 +469,34 @@ def carteira_publica(conta):
             if antigo in str(limpo.get("descricao","")):
                 limpo["descricao"]=str(limpo["descricao"]).replace(
                     antigo, formatar_cpf(dados["cpf"]))
+        limpo["descricao"]=_limpar_descricao_historico(limpo.get("descricao"))
+        if not limpo.get("metodo"):
+            desc=limpo["descricao"].lower()
+            limpo["metodo"]=("pix" if limpo.get("tipo")=="saque_pix" or "pix" in desc
+                             else "cartao" if "cartão" in desc or "cartao" in desc
+                             else "bonus" if limpo.get("tipo")=="bonus_dia" else "")
+        classe,rotulo=_status_historico(limpo)
+        limpo["status_classe"]=classe; limpo["status_rotulo"]=rotulo
+        if limpo.get("pagamento_id"): ids_aprovados.add(str(limpo["pagamento_id"]))
         historico.append(limpo)
+    # Pendente/recusado/expirado também aparece no histórico.
+    for pedido in carteira.get("pagamentos_mp", []):
+        status=str(pedido.get("status","")).lower()
+        if pedido.get("creditado") or status=="approved": continue
+        if str(pedido.get("pagamento_id","")) in ids_aprovados: continue
+        metodo=_metodo_limpo(pedido.get("metodo")) or "pix"
+        nome_metodo="Pix" if metodo=="pix" else "Cartão"
+        item={"tipo":"pagamento","status":status or "pending","metodo":metodo,
+              "descricao":f"Pagamento {nome_metodo} de {fmt_brl(pedido.get('preco_centavos',0))}.",
+              "valor_carteira_centavos":int(pedido.get("preco_centavos",0) or 0),
+              "pagamento_id":str(pedido.get("pagamento_id",""))[:30],
+              "quando":int(pedido.get("quando",0) or 0),
+              "quando_br":_data_hora_br(int(pedido.get("quando",0) or 0)) if pedido.get("quando") else "",
+              "sala":""}
+        classe,rotulo=_status_historico(item)
+        item["status_classe"]=classe; item["status_rotulo"]=rotulo
+        historico.append(item)
+    historico.sort(key=lambda i:int(i.get("quando",0) or 0),reverse=True)
     publica["historico"] = historico[:30]
     publica["dados_compra"] = {
         "nome": dados["nome"],
@@ -669,9 +738,9 @@ def registrar_saque_pix(conta, valor_centavos, tipo, mascara, sala="",
         agora = int(time.time())
         saldo_depois = max(0, _inteiro(conta["perfil"].get("saldo")))
         carteira["historico"] = (carteira.get("historico", []) + [{
-            "tipo": "saque_pix",
+            "tipo": "saque_pix", "status": "saque", "metodo": "pix",
             "descricao": (
-                f"Saque via Pix (simulado): -{fmt_brl(valor)} "
+                f"Saque via Pix: -{fmt_brl(valor)} "
                 f"para a chave {mascara}. "
                 f"Saldo agora: {fmt_brl(saldo_depois)}."),
             "valor_carteira_centavos": -valor,
@@ -752,7 +821,7 @@ def validar_dados_compra(conta, nome, cpf, telefone):
 
 
 def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
-                        dados, device_id="", expira_em=0):
+                        dados, device_id="", expira_em=0, metodo=""):
     """Guarda o pedido MP pendente (sem creditar nada)."""
     with _LOCK:
         carteira = garantir_carteira(conta)
@@ -774,7 +843,8 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
             "telefone": dados["telefone"],
             "device_id": "".join(c for c in str(device_id or "")
                                  if c.isalnum() or c in "-_")[:128],
-            "creditado": False, "quando": int(time.time()),
+            "creditado": False, "metodo": _metodo_limpo(metodo),
+            "quando": int(time.time()),
             "expira_em": int(expira_em or 0)}
         carteira["pagamentos_mp"] = (
             [p for p in carteira.get("pagamentos_mp", [])
@@ -785,7 +855,7 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
 
 
 def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
-                        creditado=None, expira_em=None):
+                        creditado=None, expira_em=None, metodo=None):
     """Atualiza status/id do pedido MP; devolve o pedido ou None."""
     with _LOCK:
         carteira = garantir_carteira(conta)
@@ -800,6 +870,8 @@ def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
                     pedido["creditado"] = bool(creditado)
                 if expira_em is not None:
                     pedido["expira_em"] = int(expira_em or 0)
+                if metodo:
+                    pedido["metodo"] = _metodo_limpo(metodo)
                 achado = pedido
         if achado:
             _salvar(carteira, conta)
@@ -816,7 +888,7 @@ def pedido_mp_por_pagamento(conta, pagamento_id):
 
 def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
                          nome, cpf, telefone, chave="", device_id="",
-                         origem="simulado", pagamento_id=""):
+                         origem="simulado", pagamento_id="", metodo=""):
     """Comprar saldo direto: dados + pagamento simulado = saldo cai.
 
     Compra uma só, sem ficha nem crédito antes. Simulação, sem
@@ -868,11 +940,11 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
         detalhe = ", ".join(f"{i['quantidade']}× {i['cor_nome']}" for i in itens)
         carteira["historico"] = (carteira.get("historico", []) + [{
             "tipo": "compra_saldo",
+            "status": "approved", "metodo": _metodo_limpo(metodo) or "pix",
             "descricao": (f"Compra de saldo: {detalhe}. Pagamento "
-                          + (f"Mercado Pago de teste aprovado "
-                             f"(pagamento {pagamento_id}) "
-                             if origem == "mercadopago_teste"
-                             else "simulado aprovado ")
+                          + ("Pix aprovado " if (_metodo_limpo(metodo) or "pix") == "pix"
+                             else "Cartão aprovado ")
+                          + (f"(pagamento {pagamento_id}) " if pagamento_id else "")
                           + f"de {fmt_brl(preco)} "
                           f"({nome_limpo}, CPF {cpf_mascara}, "
                           f"tel. {mascarar_telefone(tel)}). "

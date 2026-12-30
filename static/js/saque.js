@@ -71,10 +71,10 @@ function pintarHistorico(historico) {
   }
   lista.innerHTML = historico.map((item) => {
     const pix = item.tipo === "saque_pix";
-    return `<li>
+    return `<li class="hist-saque">
       <span class="saque-hist-icone">${icone("saque")}</span>
       <span class="saque-hist-texto">
-        <strong>${pix ? "Saque via Pix (simulado)" : "Saque"}:
+        <strong>${pix ? "Saque via Pix" : "Saque"}:
         -${fmtBRL(item.valor)}</strong>
         <small>${fmtDataHoraBR(item.quando)}${item.sala ? " • Sala " + escapar(item.sala) : ""}
         ${item.id ? " • ID: " + escapar(item.id) : ""}

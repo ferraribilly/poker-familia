@@ -603,6 +603,9 @@ function compraConcluida(dados) {
 
   chuvaDeMoedas();
   somPagamentoAprovado();
+  if (typeof notificarPagamentoAprovado === "function")
+    notificarPagamentoAprovado(entrou, dados.pagamento_id || "",
+                               dados.metodo || metodoMP);
   if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
 
   /* Mostra o 👍, depois sucesso e checkout desaparecem juntos;
@@ -615,7 +618,10 @@ function compraConcluida(dados) {
 }
 
 async function confirmarCompra(formDataMP = null) {
-  if (!compraPendente || comprando) return;   // clique duplo não compra 2x
+  if (!compraPendente || comprando) return;
+  // Toque do Pagar é o gesto p/ pedir permissão do push.
+  if (typeof prepararNotificacoesPagamento === "function")
+    prepararNotificacoesPagamento();   // clique duplo não compra 2x
   pagamentoExpirado = false;
   comprando = true;
   const confirmar = document.getElementById("modal-confirmar");
@@ -645,7 +651,7 @@ async function confirmarCompra(formDataMP = null) {
       ...(compraPendente.valorCentavos
         ? { valor_centavos: compraPendente.valorCentavos } : { itens }),
       ...(formDataMP ? { pagamento_mp: formDataMP } : {}),
-      nome, cpf, telefone,
+      nome, cpf, telefone, metodo_pagamento: metodoMP,
       // deviceId do Mercado Pago (security.js v2 na página):
       // vai junto na criação do pagamento, antifraude MP.
       device_id: window.MP_DEVICE_SESSION_ID || "",

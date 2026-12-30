@@ -759,7 +759,7 @@ async function ativarNotificacoes() {
   }
   if (permissao === "granted") {
     const ok = await mostrarNotificacao("Notificações ativadas",
-      "Quando sacar, chega só o valor e o ID do saque.",
+      "Pagamento aprovado e saque chegam aqui no aparelho.",
       "poker-notificacoes-teste");
     toast(ok ? "Notificações ativadas. Você será avisado quando sacar."
       : "Permissão dada, mas o aparelho não mostrou a notificação. Confira as notificações do navegador/app nas configurações do celular.");
@@ -785,10 +785,10 @@ function pintarBotaoNotificacoes() {
   const ajuda = document.getElementById("notificacoes-config-ajuda");
   if (ajuda) {
     ajuda.textContent = estado === "granted"
-      ? "Quando você sacar via Pix, chega só o valor e o ID; áudio novo na mesa chega com nome e foto de quem enviou."
+      ? "Pagamento aprovado, saque (valor + ID) e áudio novo da mesa chegam aqui."
       : estado === "denied"
         ? "Para ativar, libere as notificações deste site nas configurações do navegador. Sem isso, o aviso do saque aparece só na tela."
-        : "Ative para receber o saque (valor + ID) e áudio novo da mesa com nome e foto de quem enviou.";
+        : "Ative para receber pagamento aprovado, saque e áudio novo da mesa.";
   }
 }
 /* Mostra notificação pelo service worker (no celular,
@@ -823,6 +823,30 @@ async function notificarSaque(valorCentavos, saqueId) {
   return mostrarNotificacao(fmtBRL(valorCentavos),
     `ID: ${saqueId}`, `poker-saque-${saqueId}`);
 }
+/* Pagamento aprovado: push no aparelho (era o que faltava —
+   aprovado só mostrava na tela, nunca notificava). Permissão
+   é pedida no toque do Pagar (prepararNotificacoesPagamento),
+   porque depois do polling não há gesto p/ pedir. */
+async function prepararNotificacoesPagamento() {
+  if (!("Notification" in window) || Notification.permission !== "default") return;
+  try { await Notification.requestPermission(); } catch { /* segue */ }
+  pintarBotaoNotificacoes();
+}
+async function notificarPagamentoAprovado(valorCentavos, pagamentoId, metodo) {
+  if (!("Notification" in window)) return false;
+  if (Notification.permission === "default") {
+    try { await Notification.requestPermission(); } catch { /* segue */ }
+  }
+  if (Notification.permission !== "granted") return false;
+  const pix = metodo !== "cartao";
+  return mostrarNotificacao("Pagamento aprovado 👍",
+    `+${fmtBRL(valorCentavos)} entrou no seu saldo`,
+    `poker-pagamento-${pagamentoId || valorCentavos}-${Date.now()}`,
+    { icon: pix ? "/static/icons/pix-192.png" : "/static/icons/icon-192.png",
+      url: "/carteira#comprar" });
+}
+window.prepararNotificacoesPagamento = prepararNotificacoesPagamento;
+window.notificarPagamentoAprovado = notificarPagamentoAprovado;
 /* Áudio novo na mesa: push pra quem está na mesa, com nome e
    foto/avatar de quem enviou. Tocar abre a mesa já tocando o
    áudio (ouvir_audio na URL; a tela da mesa dá o play). */

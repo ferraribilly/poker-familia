@@ -28,12 +28,13 @@
   <p class="texto">Compras de saldo, bônus e saques, com data e hora no modelo brasileiro.</p>
   <ul id="carteira-historico" class="carteira-historico">
     {% for item in conta.carteira.historico %}
-    <li>
-      <span class="carteira-hist-icone"><svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg></span>
+    <li class="hist-{{ item.status_classe or 'aprovado' }}">
+      <span class="carteira-hist-icone"><svg class="icone" aria-hidden="true"><use href="#i-{{ 'saque' if item.tipo == 'saque_pix' else 'pix' if item.metodo == 'pix' else 'cartao' if item.metodo == 'cartao' else 'gift' if item.tipo == 'bonus_dia' else 'coin' }}"></use></svg></span>
       <span class="carteira-hist-texto">
         <strong>{{ item.descricao }}</strong>
         <small>{{ item.quando_br }}{% if item.sala %} • Sala {{ item.sala }}{% endif %}</small>
       </span>
+      <span class="carteira-hist-status">{{ item.status_rotulo or 'Aprovado' }}</span>
     </li>
     {% else %}
     <li class="texto">Nenhum movimento ainda.</li>
@@ -51,7 +52,7 @@
   window.MP_PUBLIC_KEY_TESTE = {{ mp_public_key | tojson }};
 </script>
 {% if mp_ativo %}<script src="https://sdk.mercadopago.com/js/v2"></script>{% endif %}
-<script src="/static/js/carteira.js?v=20261230-carteira-saque-oculto"></script>
-<script src="/static/js/saque.js?v=20261230-carteira-saque-oculto"></script>
-<script src="/static/js/loja.js?v=20261230-pagamento-aprovado"></script>
+<script src="/static/js/carteira.js?v=20261230-historico-push"></script>
+<script src="/static/js/saque.js?v=20261230-historico-push"></script>
+<script src="/static/js/loja.js?v=20261230-historico-push"></script>
 {% endblock %}
