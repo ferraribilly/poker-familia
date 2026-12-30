@@ -72,6 +72,13 @@
     videoAmpliado.srcObject = stream;
     document.getElementById("live-ampliado-nome").textContent =
       video.dataset.liveNome || "";
+    // Mesmo modelinho do assento: saldo da placa e cor neon do lugar.
+    const assento = video.closest(".assento");
+    document.getElementById("live-ampliado-saldo").textContent =
+      assento?.querySelector(".placa .fichas")?.textContent.trim() || "";
+    ampliado.style.setProperty("--neon",
+      assento ? getComputedStyle(assento).getPropertyValue("--neon")
+        : "#f2c14e");
     ampliado.classList.remove("oculto");
     videoAmpliado.play().catch(() => {});
   });

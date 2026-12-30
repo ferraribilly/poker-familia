@@ -150,8 +150,17 @@
   <p id="chat-audio-status" class="chat-audio-status audio-status-flutuante" role="status"></p>
   <div id="live-ampliado" class="live-ampliado oculto" role="dialog"
        aria-label="Vídeo ampliado, toque para voltar">
-    <video id="live-ampliado-video" autoplay playsinline muted></video>
-    <span id="live-ampliado-nome"></span>
+    <div class="live-ampliado-assento">
+      <div class="live-ampliado-anel">
+        <video id="live-ampliado-video" autoplay playsinline muted
+               draggable="false"></video>
+        <span class="selo-live">LIVE</span>
+      </div>
+      <div class="live-ampliado-placa">
+        <span id="live-ampliado-nome" class="live-ampliado-nome"></span>
+        <span id="live-ampliado-saldo" class="live-ampliado-saldo"></span>
+      </div>
+    </div>
     <small>Toque para voltar</small>
   </div>
   <button id="btn-chat-flutuante" class="chat-flutuante" type="button"

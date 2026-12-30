@@ -2463,14 +2463,37 @@ html.modo-computador .mesa-acoes-flutuantes{bottom:94px;right:24px}
   border-radius:6px;padding:0 5px;font-size:.55rem;font-weight:900;
   letter-spacing:.06em;line-height:1.5;pointer-events:none}
 .selo-live.oculto{display:none}
-.live-ampliado{position:fixed;inset:0;z-index:97;display:grid;
-  place-items:center;align-content:center;gap:10px;padding:20px;
-  background:#02030ad9;cursor:pointer;text-align:center}
+.live-ampliado{--neon:#f2c14e;position:fixed;inset:0;z-index:97;display:grid;
+  place-items:center;align-content:center;gap:18px;padding:20px;
+  background:#02030ad9;cursor:pointer;text-align:center;
+  touch-action:manipulation;user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none}
 .live-ampliado.oculto{display:none}
-.live-ampliado video{width:min(78vw,340px);aspect-ratio:1;object-fit:cover;
-  border-radius:24px;border:3px solid #e74c3c;background:#000;
-  box-shadow:0 28px 70px #000}
-.live-ampliado span{font-weight:900;font-size:1.1rem;color:#fff}
+/* Ampliar = mesmo modelinho do assento da mesa, só maior: anel
+   neon oval com a câmera, selo LIVE embaixo e placa nome+saldo.
+   Sem arrastar: só ampliar e tocar pra voltar (30/12/2026). */
+.live-ampliado-assento{display:grid;justify-items:center;gap:3px;
+  width:min(76vw,320px);pointer-events:none}
+.live-ampliado-anel{position:relative;width:min(68vw,280px);
+  aspect-ratio:4/5;padding:5px;border-radius:50%;
+  background:conic-gradient(from 210deg,var(--neon),#ffffff,var(--neon) 42%,#0a0618 58%,var(--neon));
+  box-shadow:0 0 28px var(--neon),0 24px 60px #000}
+.live-ampliado video{display:block;width:100%;height:100%;object-fit:cover;
+  border-radius:50%;border:3px solid #05070d;background:#000;
+  pointer-events:none;-webkit-user-drag:none}
+.live-ampliado .selo-live{bottom:-9px;padding:1px 10px;font-size:.78rem;
+  border-width:2px;border-radius:8px}
+.live-ampliado-placa{position:relative;z-index:4;width:min(72vw,300px);
+  margin-top:8px;padding:7px 14px 9px;border-radius:16px;
+  background:linear-gradient(180deg,#05070df2,#05070dc9);
+  border:1.5px solid var(--neon);
+  box-shadow:0 0 16px #00000099,inset 0 0 12px #ffffff10}
+.live-ampliado-nome{display:block;font-weight:900;font-size:1.2rem;
+  line-height:1.2;color:#fff;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+.live-ampliado-saldo{display:block;color:var(--dourado);font-weight:900;
+  font-size:1.08rem;line-height:1.25}
+.live-ampliado-saldo:empty{display:none}
 .live-ampliado small{color:#ffffffb3}
 
 /* TODAS as telas: puxar pra baixo NÃO recarrega a página
