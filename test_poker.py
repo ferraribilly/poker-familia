@@ -147,7 +147,8 @@ check("compra 6 botões compactos R$3/10/20/30/50/100 + valor digitado",
       and "ficha" not in __import__("re").sub(r"<[^>]+>"," ",__import__("re").sub(r"<script.*?</script>","",html_loja_min,flags=__import__("re").S)))
 js_loja = anon.get("/static/js/loja.js").get_data(as_text=True)
 check("loja não recarrega sozinha (só polling do Pix MP, sem catálogo)",
-      js_loja.count("setInterval") == 1 and "mpPolling = setInterval" in js_loja
+      js_loja.count("setInterval") == 2 and "mpPolling = setInterval" in js_loja
+      and "mpExpiracaoTimer = setInterval" in js_loja
       and "/api/loja/catalogo" not in js_loja
       and "location.reload" not in js_loja
       and "chave_idempotencia" in js_loja)
@@ -931,7 +932,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v64-cpf-cifrado" in sw.data
+      sw.status_code == 200 and b"poker-v66-cpf-banco-campo" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1067,7 +1068,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v64-cpf-cifrado" in sw.get_data(as_text=True))
+      and "poker-v66-cpf-banco-campo" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1853,9 +1854,12 @@ def _mp_criar_mock(corpo, idempotencia="", device_id=""):
 
 def _mp_consultar_mock(pagamento_id):
     corpo = _mp_criados[-1]["corpo"]
-    return {"id": int(pagamento_id), "status": _mp_estado["status"],
+    resposta = {"id": int(pagamento_id), "status": _mp_estado["status"],
             "external_reference": corpo["external_reference"],
             "transaction_amount": corpo["transaction_amount"]}
+    if _mp_estado.get("date_approved"):
+        resposta["date_approved"] = _mp_estado["date_approved"]
+    return resposta
 
 mp_mod.criar_pagamento = _mp_criar_mock
 mp_mod.consultar_pagamento = _mp_consultar_mock
@@ -1953,6 +1957,62 @@ check("MP teste: CPF na máscara usa o salvo cifrado, sem redigitar",
           == "52998224725"
       and "52998224725" not in resp_mascara.get_data(as_text=True)
       and "cpf_cifrado" not in resp_mascara.get_data(as_text=True))
+# Expiração de 15 minutos: corpo MP, contador na tela, expirado
+# não credita e dá para gerar um novo pagamento.
+import time as _time_mod
+from datetime import datetime as _dt_mod
+_exp_iso = _mp_criados[-1]["corpo"].get("date_of_expiration", "")
+_exp_epoch = int(_dt_mod.fromisoformat(_exp_iso).timestamp())
+check("MP expiração: date_of_expiration é daqui a 15 minutos",
+      14 * 60 < _exp_epoch - int(_time_mod.time()) <= 15 * 60
+      and dados_pix.get("expiracao_segundos") == 900
+      and dados_pix.get("expira_em", 0) > int(_time_mod.time()))
+check("MP expiração: contador e gerar novo estão no checkout",
+      'id="mp-expiracao"' in html_mp
+      and "Este pagamento expira em" in _loja_js
+      and "Gerar novo pagamento" in _loja_js
+      and "expirarPagamentoMP" in _loja_js)
+_conta_mp = _banco_mod.get_banco().buscar_conta("mp@familia.com") \
+    if "_banco_mod" in globals() else None
+from servidor import banco as _banco_exp, carteira as _cart_exp
+_conta_mp = _banco_exp.get_banco().buscar_conta("mp@familia.com")
+_cart_mp = _cart_exp.garantir_carteira(_conta_mp)
+_cart_mp["pagamentos_mp"][-1]["expira_em"] = int(_time_mod.time()) - 1
+_cart_exp._salvar(_cart_mp, _conta_mp)
+_id_expirado = dados_pix["pagamento_id"]
+# O último criado é o da máscara; expira ele e consulta.
+_resp_exp = mp_cli.get(
+    "/api/loja/pagamento/"
+    + str(_cart_mp["pagamentos_mp"][-1]["pagamento_id"])).get_json()
+check("MP expiração: expirado não credita saldo",
+      not _resp_exp["ok"] and _resp_exp.get("expirado")
+      and _resp_exp["status_pagamento"] == "expired"
+      and _resp_exp["saldo"] == 5000
+      and "Gere um novo" in _resp_exp["mensagem"])
+_resp_novo = mp_cli.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "valor_centavos": 1000,
+    "pagamento_mp": {"payment_method_id": "pix",
+                     "payer": {"email": "mp@familia.com"}}}).get_json()
+check("MP expiração: depois de expirar gera novo pagamento",
+      not _resp_novo["ok"]
+      and _resp_novo["pagamento_id"]
+          != _cart_mp["pagamentos_mp"][-1]["pagamento_id"]
+      and _resp_novo["expira_em"] > int(_time_mod.time()) + 14 * 60
+      and _resp_novo["pix"]["qr_code"])
+# Aprovado só depois do prazo também não credita.
+_cart_mp = _cart_exp.garantir_carteira(_conta_mp)
+_cart_mp["pagamentos_mp"][-1]["expira_em"] = int(_time_mod.time()) - 60
+_cart_exp._salvar(_cart_mp, _conta_mp)
+_mp_estado["status"] = "approved"
+_mp_estado["date_approved"] = _dt_mod.now(
+    _dt_mod.now().astimezone().tzinfo).isoformat()
+_resp_tarde = mp_cli.get(
+    "/api/loja/pagamento/" + str(_resp_novo["pagamento_id"])).get_json()
+check("MP expiração: approved depois do prazo não credita",
+      not _resp_tarde["ok"] and _resp_tarde.get("expirado")
+      and _resp_tarde["saldo"] == 5000)
+_mp_estado.pop("date_approved", None)
+_mp_estado["status"] = "pending"
 # Migração: conta antiga só com máscara pede o inteiro uma vez.
 mig_cli = app.test_client()
 mig_cli.post("/api/conta/registrar", json={
@@ -1972,6 +2032,36 @@ resp_mig = mig_cli.post("/api/loja/comprar", json={
 check("MP teste: máscara antiga sem cifrado pede inteiro uma vez",
       resp_mig.status_code == 400
       and "uma única vez" in resp_mig.get_json()["error"])
+# CPF inteiro em qualquer campo do banco: usa sem pedir de novo.
+_leg_cli = app.test_client()
+_leg_cli.post("/api/conta/registrar", json={
+    "nome": "Legado Teste", "usuario": "legado@familia.com",
+    "senha": "segredo123", "avatar": "avatar-05"})
+_conta_leg = _banco_mod.get_banco().buscar_conta("legado@familia.com")
+_conta_leg.setdefault("perfil", {})["documento"] = DADOS_COMPRA["cpf"]
+_banco_mod.get_banco().salvar_conta(_conta_leg)
+_cart_leg = _cart_mod.garantir_carteira(_conta_leg)
+_cart_leg["dados_compra"] = {"nome": "Legado Teste",
+    "cpf_mascarado": "***.***.***-25", "telefone": "16999998888"}
+_cart_mod._salvar(_cart_leg, _conta_leg)
+_pub_leg = _cart_mod.carteira_publica(_conta_leg)["dados_compra"]
+check("CPF inteiro em outro campo: cpf_salvo sem expor inteiro",
+      _pub_leg["cpf_salvo"] and _pub_leg["cpf_mascarado"].endswith("-25")
+      and DADOS_COMPRA["cpf"] not in str(_pub_leg)
+      and "52998224725" not in str(_pub_leg))
+_resp_leg = _leg_cli.post("/api/loja/comprar", json={
+    "nome": "Legado Teste", "cpf": "",
+    "telefone": "(16) 99999-8888", "valor_centavos": 1000,
+    "pagamento_mp": {"payment_method_id": "pix",
+                     "payer": {"email": "legado@familia.com"}}})
+check("CPF do banco: pagamento com campo vazio não pede CPF",
+      _resp_leg.status_code == 200
+      and bool(_resp_leg.get_json().get("pix")))
+_loja_js = open("static/js/loja.js", encoding="utf-8").read()
+check("migração CPF: campo vazio placeholder teclado numérico",
+      "Digite seu CPF inteiro (só desta vez)" in _loja_js
+      and 'campoCpf.value = ""' in _loja_js
+      and 'campoCpf.inputMode = "numeric"' in _loja_js)
 # Configuração no admin + saldo em tempo real do jogador.
 adm_cfg = app.test_client()
 check("admin configuração: sem login retorna 401",
