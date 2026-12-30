@@ -29,11 +29,53 @@
   {# Um botão só: entrar para jogar cai na primeira mesa numerada
      aguardando com vaga; se lotou ou já está jogando, monta a
      próxima Mesa 1, 2, 3... sem interromper quem está jogando. #}
-  <div class="escolha-casa" role="group" aria-label="Com quem jogar">
-    <button type="button" id="modo-casa" class="ativo" aria-pressed="true">Com a casa<small>a casa completa a mesa</small></button>
-    <button type="button" id="modo-jogadores" aria-pressed="false">Só jogadores<small>sem a casa, só gente</small></button>
+  {# Dois botões um debaixo do outro (pedido dele): amarelo jogar
+     contra a casa escolhendo os adversários; azul convidar jogador
+     compartilhando link/código da mesa só de jogadores. #}
+  <div class="botoes-jogar">
+    <button id="btn-contra-casa" class="btn-grande amarelo" type="button"
+            aria-expanded="false" aria-controls="painel-adversarios">
+      <svg class="icone" aria-hidden="true"><use href="#i-play"></use></svg>
+      Jogar contra a casa<small>selecione seus adversários</small></button>
+    <section id="painel-adversarios" class="painel-adversarios oculto"
+             aria-label="Selecionar adversários da casa">
+      <div class="adv-topo">
+        <strong>Quantos adversários?</strong>
+        <div class="adv-quantidade" role="group" aria-label="Quantidade de adversários">
+          {% for q in range(1, 6) %}
+          <button type="button" class="adv-qtd{% if q == 5 %} ativo{% endif %}"
+                  data-qtd="{{ q }}" aria-pressed="{{ 'true' if q == 5 else 'false' }}">{{ q }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      <p class="adv-dica" id="adv-dica">Toque nos adversários para trocar quem entra na mesa.</p>
+      <div class="adv-grade" id="adv-grade">
+        {% for a in adversarios %}
+        <button type="button" class="adv-card" data-nome="{{ a.nome }}"
+                aria-pressed="false">
+          <img src="{{ a.img }}" alt="" loading="lazy">
+          <span>{{ a.nome }}</span><i class="adv-check" aria-hidden="true">✓</i>
+        </button>
+        {% endfor %}
+      </div>
+      <button id="btn-jogar-casa" class="btn-grande amarelo" type="button">
+        <svg class="icone" aria-hidden="true"><use href="#i-play"></use></svg>
+        <span id="btn-jogar-casa-texto">Jogar</span></button>
+    </section>
+    <button id="btn-convidar" class="btn-grande azul" type="button"
+            aria-expanded="false" aria-controls="painel-convite">
+      <svg class="icone" aria-hidden="true"><use href="#i-cards"></use></svg>
+      Convidar jogador<small>compartilhe o link ou o código</small></button>
+    <section id="painel-convite" class="painel-convite oculto" aria-label="Convidar jogador">
+      <p>Sua mesa só de jogadores está pronta. Mande o convite:</p>
+      <p class="convite-codigo-linha">Código <strong id="convite-codigo-lobby">------</strong></p>
+      <div class="convite-acoes">
+        <a id="convite-whatsapp" class="btn-convite-whatsapp" href="#" target="_blank" rel="noopener">Compartilhar no WhatsApp</a>
+        <button id="convite-copiar" class="btn-convite-copiar" type="button">Copiar link</button>
+        <button id="convite-entrar" class="btn-grande azul" type="button">Entrar na mesa</button>
+      </div>
+    </section>
   </div>
-  <button id="btn-solo" class="btn-grande dourado" type="button"><svg class="icone" aria-hidden="true"><use href="#i-play"></use></svg> Jogar agora</button>
   <a id="btn-voltar-mesa" class="btn-grande roxo oculto" href="#"
      style="text-align:center;text-decoration:none"><svg class="icone" aria-hidden="true"><use href="#i-cards"></use></svg> Voltar à minha mesa</a>
   <div class="entrar">
@@ -47,4 +89,4 @@
   <button type="button" class="atalho atalho-unico" id="btn-bonus"><svg class="icone grande" aria-hidden="true"><use href="#i-gift"></use></svg><strong>Bônus do dia</strong><small>+R$ 2,00 de saldo</small></button>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/lobby.js?v=20261228-3reais-casa"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/lobby.js?v=20261229-casa-convidar"></script>{% endblock %}
