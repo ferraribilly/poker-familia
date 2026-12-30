@@ -115,6 +115,44 @@ def public_key():
             or _salvas()[1])
 
 
+def metodos():
+    """Pix/cartão ligados pelo admin (salvo no Mongo).
+
+    Sem nada salvo, os dois ligados. Pelo menos um sempre ligado:
+    documento inválido/com os dois desligados volta pros dois."""
+    try:
+        from . import banco
+        doc = banco.get_banco().buscar_configuracao() or {}
+        salvos = doc.get("mp_metodos")
+    except Exception:
+        salvos = None
+    if not isinstance(salvos, dict):
+        return {"pix": True, "cartao": True}
+    pix = salvos.get("pix") is not False
+    cartao = salvos.get("cartao") is not False
+    if not pix and not cartao:
+        return {"pix": True, "cartao": True}
+    return {"pix": pix, "cartao": cartao}
+
+
+def salvar_metodos(pix, cartao):
+    """Liga/desliga Pix e cartão no checkout; pelo menos um ligado.
+
+    Salva em configuracao_poker.mp_metodos (Mongo), preservando
+    credenciais e o resto da configuração."""
+    pix, cartao = bool(pix), bool(cartao)
+    if not pix and not cartao:
+        raise ErroMercadoPago(
+            "Pelo menos um método precisa ficar ligado: "
+            "Pix ou cartão.")
+    from . import banco
+    db = banco.get_banco()
+    doc = dict(db.buscar_configuracao() or {})
+    doc["mp_metodos"] = {"pix": pix, "cartao": cartao}
+    db.salvar_configuracao(doc)
+    return metodos()
+
+
 def ativo():
     """MP teste só liga com token E public key (ambiente ou salvas)."""
     return bool(access_token() and public_key())
@@ -144,6 +182,7 @@ def status_configuracao():
         "salvas_no_banco": bool(token_salvo or chave_salva),
         "salvas_em_br": str(doc.get("salvas_em_br", ""))[:40],
         "webhook_url": NOTIFICATION_URL,
+        "metodos": metodos(),
     }
 
 

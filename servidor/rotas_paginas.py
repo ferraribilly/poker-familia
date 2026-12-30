@@ -152,6 +152,7 @@ def carteira_pagina():
         "carteira.html",
         **_contexto("carteira", conta, fichas=_fichas_para_comprar(conta),
                     mp_ativo=mercadopago.ativo(),
+                    mp_metodos=mercadopago.metodos(),
                     mp_public_key=mercadopago.public_key()
                     if mercadopago.ativo() else ""))
 

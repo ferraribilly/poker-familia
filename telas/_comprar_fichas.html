@@ -51,13 +51,13 @@
       <h3 id="checkout-metodo">Forma de pagamento</h3>
       {% if mp_ativo %}
       <div class="checkout-metodos" role="radiogroup" aria-label="Forma de pagamento Mercado Pago">
-        <button type="button" class="checkout-metodo ativo" data-metodo-mp="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Botão Pagar gera o QR Code</span></button>
-        <button type="button" class="checkout-metodo" data-metodo-mp="cartao" role="radio" aria-checked="false"><strong>▭ Cartão</strong><span>Formulário seguro do Mercado Pago</span></button>
+        {% if mp_metodos.pix %}<button type="button" class="checkout-metodo ativo" data-metodo-mp="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Botão Pagar gera o QR Code</span></button>{% endif %}
+        {% if mp_metodos.cartao %}<button type="button" class="checkout-metodo{% if not mp_metodos.pix %} ativo{% endif %}" data-metodo-mp="cartao" role="radio" aria-checked="{{ 'false' if mp_metodos.pix else 'true' }}"><strong>▭ Cartão</strong><span>Formulário seguro do Mercado Pago</span></button>{% endif %}
       </div>
       {% else %}
       <div class="checkout-metodos" role="radiogroup" aria-label="Forma de pagamento simulada">
-        <button type="button" class="checkout-metodo ativo" data-metodo-simulado="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Simulado · aprovação imediata</span></button>
-        <button type="button" class="checkout-metodo" data-metodo-simulado="cartao" role="radio" aria-checked="false"><strong>▭ Cartão</strong><span>Simulado · sem dados do cartão</span></button>
+        {% if mp_metodos.pix %}<button type="button" class="checkout-metodo ativo" data-metodo-simulado="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Simulado · aprovação imediata</span></button>{% endif %}
+        {% if mp_metodos.cartao %}<button type="button" class="checkout-metodo{% if not mp_metodos.pix %} ativo{% endif %}" data-metodo-simulado="cartao" role="radio" aria-checked="{{ 'false' if mp_metodos.pix else 'true' }}"><strong>▭ Cartão</strong><span>Simulado · sem dados do cartão</span></button>{% endif %}
       </div>
       {% endif %}
     </section>

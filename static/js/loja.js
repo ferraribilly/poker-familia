@@ -389,7 +389,7 @@ function abrirConfirmacao(escolha) {
     ?.classList.remove("pagamento-aprovado");
   document.getElementById("modal-sucesso").classList.add("oculto");
   document.getElementById("modal-erro").textContent = "";
-  metodoMP = "pix";
+  metodoMP = window.MP_METODOS?.pix === false ? "cartao" : "pix";
   pagamentoGerado = false;
   pagamentoExpirado = false;
   pararContadorExpiracaoMP();
@@ -426,7 +426,7 @@ function abrirConfirmacao(escolha) {
   prepararTelaParaConfirmacao();
   document.body.classList.add("modal-aberto");
   document.getElementById("modal-compra").classList.remove("oculto");
-  if (window.MP_ATIVO) selecionarMetodoMP("pix");
+  if (window.MP_ATIVO) selecionarMetodoMP(metodoMP);
   mostrarBotaoPagar();
 }
 

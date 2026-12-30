@@ -3,9 +3,9 @@
    da Família como aplicativo instalável. Guarda só a "casca" pública
    (abertura, login, registro, CSS, JS e ícones); o jogo em tempo real
    (/api/) sempre vem da rede, nunca do cache. */
-const CACHE = "poker-v77-bitly-config-admin";
+const CACHE = "poker-v78-mp-metodos";
 const CASCA = ["/", "/login", "/registro", "/manifest.json",
-  "/static/css/base.css?v=20261230-approved-uma-vez",
+  "/static/css/base.css?v=20261230-mp-metodos",
   "/static/js/comum.js?v=20261230-approved-uma-vez",
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
   "/static/icons/icon-maskable-192.png",

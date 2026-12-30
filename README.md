@@ -166,7 +166,10 @@ de ambiente.
 
 **Mercado Pago em modo teste:** com `MP_ACCESS_TOKEN_TESTE` e
 `MP_PUBLIC_KEY_TESTE` definidas no Render, a compra de saldo usa o
-checkout transparente do Mercado Pago (Pix e cartão de teste, sem
+checkout transparente do Mercado Pago (Pix e cartão de teste —
+cada um liga/desliga no admin → Configuração → Mercado Pago →
+Métodos no checkout, salvo no Mongo, pelo menos um ligado e o
+checkout só mostra os ligados — sem
 dinheiro real), com `device_id` do security.js. O webhook é o
 servidor que já existe (`notification_url` =
 `https://wfsvp.onrender.com/checkout_trasparente/notificacoes`);

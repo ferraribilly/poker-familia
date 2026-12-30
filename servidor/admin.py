@@ -427,6 +427,39 @@ def api_admin_apagar_mp():
 
 
 
+@admin_api.route("/api/admin/configuracao/mercadopago/metodos",
+                 methods=["POST"])
+def api_admin_mp_metodos():
+    """Liga/desliga Pix e cartão do checkout (salvo no Mongo).
+
+    Corpo: {pix: bool, cartao: bool}. Pelo menos um ligado;
+    checkout só mostra os métodos ligados."""
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    if not isinstance(dados.get("pix"), bool) \
+            or not isinstance(dados.get("cartao"), bool):
+        return _erro("Informe Pix e cartão ligados ou desligados.",
+                     400)
+    try:
+        metodos = mercadopago.salvar_metodos(
+            dados["pix"], dados["cartao"])
+    except mercadopago.ErroMercadoPago as exc:
+        return _erro(str(exc), 400)
+    ligados = [nome for nome, ligado in
+               (("Pix", metodos["pix"]),
+                ("cartão", metodos["cartao"])) if ligado]
+    auditar("configuracao_mercadopago_metodos", None,
+            "Métodos de pagamento do checkout alterados pelo "
+            "administrador: " + " e ".join(ligados) + " ligado(s).")
+    return jsonify({
+        "ok": True,
+        "mensagem": "Métodos salvos: " + " e ".join(ligados)
+                    + " no checkout.",
+        "configuracao": configuracao_admin(),
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
 @admin_api.route("/api/admin/configuracao/cloudinary", methods=["POST"])
 def api_admin_salvar_cloudinary():
     """Colar texto ou enviar .txt com credenciais do Cloudinary.

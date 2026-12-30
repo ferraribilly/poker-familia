@@ -233,3 +233,24 @@ html.modo-computador .adm-live-rodape .btn-modo-tela{display:none}
 .adm-compartilhar-opcao.copiar{background:#1593c9;color:#fff}
 .adm-compartilhar-menu small{min-height:1em;color:#86efac;font-weight:800;text-align:center}
 @media(max-width:720px){.adm-compartilhar{right:12px;bottom:82px}.adm-compartilhar-botao{min-height:50px;padding:12px 17px}}
+
+/* Interruptores Pix/cartão do Mercado Pago (Configuração) */
+.admin-mp-metodos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.admin-mp-metodo{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.05);cursor:pointer;min-height:56px;box-sizing:border-box}
+.admin-mp-metodo span{display:flex;flex-direction:column;gap:2px}
+.admin-mp-metodo small{opacity:.75}
+.admin-mp-metodo input{position:absolute;opacity:0;width:1px;height:1px}
+.admin-mp-chave{flex:0 0 auto;width:52px;height:30px;border-radius:999px;position:relative;
+  background:#3a4358;transition:background .15s}
+.admin-mp-chave::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;
+  border-radius:50%;background:#fff;transition:left .15s}
+.admin-mp-metodo input:checked + .admin-mp-chave{background:#159a4c}
+.admin-mp-metodo input:checked + .admin-mp-chave::after{left:25px}
+.admin-mp-metodo input:focus-visible + .admin-mp-chave{outline:2px solid #22b8f0;outline-offset:2px}
+.admin-mp-metodo input:disabled + .admin-mp-chave{opacity:.5}
+@media (max-width:520px){.admin-mp-metodos{grid-template-columns:1fr}}
+.admin-mp-metodo>span:first-child{flex:1 1 auto;min-width:0}
+.admin-mp-metodo .admin-mp-chave{margin-left:auto}
+.admin-config-mp label.admin-mp-metodo{display:flex;margin:0}

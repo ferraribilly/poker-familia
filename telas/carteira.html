@@ -49,10 +49,11 @@
 <script src="https://www.mercadopago.com/v2/security.js" view="checkout"></script>
 <script>
   window.MP_ATIVO = {{ 'true' if mp_ativo else 'false' }};
+  window.MP_METODOS = {{ mp_metodos | tojson }};
   window.MP_PUBLIC_KEY_TESTE = {{ mp_public_key | tojson }};
 </script>
 {% if mp_ativo %}<script src="https://sdk.mercadopago.com/js/v2"></script>{% endif %}
 <script src="/static/js/carteira.js?v=20261230-historico-push"></script>
 <script src="/static/js/saque.js?v=20261230-historico-push"></script>
-<script src="/static/js/loja.js?v=20261230-approved-uma-vez"></script>
+<script src="/static/js/loja.js?v=20261230-mp-metodos"></script>
 {% endblock %}

@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v77-bitly-config-admin" in sw.data
+      sw.status_code == 200 and b"poker-v78-mp-metodos" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1070,7 +1070,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v77-bitly-config-admin" in sw.get_data(as_text=True))
+      and "poker-v78-mp-metodos" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2608,7 +2608,7 @@ check("admin celular sem corte: centro/tabela contidos, AO VIVO/Todas inteiros",
       and ".adm-live-selo{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-abas{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-tabela-wrap{max-width:100%;min-width:0}" in _admin_css
-      and "admin.css?v=20261230-admin-compartilhar" in
+      and "admin.css?v=20261230-mp-metodos" in
       pathlib.Path("telas/admin.html").read_text(encoding="utf-8"))
 
 # computador por padrão + mesa inativa para de consultar/encerrar
@@ -2813,6 +2813,55 @@ check("bitly admin: tela Configuração tem colar/.txt/apagar",
       and "btn-admin-bitly-apagar" in _admin_js_comp
       and "/api/admin/configuracao/bitly" in _admin_js_comp)
 
+
+
+# Métodos MP no admin: Pix/cartão liga/desliga salvo no banco,
+# pelo menos um ligado, checkout só mostra os ligados.
+from servidor import mercadopago as _mp_met
+_mp_met.salvar_metodos(True, True)
+check("mp métodos: padrão Pix e cartão ligados",
+      _mp_met.metodos() == {"pix": True, "cartao": True})
+_r = adm_cfg.post("/api/admin/configuracao/mercadopago/metodos",
+                  json={"pix": True, "cartao": False})
+check("mp métodos: admin desliga cartão e salva no banco",
+      _r.status_code == 200
+      and _r.get_json()["configuracao"]["mercadopago"]["metodos"]
+      == {"pix": True, "cartao": False}
+      and _mp_met.metodos() == {"pix": True, "cartao": False})
+_r = adm_cfg.post("/api/admin/configuracao/mercadopago/metodos",
+                  json={"pix": False, "cartao": False})
+check("mp métodos: os dois desligados é recusado (pelo menos um)",
+      _r.status_code == 400
+      and _mp_met.metodos() == {"pix": True, "cartao": False})
+_r = adm_cfg.post("/api/admin/configuracao/mercadopago/metodos",
+                  json={"pix": False, "cartao": True})
+_pag = _bitly_cli.get("/carteira").get_data(as_text=True)
+check("mp métodos: checkout só cartão quando Pix desligado",
+      _r.status_code == 200
+      and 'data-metodo-simulado="cartao"' in _pag
+      and 'data-metodo-simulado="pix"' not in _pag
+      and 'data-metodo-mp="pix"' not in _pag)
+_r = _bitly_cli.post("/api/loja/comprar", json={
+    "nome": "Bitly Teste", "cpf": "529.982.247-25",
+    "telefone": "(16) 99999-0000", "itens": {"saldo-3": 1},
+    "metodo_pagamento": "pix", "chave_idempotencia": "met-pix-off"})
+check("mp métodos: servidor recusa Pix desligado",
+      _r.status_code == 400 and "Pix desligado" in str(_r.get_json()))
+_r = adm_cfg.post("/api/admin/configuracao/mercadopago/metodos",
+                  json={"pix": True, "cartao": False})
+_r = _bitly_cli.post("/api/loja/comprar", json={
+    "nome": "Bitly Teste", "cpf": "529.982.247-25",
+    "telefone": "(16) 99999-0000", "itens": {"saldo-3": 1},
+    "metodo_pagamento": "cartao", "chave_idempotencia": "met-card-off"})
+check("mp métodos: servidor recusa cartão desligado",
+      _r.status_code == 400
+      and "Cartão desligado" in str(_r.get_json()))
+_mp_met.salvar_metodos(True, True)
+check("mp métodos: admin tem interruptores Pix/cartão",
+      "admin-mp-pix" in _admin_js_comp
+      and "admin-mp-cartao" in _admin_js_comp
+      and "/api/admin/configuracao/mercadopago/metodos"
+      in _admin_js_comp)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 

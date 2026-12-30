@@ -99,6 +99,24 @@ if (caixaJogadores) {
         : "Sem as credenciais (ambiente ou salvas abaixo), a compra de saldo continua simulada."}
         Os valores nunca aparecem aqui.</p>
       <div class="admin-config-mp">
+        <div class="admin-config-linha"><strong>Métodos no checkout</strong></div>
+        <p class="texto">Ligue ou desligue Pix e cartão. O checkout
+          só mostra os métodos ligados (pelo menos um ligado).</p>
+        <div class="admin-mp-metodos">
+          <label class="admin-mp-metodo">
+            <span><strong>◆ Pix</strong><small>QR Code / copia e cola</small></span>
+            <input type="checkbox" id="admin-mp-pix" role="switch"
+              aria-label="Pix no checkout" ${mp.metodos?.pix === false ? "" : "checked"}>
+            <span class="admin-mp-chave" aria-hidden="true"></span>
+          </label>
+          <label class="admin-mp-metodo">
+            <span><strong>▭ Cartão</strong><small>Formulário do Mercado Pago</small></span>
+            <input type="checkbox" id="admin-mp-cartao" role="switch"
+              aria-label="Cartão no checkout" ${mp.metodos?.cartao === false ? "" : "checked"}>
+            <span class="admin-mp-chave" aria-hidden="true"></span>
+          </label>
+        </div>
+        <p id="erro-admin-mp-metodos" class="erro" role="alert"></p>
         <label>Colar retorno/credenciais do Mercado Pago (teste)
           <textarea id="admin-mp-texto" rows="4" autocomplete="off"
             spellcheck="false"
@@ -510,6 +528,27 @@ if (caixaJogadores) {
       } catch (err) { mostrarErro(err.message); }
     });
     caixaConfig.addEventListener("change", async (e) => {
+      if (["admin-mp-pix", "admin-mp-cartao"].includes(e.target.id)) {
+        const pix = $("#admin-mp-pix"), cartao = $("#admin-mp-cartao");
+        const erroMet = $("#erro-admin-mp-metodos");
+        if (!pix.checked && !cartao.checked) {
+          e.target.checked = true;   // pelo menos um ligado
+          if (erroMet) erroMet.textContent =
+            "Pelo menos um método precisa ficar ligado: Pix ou cartão.";
+          return;
+        }
+        pix.disabled = cartao.disabled = true;
+        try {
+          const dados = await apiAdmin(
+            "/api/admin/configuracao/mercadopago/metodos",
+            { pix: pix.checked, cartao: cartao.checked });
+          toast(dados.mensagem); await carregar();
+        } catch (err) {
+          if (erroMet) erroMet.textContent = err.message;
+          await carregar();
+        }
+        return;
+      }
       if (!["admin-mp-arquivo", "admin-cloud-arquivo", "admin-bitly-arquivo"].includes(e.target.id)) return;
       const ehCloud = e.target.id === "admin-cloud-arquivo";
       const ehBitly = e.target.id === "admin-bitly-arquivo";

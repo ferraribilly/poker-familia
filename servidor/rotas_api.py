@@ -727,6 +727,13 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
     if erro:
         return jsonify({"error": erro, "campo": campo}), 400
     metodo = str(form.get("payment_method_id"))[:40]
+    ligados = mercadopago.metodos()
+    if metodo == "pix" and not ligados["pix"]:
+        return _erro("Pix desligado pelo administrador. "
+                     "Pague no cartão.", 400)
+    if metodo != "pix" and not ligados["cartao"]:
+        return _erro("Cartão desligado pelo administrador. "
+                     "Pague no Pix.", 400)
     token = str(form.get("token") or "")[:200]
     if metodo != "pix" and not token:
         return _erro("Cartão não foi tokenizado pelo "
@@ -882,6 +889,15 @@ def api_comprar_saldo():
         # Com MP teste configurado, compra é pelo checkout
         # transparente; sem token/public key, simulação atual.
         return _comprar_mercadopago(conta, dados, itens, preco, total)
+    metodo_sim = str(dados.get("metodo_pagamento")
+                     or dados.get("metodo") or "pix")
+    ligados = mercadopago.metodos()
+    if metodo_sim == "pix" and not ligados["pix"]:
+        return _erro("Pix desligado pelo administrador. "
+                     "Pague no cartão.", 400)
+    if metodo_sim != "pix" and not ligados["cartao"]:
+        return _erro("Cartão desligado pelo administrador. "
+                     "Pague no Pix.", 400)
     with jogo.LOCK:
         atual, erro, status, campo, repetida = carteira.comprar_saldo_direto(
             conta, itens, preco, total, dados.get("nome"),

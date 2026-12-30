@@ -2702,7 +2702,7 @@ html.modo-computador .som-flutuante{bottom:94px;left:24px}
 .checkout-secao input:focus{outline:2px solid #37e0ff;border-color:transparent}
 .checkout-duas-colunas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .checkout-aviso{margin:12px 0;padding:11px 12px;border-radius:12px;background:#37e0ff14;border:1px solid #37e0ff33;line-height:1.45;font-size:.9rem}
-.checkout-metodos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.checkout-metodos{display:grid;grid-template-columns:1fr 1fr;gap:10px}.checkout-metodo:only-child{grid-column:1/-1}
 .checkout-metodo{display:grid;gap:4px;text-align:left;padding:14px;border-radius:14px;border:2px solid #ffffff26;background:#050b16;color:#fff;cursor:pointer}
 .checkout-metodo span{font-size:.82rem;opacity:.75}.checkout-metodo.ativo{border-color:#25d366;background:#0d2b1a;box-shadow:0 0 0 1px #25d36655}
 .checkout-caixa #mp-brick,.checkout-caixa #mp-pix{padding:8px 20px}
