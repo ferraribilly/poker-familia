@@ -2649,3 +2649,20 @@ html.modo-computador .som-flutuante{bottom:94px;left:24px}
   position:fixed;right:auto;bottom:auto;z-index:87}
 .live-flutuante.arrastando{
   cursor:grabbing;transform:scale(1.08);opacity:1}
+
+/* Carteira organizada (30/12/2026): saldo só no header, sem
+   card grande duplicado. Depósito primeiro; saque e histórico
+   de saques ocultos até tocar em Solicitação de saque. */
+.carteira-cabecalho{margin:0 0 14px}
+.carteira-cabecalho h1{display:flex;align-items:center;gap:9px;margin:0}
+.carteira-cabecalho p{margin:7px 0 0;opacity:.86;line-height:1.45}
+.btn-solicitacao-saque{width:100%;min-height:58px;margin:16px 0 0;
+  display:flex;align-items:center;justify-content:center;gap:9px;
+  border:2px solid #37e0ff88;border-radius:16px;cursor:pointer;
+  background:linear-gradient(160deg,#0d2b45,#071426);color:#fff;
+  font-size:1.05rem;font-weight:900;box-shadow:0 14px 34px #0008}
+.btn-solicitacao-saque:hover,.btn-solicitacao-saque:focus-visible{
+  border-color:#37e0ff;outline:none;box-shadow:0 0 0 3px #37e0ff33}
+.btn-solicitacao-saque .icone{width:24px;height:24px}
+.area-saque{margin-top:16px}
+.area-saque .saque-hero{margin-top:0}
