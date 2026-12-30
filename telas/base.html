@@ -20,15 +20,10 @@
 <meta name="viewport" id="viewport-meta" content="width=device-width, initial-scale=1.0">
 <script>
   try {
-    /* Admin em aparelho pequeno NUNCA usa width=1280: sidebar +
-       mesa + chat espremidos numa tela de celular ficam
-       ilegíveis (print do William, 29/12/2026). No celular o
-       admin fica empilhado e legível; a versão computador de
-       verdade, largura toda, abre em tela grande. */
-    var adminPequeno = location.pathname.indexOf("/admin") === 0
-      && Math.min(screen.width, screen.height) <= 760;
-    if (!adminPequeno
-        && localStorage.getItem("poker-modo-tela") === "computador") {
+    /* Modo computador vale em TODAS as telas, inclusive admin:
+       clicou, entra (width=1280, zoom com os dedos). Bloquear
+       no admin foi o erro de 29/12/2026: o botão não entrava. */
+    if (localStorage.getItem("poker-modo-tela") === "computador") {
       document.getElementById("viewport-meta")
         .setAttribute("content", "width=1280");
       document.documentElement.classList.add("modo-computador");
@@ -45,7 +40,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Poker">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="/static/css/base.css?v=20261229-casa-convidar">
+<link rel="stylesheet" href="/static/css/base.css?v=20261229-modo-computador-toggle">
 {% block css_extra %}{% endblock %}
 </head>
 <body>
@@ -160,12 +155,14 @@
 </nav>
 {% endif %}
 
+<button class="btn-modo-tela btn-voltar-celular-flutuante" type="button" data-modo-tela
+        aria-pressed="true" title="Voltar para a versão celular">Voltar para Versão Celular</button>
 <div id="toast" class="toast oculto" role="status"></div>
 <script>
   window.CONTA = {{ conta | tojson if conta else 'null' }};
   window.AVATARES = {{ avatares | tojson }};
 </script>
-<script src="/static/js/comum.js?v=20261229-admin-computador"></script>
+<script src="/static/js/comum.js?v=20261229-modo-computador-toggle"></script>
 {% block js_extra %}{% endblock %}
 </body>
 </html>
