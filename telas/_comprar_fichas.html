@@ -67,9 +67,9 @@
       <button id="mp-pix-copiar" type="button" class="btn-acao cinza">Copiar código Pix</button>
       <p id="mp-pix-status" class="texto" role="status"></p>
     </div>
-    <p id="mp-expiracao" class="checkout-aviso oculto" role="timer" aria-live="polite"></p>
     {% endif %}
     <div class="modal-botoes checkout-botoes">
+      {% if mp_ativo %}<p id="mp-expiracao" class="checkout-aviso oculto" role="timer" aria-live="polite"></p>{% endif %}
       <p id="modal-erro" class="erro" role="alert"></p>
       <button id="modal-cancelar" type="button" class="btn-acao cinza">Voltar</button>
       <button id="modal-confirmar" type="button" class="btn-acao verde">Pagar</button>
