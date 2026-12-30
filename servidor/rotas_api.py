@@ -18,7 +18,7 @@ import uuid
 from flask import Blueprint, jsonify, make_response, request
 
 from . import banco, carteira, cloudinary_audio, contas, jogo, mercadopago
-from .configuracao import (BONUS_DIA_CENTAVOS, COMPRA_MAXIMA_CENTAVOS,
+from .configuracao import (BONUS_DIA_CENTAVOS, BOT_NAMES, COMPRA_MAXIMA_CENTAVOS,
                            COMPRA_MINIMA_CENTAVOS, FICHA_POR_ID,
                            FICHAS_LOJA, MAX_PLAYERS, SESSION_DAYS,
                            avatar_valido)
@@ -1066,7 +1066,23 @@ def _com_casa_dos_dados(dados):
     return bool(valor)
 
 
-def _criar_mesa_numerada(conta, com_casa=True):
+def _adversarios_dos_dados(dados):
+    """Adversários da casa selecionados: 1 a 5 nomes válidos, sem repetir.
+    None = não veio seleção; lista vazia/inválida = erro p/ mostrar."""
+    if not isinstance(dados, dict) or "adversarios" not in dados:
+        return None
+    bruto = dados.get("adversarios")
+    if not isinstance(bruto, list):
+        return []
+    nomes = []
+    for n in bruto:
+        n = str(n or "").strip()
+        if n in BOT_NAMES and n not in nomes:
+            nomes.append(n)
+    return nomes[:MAX_PLAYERS - 1]
+
+
+def _criar_mesa_numerada(conta, com_casa=True, adversarios=None):
     """Cria a próxima Mesa numerada com a conta de anfitriã."""
     perfil = conta["perfil"]
     # Um saldo só: saldo inteiro vai pra mesa, nada fica fora.
@@ -1078,7 +1094,7 @@ def _criar_mesa_numerada(conta, com_casa=True):
     return jogo.make_room(
         conta["nome"], na_mesa, usuario=conta["usuario"],
         avatar=perfil["avatar"], foto=perfil["foto"],
-        com_casa=com_casa)
+        com_casa=com_casa, adversarios=adversarios)
 
 
 def _sentar(conta, room):
@@ -1135,7 +1151,18 @@ def api_jogar():
         return _erro("Entre na sua conta para jogar.", 401)
     dados = request.get_json(force=True, silent=True) or {}
     com_casa = _com_casa_dos_dados(dados)
+    adversarios = _adversarios_dos_dados(dados)
+    if adversarios is not None and not adversarios:
+        return _erro("Selecione de 1 a 5 adversários da casa para jogar.", 400)
     with jogo.LOCK:
+        if adversarios:
+            # mesa própria contra os adversários escolhidos
+            erro = _liberar_outras_mesas(conta)
+            if erro:
+                return _erro(erro, 409)
+            room, host = _criar_mesa_numerada(
+                conta, com_casa=True, adversarios=adversarios)
+            return _resposta_mesa(room, host)
         room, player = _minha_mesa(conta)
         if room and player:
             return _resposta_mesa(room, player)
@@ -1165,8 +1192,12 @@ def api_criar_sala():
         erro = _liberar_outras_mesas(conta)
         if erro:
             return _erro(erro, 409)
+        adversarios = _adversarios_dos_dados(dados)
+        if adversarios is not None and not adversarios:
+            return _erro("Selecione de 1 a 5 adversários da casa.", 400)
         room, host = _criar_mesa_numerada(
-            conta, com_casa=_com_casa_dos_dados(dados))
+            conta, com_casa=_com_casa_dos_dados(dados),
+            adversarios=adversarios)
         return _resposta_mesa(room, host)
 
 
