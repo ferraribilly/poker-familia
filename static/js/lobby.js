@@ -18,33 +18,49 @@ document.addEventListener("DOMContentLoaded", () => {
   const painelAdv = document.getElementById("painel-adversarios");
   const btnCasa = document.getElementById("btn-contra-casa");
   const cards = [...document.querySelectorAll(".adv-card")];
-  // quantidade = máximo de adversários; quem entra é só quem ele tocar.
-  // Nada pré-selecionado por conta própria: tocou marca, tocou de novo desmarca.
-  let quantidade = 5;
+  // Máximo 5; começa sempre sem ninguém marcado. Seleção antiga
+  // do aparelho é apagada pra não abrir com adversário marcado.
+  const MAX_ADVERSARIOS = 5;
   let selecionados = [];
-  try {
-    const salvo = JSON.parse(localStorage.getItem("poker-adversarios") || "null");
-    if (Array.isArray(salvo)) {
-      selecionados = salvo.filter((n) => cards.some((c) => c.dataset.nome === n))
-        .slice(0, 5);
-    }
-  } catch { /* seleção nova */ }
+  localStorage.removeItem("poker-adversarios");
 
   function pintarAdversarios() {
-    document.querySelectorAll(".adv-qtd").forEach((b) => {
-      const ativo = Number(b.dataset.qtd) === quantidade;
-      b.classList.toggle("ativo", ativo);
-      b.setAttribute("aria-pressed", String(ativo));
-    });
     cards.forEach((c) => {
       const dentro = selecionados.includes(c.dataset.nome);
       c.classList.toggle("selecionado", dentro);
       c.setAttribute("aria-pressed", String(dentro));
     });
+    const vagas = document.getElementById("adv-selecionados");
+    vagas.replaceChildren();
+    for (let i = 0; i < MAX_ADVERSARIOS; i++) {
+      const nome = selecionados[i];
+      if (!nome) {
+        const vaga = document.createElement("span");
+        vaga.className = "adv-vaga";
+        vaga.setAttribute("aria-hidden", "true");
+        vagas.append(vaga);
+        continue;
+      }
+      const card = cards.find((c) => c.dataset.nome === nome);
+      const foto = document.createElement("button");
+      foto.type = "button";
+      foto.className = "adv-foto-selecionada";
+      foto.title = nome;
+      foto.setAttribute("aria-label", `Remover ${nome}`);
+      const img = document.createElement("img");
+      img.src = card?.dataset.img || "";
+      img.alt = nome;
+      foto.append(img);
+      foto.addEventListener("click", () => {
+        selecionados = selecionados.filter((n) => n !== nome);
+        pintarAdversarios();
+      });
+      vagas.append(foto);
+    }
     document.getElementById("adv-dica").textContent = selecionados.length
-      ? `${selecionados.length} selecionado(s): ${selecionados.join(", ")}. ` +
+      ? `${selecionados.length} de ${MAX_ADVERSARIOS} selecionado(s). ` +
         "Toque de novo pra desmarcar."
-      : `Toque em até ${quantidade} adversário(s) pra escolher quem entra.`;
+      : `Toque em até ${MAX_ADVERSARIOS} adversários pra escolher quem entra.`;
     const btnJogar = document.getElementById("btn-jogar-casa");
     btnJogar.disabled = !selecionados.length;
     btnJogar.style.opacity = selecionados.length ? "" : ".55";
@@ -52,26 +68,17 @@ document.addEventListener("DOMContentLoaded", () => {
       selecionados.length
         ? `Jogar contra ${selecionados.length} adversário${selecionados.length > 1 ? "s" : ""}`
         : "Selecione os adversários";
-    localStorage.setItem("poker-adversarios", JSON.stringify(selecionados));
   }
-  document.querySelectorAll(".adv-qtd").forEach((b) =>
-    b.addEventListener("click", () => {
-      quantidade = Number(b.dataset.qtd);
-      // máximo novo: corta o excesso, nunca adiciona ninguém sozinho
-      selecionados = selecionados.slice(0, quantidade);
-      pintarAdversarios();
-    }));
   cards.forEach((c) => c.addEventListener("click", () => {
     const nome = c.dataset.nome;
     if (selecionados.includes(nome)) {
       selecionados = selecionados.filter((n) => n !== nome);
-    } else if (selecionados.length < quantidade) {
+    } else if (selecionados.length < MAX_ADVERSARIOS) {
       selecionados.push(nome);
     } else {
-      // cheio: avisa em vez de trocar alguém escondido
       pintarAdversarios();
       document.getElementById("adv-dica").textContent =
-        `Já tem ${quantidade} selecionado(s). Desmarque um ou aumente a quantidade pra colocar ${nome}.`;
+        `Já tem ${MAX_ADVERSARIOS} selecionados. Desmarque um pra colocar ${nome}.`;
       return;
     }
     pintarAdversarios();
