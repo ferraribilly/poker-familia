@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v51-live-audio-arrastaveis" in sw.data
+      sw.status_code == 200 and b"poker-v52-audio-timer-travado" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1055,7 +1055,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v51-live-audio-arrastaveis" in sw.get_data(as_text=True))
+      and "poker-v52-audio-timer-travado" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2225,18 +2225,18 @@ check("Áudio igual WhatsApp: segurar grava, soltar envia, máx. 10s",
       "AUDIO_MAX_MS = 10000" in _mesa_js
       and 'addEventListener("pointerdown"' in _mesa_js
       and 'addEventListener("pointerup", soltarAudio)' in _mesa_js
-      and "arrastandoBotaoAudio" in _mesa_js
+      and "mostrarTimerAudio" in _mesa_js and "0:10" in _mesa_js
       and "setTimeout(pararGravacao, AUDIO_MAX_MS)" in _mesa_js
       and "60000" not in _mesa_js
       and "touch-action:none" in _css)
 
 _live_js = open("static/js/live.js", encoding="utf-8").read()
-check("Live e áudio flutuantes arrastáveis, posição guardada, sem conflito",
+check("Live arrastável; áudio travado gravando com timer 0:10",
       "poker-live-posicao" in _live_js and "suprimirCliqueLive" in _live_js
       and "arrastouLive" in _live_js
       and "poker-audio-posicao" in _mesa_js
-      and "arrastandoBotaoAudio" in _mesa_js
-      and "cancelandoAudio = true; // mover o botão nunca envia o áudio" in _mesa_js
+      and "mostrarTimerAudio" in _mesa_js and "0:10" in _mesa_js
+      and "Travado gravando: mover o dedo não move o botão nem cancela" in _mesa_js
       and ".live-flutuante.posicionado" in _css
       and ".audio-flutuante.posicionado" in _css)
 
