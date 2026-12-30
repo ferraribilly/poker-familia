@@ -25,7 +25,7 @@
        no admin foi o erro de 29/12/2026: o botão não entrava. */
     if (localStorage.getItem("poker-modo-tela") === "computador") {
       document.getElementById("viewport-meta")
-        .setAttribute("content", "width=1280");
+        .setAttribute("content", "width=1280, user-scalable=yes");
       document.documentElement.classList.add("modo-computador");
     }
   } catch (e) { /* sem localStorage, fica no modo celular */ }
@@ -40,7 +40,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Poker">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="/static/css/base.css?v=20261229-modo-computador-toggle">
+<link rel="stylesheet" href="/static/css/base.css?v=20261229-admin-largura-total">
 {% block css_extra %}{% endblock %}
 </head>
 <body>
@@ -162,7 +162,7 @@
   window.CONTA = {{ conta | tojson if conta else 'null' }};
   window.AVATARES = {{ avatares | tojson }};
 </script>
-<script src="/static/js/comum.js?v=20261229-modo-computador-toggle"></script>
+<script src="/static/js/comum.js?v=20261229-admin-largura-total"></script>
 {% block js_extra %}{% endblock %}
 </body>
 </html>
