@@ -154,7 +154,8 @@ def mesa_aguardando_com_vaga(room):
             and len(room["players"]) < MAX_PLAYERS)
 
 
-def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True):
+def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True,
+              adversarios=None):
     """Cria a próxima mesa numerada, com código p/ convidar."""
     code = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
     while code in ROOMS:
@@ -165,6 +166,8 @@ def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True):
     room = {
         "code": code, "numero": numero, "nome": f"Mesa {numero}",
         "com_casa": bool(com_casa),  # True: robôs completam; False: só jogadores
+        # adversários da casa escolhidos pelo anfitrião (nomes); vazio = sorteia
+        "adversarios": [n for n in (adversarios or []) if n in BOT_NAMES][:MAX_PLAYERS-1],
         "host_id": host["id"], "players": [host],
         "deck": [], "community": [], "street": "aguardando",
         "dealer": -1, "turn": -1, "current_bet": 0, "min_raise": MIN_RAISE,
@@ -233,14 +236,26 @@ def fill_bots(room):
         return
     used_names = {p["name"] for p in room["players"]}
     used_avatars = {p.get("avatar") for p in room["players"]}
-    names = [n for n in BOT_NAMES if n not in used_names]
+    escolhidos = [n for n in room.get("adversarios") or []
+                  if n in BOT_NAMES and n not in used_names]
+    # com escolha: só os adversários selecionados (quantidade = seleção);
+    # sem escolha: sorteia e completa a mesa como sempre
+    limite = (min(MAX_PLAYERS, len(humanos(room)) + len(room.get("adversarios") or []))
+              if room.get("adversarios") else MAX_PLAYERS)
+    names = escolhidos or [n for n in BOT_NAMES if n not in used_names]
     avatars = [a["id"] for a in AVATARES if a["id"] not in used_avatars]
-    random.shuffle(names)
+    if not escolhidos:
+        random.shuffle(names)
     random.shuffle(avatars)
-    while len(room["players"]) < MAX_PLAYERS and names and avatars:
+    while len(room["players"]) < limite and names and avatars:
+        nome = names.pop(0)
+        # avatar fixo por adversário: o rosto escolhido no lobby é o da mesa
+        preferido = f"avatar-{BOT_NAMES.index(nome) % 60 + 1:02d}"
+        avatar = preferido if preferido in avatars else avatars.pop()
+        if avatar in avatars:
+            avatars.remove(avatar)
         room["players"].append(make_player(
-            names.pop(), is_bot=True, chips=BOT_CHIPS,
-            avatar=avatars.pop()))
+            nome, is_bot=True, chips=BOT_CHIPS, avatar=avatar))
 
 
 def post_blind(room, idx, amount, label):
