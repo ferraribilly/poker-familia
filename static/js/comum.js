@@ -559,12 +559,13 @@ function somCurto(freq = 880) {
    modo computador a página só fica mais larga/alta em pixels
    de layout, e a rolagem da vez continua calculando normal. */
 const CHAVE_MODO_TELA = "poker-modo-tela";
-const VIEWPORT_CELULAR = "width=device-width, initial-scale=1.0";
+const VIEWPORT_CELULAR = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
 const VIEWPORT_COMPUTADOR = "width=1280, user-scalable=yes";
 
 function modoComputadorAtivo() {
-  /* Padrão é computador; celular só se foi escolhido no botão. */
-  try { return localStorage.getItem(CHAVE_MODO_TELA) !== "celular"; }
+  /* Padrão é celular SEM zoom; computador (com zoom) só se a
+     pessoa escolheu no botão (correção 29/12/2026). */
+  try { return localStorage.getItem(CHAVE_MODO_TELA) === "computador"; }
   catch { return document.documentElement.classList.contains("modo-computador"); }
 }
 
@@ -679,9 +680,27 @@ window.instalarApp = instalarApp;
    derrubando a notificação no celular. */
 let registroSW = null;
 if ("serviceWorker" in navigator && window.isSecureContext) {
-  registroSW = navigator.serviceWorker.register("/sw.js", { scope: "/" })
+  /* Força atualização: updateViaCache "none" faz o navegador
+     buscar o sw.js novo na rede (sem cache HTTP), e quando um
+     SW novo assume o controle a página recarrega UMA vez para
+     sair do código velho (era isso que segurava a correção do
+     áudio no aparelho). A trava no sessionStorage evita loop. */
+  const jaControlado = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!jaControlado) return;
+    try {
+      if (sessionStorage.getItem("poker-sw-recarregou")) return;
+      sessionStorage.setItem("poker-sw-recarregou", "1");
+    } catch { /* segue e recarrega */ }
+    location.reload();
+  });
+  registroSW = navigator.serviceWorker.register("/sw.js",
+      { scope: "/", updateViaCache: "none" })
     .then((reg) => { reg.update().catch(() => {}); return reg; })
     .catch(() => null);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) registroSW?.then((r) => r?.update().catch(() => {}));
+  });
 }
 async function swPronto() {
   if (!("serviceWorker" in navigator)) return null;
