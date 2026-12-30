@@ -235,7 +235,7 @@ def manifest():
     from flask import current_app
     resp = send_from_directory(current_app.static_folder, "manifest.json",
                                mimetype="application/manifest+json")
-    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     return resp
 
 
@@ -245,6 +245,6 @@ def service_worker():
     from flask import current_app
     resp = send_from_directory(current_app.static_folder, "sw.js",
                                mimetype="application/javascript")
-    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     resp.headers["Service-Worker-Allowed"] = "/"
     return resp

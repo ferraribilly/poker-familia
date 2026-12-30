@@ -710,19 +710,40 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
   const jaControlado = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     if (!jaControlado) return;
+    /* Recarrega UMA vez por atualização (trava de 15s, não da
+       sessão inteira: deploy seguinte também atualiza). */
     try {
-      if (sessionStorage.getItem("poker-sw-recarregou")) return;
-      sessionStorage.setItem("poker-sw-recarregou", "1");
+      const ultima = +sessionStorage.getItem("poker-sw-recarregou-em") || 0;
+      if (Date.now() - ultima < 15000) return;
+      sessionStorage.setItem("poker-sw-recarregou-em", String(Date.now()));
     } catch { /* segue e recarrega */ }
     location.reload();
   });
+  const conferirAtualizacao = () => registroSW?.then((reg) => {
+    reg?.waiting?.postMessage({ type: "SKIP_WAITING" });
+    return reg?.update().catch(() => {});
+  }).catch(() => {});
   registroSW = navigator.serviceWorker.register("/sw.js",
       { scope: "/", updateViaCache: "none" })
-    .then((reg) => { reg.update().catch(() => {}); return reg; })
+    .then((reg) => {
+      reg.addEventListener("updatefound", () => {
+        const novo = reg.installing;
+        novo?.addEventListener("statechange", () => {
+          if (novo.state === "installed" && navigator.serviceWorker.controller)
+            novo.postMessage({ type: "SKIP_WAITING" });
+        });
+      });
+      reg.update().catch(() => {});
+      return reg;
+    })
     .catch(() => null);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) registroSW?.then((r) => r?.update().catch(() => {}));
+    if (!document.hidden) conferirAtualizacao();
   });
+  window.addEventListener("focus", conferirAtualizacao);
+  window.addEventListener("pageshow", conferirAtualizacao);
+  window.addEventListener("online", conferirAtualizacao);
+  setInterval(conferirAtualizacao, 60000);
 }
 async function swPronto() {
   if (!("serviceWorker" in navigator)) return null;

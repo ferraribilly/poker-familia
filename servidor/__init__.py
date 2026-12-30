@@ -39,7 +39,7 @@ def criar_app():
         # aparelho sem ficar preso no cache (correção 29/12/2026).
         tipo = resp.content_type or ""
         if any(t in tipo for t in ("text/html", "javascript", "text/css")):
-            resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+            resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
         return resp
 
     return app

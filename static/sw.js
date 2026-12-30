@@ -3,10 +3,10 @@
    da Família como aplicativo instalável. Guarda só a "casca" pública
    (abertura, login, registro, CSS, JS e ícones); o jogo em tempo real
    (/api/) sempre vem da rede, nunca do cache. */
-const CACHE = "poker-v86-painel-altura-natural";
+const CACHE = "poker-v87-app-standalone";
 const CASCA = ["/", "/login", "/registro", "/manifest.json",
-  "/static/css/base.css?v=20261230-painel-altura-natural",
-  "/static/js/comum.js?v=20261230-approved-uma-vez",
+  "/static/css/base.css?v=20261230-app-standalone",
+  "/static/js/comum.js?v=20261230-app-standalone",
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
   "/static/icons/icon-maskable-192.png",
   "/static/icons/icon-maskable-512.png",
@@ -14,8 +14,14 @@ const CASCA = ["/", "/login", "/registro", "/manifest.json",
   "/static/icons/pix-192.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CASCA))
-    .then(() => self.skipWaiting()));
+  /* Assume na hora: precache é só reserva offline e um item
+     falhando não pode travar a atualização do app instalado. */
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then((c) =>
+    Promise.allSettled(CASCA.map((u) => c.add(u)))));
+});
+self.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((chaves) =>
@@ -30,8 +36,10 @@ self.addEventListener("fetch", (e) => {
      versão velha. O cache do SW é só reserva offline. */
   e.respondWith(
     fetch(e.request, { cache: "no-store" }).then((resp) => {
-      const copia = resp.clone();
-      caches.open(CACHE).then((c) => c.put(e.request, copia));
+      if (resp.ok) {
+        const copia = resp.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copia));
+      }
       return resp;
     }).catch(() => caches.match(e.request).then((r) => r || caches.match("/")))
   );
