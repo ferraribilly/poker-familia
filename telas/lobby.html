@@ -13,6 +13,14 @@
 .hero,.botoes-jogar,#painel-adversarios{height:auto!important;min-height:0!important}
 .botoes-jogar{align-items:stretch!important;justify-content:flex-start!important}
 #painel-adversarios{align-self:auto!important;flex:0 0 auto!important}
+/* Painel INTEIRO rola junto com a página (30/12/2026, prints
+   rolando: cabeçalho selecionados parado sobre a grade e buraco).
+   Nada de sticky/fixed/overlay dentro do painel. */
+#painel-adversarios,#painel-adversarios .adv-topo,
+#painel-adversarios .adv-dica,#adv-grade,#btn-jogar-casa{
+position:static!important;top:auto!important;bottom:auto!important;
+left:auto!important;right:auto!important;z-index:auto!important;
+transform:none!important}
 #adv-grade{display:flex!important;flex-wrap:wrap!important;
 align-content:flex-start!important;align-items:flex-start!important;
 justify-content:flex-start!important;gap:8px!important;
