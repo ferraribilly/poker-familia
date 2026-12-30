@@ -186,6 +186,13 @@ def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True,
         "ultima_atividade": time.time(),
     }
     ROOMS[code] = room
+    if room["adversarios"]:
+        # Adversários escolhidos sentam NA HORA, visíveis nos
+        # assentos antes de iniciar a mão (não só no start_hand).
+        fill_bots(room)
+        room["message"] = (
+            f"{', '.join(room['adversarios'])} já estão na mesa. "
+            "Aperte Iniciar mão para jogar contra eles.")
     return room, host
 
 
