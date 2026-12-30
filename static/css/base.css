@@ -2556,6 +2556,15 @@ body.teclado-aberto .painel-chat-flutuante .chat-form{
 
 /* Início: botões um debaixo do outro — amarelo contra a casa
    (selecionar adversários) e azul convidar jogador (29/12/2026) */
+main,.hero,.botoes-jogar,#painel-adversarios{height:auto;min-height:0;
+  max-height:none;align-content:flex-start;justify-content:flex-start}
+main,.hero{display:block}
+#painel-adversarios{display:block;flex:0 0 auto;align-self:auto}
+#painel-adversarios .adv-topo{height:auto;min-height:0;margin:0}
+#painel-adversarios .adv-dica{display:block;visibility:visible;opacity:1;
+  height:auto;min-height:0;margin:10px 0}
+#adv-grade{margin:0}
+#adv-grade>.adv-card{visibility:visible;opacity:1}
 .botoes-jogar{display:flex;flex-direction:column;gap:2px}
 .btn-grande.amarelo{background:linear-gradient(180deg,#ffd94d,#f2b705);color:#2b1d00}
 .btn-grande small{display:block;font-size:.82rem;font-weight:700;opacity:.75;margin-top:2px}

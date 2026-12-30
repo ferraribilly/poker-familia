@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v85-painel-sem-sticky" in sw.data
+      sw.status_code == 200 and b"poker-v86-painel-altura-natural" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1070,7 +1070,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v85-painel-sem-sticky" in sw.get_data(as_text=True))
+      and "poker-v86-painel-altura-natural" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1752,6 +1752,14 @@ check("adversários: CSS crítico inline flex na página, cards 50% e gap 8 sem 
       and 'id="btn-contra-casa"' in html_lobby
       and 'id="painel-adversarios"' in html_lobby
       and 'id="adv-grade"' in html_lobby)
+check("adversários: pais altura natural inline, dica visível, sem espaço",
+      "main,.hero,.botoes-jogar,#painel-adversarios" in _lobby_html
+      and "min-height:0!important;max-height:none!important" in _lobby_html
+      and "justify-content:flex-start!important" in _lobby_html
+      and "#painel-adversarios{display:block!important" in _lobby_html
+      and 'class="hero" style="display:block;height:auto;min-height:0' in _lobby_html
+      and 'id="adv-dica" style="display:block;visibility:visible;opacity:1' in _lobby_html
+      and "main,.hero,.botoes-jogar,#painel-adversarios{height:auto;min-height:0" in _base_css)
 check("mesa: painel/botão azul largura total sem sobra na direita",
       "#mesa-wrap #btn-iniciar" in _base_css
       and "width:100%;max-width:100%;margin-left:0;margin-right:0" in _base_css
