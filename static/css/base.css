@@ -2572,6 +2572,8 @@ body.teclado-aberto .painel-chat-flutuante .chat-form{
   padding:10px 6px;border-radius:14px;border:2px solid rgba(255,255,255,.18);
   background:rgba(255,255,255,.04);color:inherit;font-weight:700;font-size:.82rem;
   cursor:pointer;text-align:center}
+.adv-card{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.adv-card img,.adv-card span,.adv-card .adv-check{pointer-events:none}
 .adv-card img{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#111827}
 .adv-card .adv-check{display:none;position:absolute;top:6px;right:6px;width:22px;height:22px;
   border-radius:50%;background:#f2b705;color:#2b1d00;font-style:normal;font-weight:900;
