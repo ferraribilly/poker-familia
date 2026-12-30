@@ -1396,6 +1396,7 @@ def api_chat_audio():
         if not room or not player or player.get("usuario") != conta["usuario"]:
             return _erro("Sala ou jogador não encontrado.", 404)
         room.setdefault("chat", []).append({
+            "id": secrets.token_hex(8), "player_id": player["id"],
             "name": player["name"], "text": "", "audio_url": url,
             "duracao": duracao, "hora": time.time(),
             "avatar": player.get("avatar", ""),
