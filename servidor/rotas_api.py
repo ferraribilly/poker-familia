@@ -17,7 +17,8 @@ import uuid
 
 from flask import Blueprint, jsonify, make_response, request
 
-from . import banco, carteira, cloudinary_audio, contas, jogo, mercadopago
+from . import (banco, carteira, cloudinary_audio, configuracao, contas,
+               jogo, mercadopago)
 from .configuracao import (BONUS_DIA_CENTAVOS, BOT_NAMES, COMPRA_MAXIMA_CENTAVOS,
                            COMPRA_MINIMA_CENTAVOS, FICHA_POR_ID,
                            FICHAS_LOJA, MAX_PLAYERS, SESSION_DAYS,
@@ -481,7 +482,7 @@ def _itens_da_compra(dados):
     if not quantidades:
         return None, 0, 0, "Escolha um pacote de saldo para comprar."
     itens, total_centavos, total_fichas = [], 0, 0
-    for ficha in FICHAS_LOJA:      # pacotes de saldo
+    for ficha in configuracao.pacotes_saldo():      # pacotes de saldo
         if ficha["id"] not in quantidades:
             continue
         qtd = quantidades[ficha["id"]]
@@ -520,8 +521,10 @@ def api_catalogo():
     atual = carteira.garantir_carteira(conta)
     saldo = atual["saldo_carteira_centavos"]
     return jsonify({
-        "fichas": [_pacote_publico(f, saldo) for f in FICHAS_LOJA],
-        "pacotes": [_pacote_publico(f, saldo) for f in FICHAS_LOJA],
+        "fichas": [_pacote_publico(f, saldo)
+                   for f in configuracao.pacotes_saldo()],
+        "pacotes": [_pacote_publico(f, saldo)
+                    for f in configuracao.pacotes_saldo()],
         "carteira": carteira.carteira_publica(conta),
         "saldo_fichas": conta["perfil"].get("saldo", 0),
         "mercadopago": {"ativo": mercadopago.ativo(), "modo": "teste",
