@@ -2891,3 +2891,33 @@ html,body{height:auto;min-height:0;max-height:none}
 #cartas-adversario-ampliadas .carta-cm playing-card img{border-radius:10px}
 #cartas-adversario-ampliadas>span{font-weight:900;font-size:1.15rem;color:#fff}
 #cartas-adversario-ampliadas>small{color:#ffffffb3}
+
+/* Vencedor do showdown (30/12/2026): overlay 🏆 foto + valor,
+   volta normal em 10s (barra contando), toque fecha antes. */
+#vencedor-overlay{position:fixed;inset:0;z-index:85;display:flex;
+  flex-direction:column;align-items:center;justify-content:center;
+  gap:12px;background:#050b18d9;cursor:pointer;padding:20px;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  animation:vencedorEntra .35s ease both}
+@keyframes vencedorEntra{from{opacity:0}to{opacity:1}}
+#vencedor-overlay .vencedor-trofeu{font-size:3.4rem;line-height:1;
+  filter:drop-shadow(0 0 22px #f2c14e)}
+#vencedor-overlay .vencedor-card{display:flex;flex-direction:column;
+  align-items:center;gap:6px;text-align:center}
+#vencedor-overlay .vencedor-foto{width:132px;height:132px;
+  border-radius:50%;overflow:hidden;border:4px solid #f2c14e;
+  box-shadow:0 0 34px #f2c14e88,0 18px 34px #000c;background:#0b1530}
+#vencedor-overlay .vencedor-foto img{width:100%;height:100%;
+  object-fit:cover;display:block}
+#vencedor-overlay .vencedor-nome{font-weight:900;font-size:1.35rem;
+  color:#fff;max-width:88vw;overflow-wrap:anywhere}
+#vencedor-overlay .vencedor-valor{font-weight:900;font-size:1.9rem;
+  color:#f2c14e;text-shadow:0 2px 14px #f2c14e66}
+#vencedor-overlay .vencedor-mao{font-weight:800;color:#ffffffd9}
+#vencedor-overlay>small{color:#ffffffb3}
+#vencedor-overlay .vencedor-barra{width:min(240px,70vw);height:5px;
+  border-radius:99px;background:#ffffff2b;overflow:hidden}
+#vencedor-overlay .vencedor-barra i{display:block;height:100%;
+  background:#f2c14e;border-radius:99px;transform-origin:left;
+  animation:vencedorBarra 10s linear both}
+@keyframes vencedorBarra{from{transform:scaleX(1)}to{transform:scaleX(0)}}

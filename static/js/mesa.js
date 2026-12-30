@@ -23,6 +23,8 @@ let audiosConhecidos = null; // ids já vistos: push só de áudio NOVO
 let audioParaTocar = null; // veio do toque na notificação
 let minhasCartasAmpliadas = false;
 let cartasAdversarioAmpliadasId = null; // id do adversário ampliado
+let vencedorOverlayChave = null; // mão já celebrada (uma vez por mão)
+let vencedorOverlayTimer = null;
 let atualizandoEstado = false;
 let mesaFechada = false;       // sala acabou: para de consultar na hora
 let timerEstado = null;        // polling adaptativo (ver agendarAtualizacao)
@@ -206,6 +208,43 @@ function abrirCartasAdversario(mini, nome) {
       .forEach((el) => el.setAttribute("aria-pressed", "false"));
   });
   document.body.appendChild(camada);
+}
+
+/* Vencedor do showdown (30/12/2026): overlay 🏆 com foto do
+   jogador e valor ganho, igual ao ampliado das cartas; após
+   10 segundos volta normal sozinho, toque fecha antes.
+   Uma vez por mão — polling do showdown não repete. */
+function fecharVencedorOverlay() {
+  clearTimeout(vencedorOverlayTimer);
+  vencedorOverlayTimer = null;
+  document.getElementById("vencedor-overlay")?.remove();
+}
+function mostrarVencedorOverlay(estado) {
+  if (estado.street !== "showdown") { fecharVencedorOverlay(); return; }
+  const vencedores = estado.players.filter((p) => p.won > 0);
+  if (!vencedores.length) return;
+  const chave = `${codigo}-${estado.hand_no}-`
+    + vencedores.map((p) => `${p.id}:${p.won}`).join(",");
+  if (chave === vencedorOverlayChave) return;
+  vencedorOverlayChave = chave;
+  fecharVencedorOverlay();
+  const camada = document.createElement("div");
+  camada.id = "vencedor-overlay";
+  camada.setAttribute("role", "button");
+  camada.setAttribute("aria-label",
+    "Vencedor da mão, toque para voltar");
+  camada.innerHTML = `<div class="vencedor-trofeu" aria-hidden="true">🏆</div>`
+    + vencedores.map((p) => `<div class="vencedor-card">
+        <div class="vencedor-foto">${avatarHtml({ nome: p.name, avatar: p.avatar, foto: p.foto })}</div>
+        <span class="vencedor-nome">${escapar(p.name)}</span>
+        <strong class="vencedor-valor">+${fmtBRL(p.won)}</strong>
+        ${p.hand_name ? `<span class="vencedor-mao">${escapar(p.hand_name)}</span>` : ""}
+      </div>`).join("")
+    + `<small>Toque para voltar</small>`
+    + `<div class="vencedor-barra" aria-hidden="true"><i></i></div>`;
+  camada.addEventListener("click", fecharVencedorOverlay);
+  document.body.appendChild(camada);
+  vencedorOverlayTimer = setTimeout(fecharVencedorOverlay, 10000);
 }
 
 function desenharDenominacoes(pilha) {
@@ -705,6 +744,7 @@ function desenhar(estado) {
 
   // Rolagem automática só na virada da vez (ver comentário acima).
   animarMudancas(anterior, estado);
+  mostrarVencedorOverlay(estado);
   agendarAtualizacao();
   if (comecouMinhaVez) rolarParaCardDeJogar();
   else if (terminouMinhaVez) rolarParaMesa();
