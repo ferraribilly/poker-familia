@@ -46,7 +46,11 @@
     <section class="checkout-secao" aria-labelledby="checkout-metodo">
       <h3 id="checkout-metodo">Forma de pagamento</h3>
       {% if mp_ativo %}
-      <p class="checkout-aviso"><strong>Mercado Pago em modo teste</strong><br>Escolha Pix ou cartão de teste abaixo. Sem dinheiro real; saldo só após aprovação.</p>
+      <p class="checkout-aviso"><strong>Mercado Pago em modo teste</strong><br>Escolha Pix ou cartão de teste. Sem dinheiro real; saldo só após aprovação.</p>
+      <div class="checkout-metodos" role="radiogroup" aria-label="Forma de pagamento Mercado Pago">
+        <button type="button" class="checkout-metodo ativo" data-metodo-mp="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Botão Pagar gera o QR Code</span></button>
+        <button type="button" class="checkout-metodo" data-metodo-mp="cartao" role="radio" aria-checked="false"><strong>▭ Cartão</strong><span>Formulário seguro do Mercado Pago</span></button>
+      </div>
       {% else %}
       <div class="checkout-metodos" role="radiogroup" aria-label="Forma de pagamento simulada">
         <button type="button" class="checkout-metodo ativo" data-metodo-simulado="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Simulado · aprovação imediata</span></button>
@@ -56,7 +60,7 @@
       {% endif %}
     </section>
     {% if mp_ativo %}
-    <div id="mp-brick"></div>
+    <div id="mp-brick" class="oculto" aria-live="polite"></div>
     <div id="mp-pix" class="oculto">
       <img id="mp-pix-qr" alt="QR Code Pix de teste" width="220" height="220">
       <label>Pix copia e cola de teste<textarea id="mp-pix-copia" readonly rows="3"></textarea></label>
@@ -64,8 +68,8 @@
       <p id="mp-pix-status" class="texto" role="status"></p>
     </div>
     {% endif %}
-    <p id="modal-erro" class="erro" role="alert"></p>
     <div class="modal-botoes checkout-botoes">
+      <p id="modal-erro" class="erro" role="alert"></p>
       <button id="modal-cancelar" type="button" class="btn-acao cinza">Voltar</button>
       <button id="modal-confirmar" type="button" class="btn-acao verde">Pagar</button>
     </div>
