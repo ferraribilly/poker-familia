@@ -30,6 +30,7 @@ Dois modos, escolhidos automaticamente:
 Nenhuma credencial fica escrita no código nem no zip: a MONGO_URI vem
 sempre do ambiente (veja o README).
 """
+import copy
 import json
 import os
 import threading
@@ -40,13 +41,170 @@ _BANCO = None  # instância única, criada na primeira vez que alguém pede
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# Cache de sessão/conta/carteira (30/12/2026, ordem do Ferrari):
+# o polling da mesa (450ms) + saldo (2s) fazia ~15 buscas por
+# jogador/segundo no Mongo (sessão+conta repetidas a cada consulta).
+# Agora sessão, conta e carteira ficam na memória por poucos
+# segundos. O que NÃO muda: estado da mesa/cartas/apostas/pote
+# nunca passa por cache — vem direto da sala em memória a cada
+# polling de 450ms, igualzinho entre os jogadores.
+# Saldo também não atrasa: toda gravação (aposta/fim de mão,
+# depósito, saque, bônus, ajuste do admin) atualiza o cache na
+# mesma hora (write-through) e a próxima consulta já vê o valor
+# novo. O TTL curto só cobre mudança feita fora deste servidor
+# (ex.: direto no Mongo), que aparece em até CACHE_TTL_SEGUNDOS.
+CACHE_TTL_SEGUNDOS = 5.0
+CACHE_TTL_VAZIO_SEGUNDOS = 2.0  # "não achou" dura menos
 
-class BancoDemonstracao:
+
+class _CacheSessaoConta:
+    """Cache em memória de sessão/conta/carteira p/ os dois bancos.
+
+    As classes concretas implementam os métodos *_banco (ida real
+    ao Mongo/arquivo); aqui ficam os métodos públicos com cache.
+    Devolve sempre cópia profunda: quem recebe pode mexer no dict
+    sem contaminar o cache nem persistir sem salvar.
+    """
+
+    def _iniciar_cache(self):
+        self._cache_lock = threading.RLock()
+        self._cache = {"sessao": {}, "conta": {}, "carteira": {},
+                       "sessao_admin": {}}
+        self._cache_stats = {"acertos": 0, "idas_ao_banco": 0}
+
+    def _trava_cache(self):
+        # Preguiçoso: mock de teste monta o banco sem __init__.
+        if not hasattr(self, "_cache_lock"):
+            self._iniciar_cache()
+        return self._cache_lock
+
+    def _cache_buscar(self, tipo, chave, buscar_banco):
+        agora = time.monotonic()
+        with self._trava_cache():
+            item = self._cache[tipo].get(chave)
+            if item and item[0] > agora:
+                self._cache_stats["acertos"] += 1
+                return copy.deepcopy(item[1])
+            # Miss: busca segurando a trava p/ uma gravação
+            # simultânea não ser sobrescrita por leitura velha.
+            valor = buscar_banco(chave)
+            self._cache_stats["idas_ao_banco"] += 1
+            ttl = (CACHE_TTL_SEGUNDOS if valor is not None
+                   else CACHE_TTL_VAZIO_SEGUNDOS)
+            self._cache[tipo][chave] = (agora + ttl, copy.deepcopy(valor))
+            return copy.deepcopy(valor)
+
+    def _cache_guardar(self, tipo, chave, valor):
+        with self._trava_cache():
+            self._cache[tipo][chave] = (
+                time.monotonic() + CACHE_TTL_SEGUNDOS,
+                copy.deepcopy(valor))
+
+    def _cache_apagar(self, tipo, chave=None):
+        with self._trava_cache():
+            if chave is None:
+                self._cache[tipo].clear()
+            else:
+                self._cache[tipo].pop(chave, None)
+
+    # -- conta --
+    def buscar_conta(self, usuario):
+        if not usuario:
+            return None
+        return self._cache_buscar("conta", usuario,
+                                  self._buscar_conta_banco)
+
+    def salvar_conta(self, conta):
+        with self._trava_cache():
+            self._salvar_conta_banco(conta)
+            # Write-through: saldo/perfil novo vale já na próxima
+            # consulta, sem esperar o TTL.
+            self._cache_guardar("conta", conta["usuario"], conta)
+
+    def listar_contas(self):
+        contas = self._listar_contas_banco()
+        for conta in contas:
+            if isinstance(conta, dict) and conta.get("usuario"):
+                self._cache_guardar("conta", conta["usuario"], conta)
+        return copy.deepcopy(contas)
+
+    # -- carteira (saldo) --
+    def buscar_carteira(self, usuario):
+        if not usuario:
+            return None
+        return self._cache_buscar("carteira", usuario,
+                                  self._buscar_carteira_banco)
+
+    def salvar_carteira(self, carteira):
+        with self._trava_cache():
+            self._salvar_carteira_banco(carteira)
+            self._cache_guardar("carteira", carteira["usuario"], carteira)
+
+    # -- sessão do jogador --
+    def criar_sessao(self, token_hash, sessao):
+        with self._trava_cache():
+            self._criar_sessao_banco(token_hash, sessao)
+            self._cache_guardar("sessao", token_hash, sessao)
+
+    def buscar_sessao(self, token_hash):
+        if not token_hash:
+            return None
+        return self._cache_buscar("sessao", token_hash,
+                                  self._buscar_sessao_banco)
+
+    def apagar_sessao(self, token_hash):
+        with self._trava_cache():
+            self._apagar_sessao_banco(token_hash)
+            self._cache_apagar("sessao", token_hash)
+
+    def apagar_sessoes_usuario(self, usuario):
+        with self._trava_cache():
+            self._apagar_sessoes_usuario_banco(usuario)
+            self._cache["sessao"] = {
+                k: v for k, v in self._cache["sessao"].items()
+                if not (isinstance(v[1], dict)
+                        and v[1].get("usuario") == usuario)}
+
+    # -- sessão do admin --
+    def criar_sessao_admin(self, token_hash, sessao):
+        with self._trava_cache():
+            self._criar_sessao_admin_banco(token_hash, sessao)
+            self._cache_guardar("sessao_admin", token_hash, sessao)
+
+    def buscar_sessao_admin(self, token_hash):
+        if not token_hash:
+            return None
+        return self._cache_buscar("sessao_admin", token_hash,
+                                  self._buscar_sessao_admin_banco)
+
+    def apagar_sessao_admin(self, token_hash):
+        with self._trava_cache():
+            self._apagar_sessao_admin_banco(token_hash)
+            self._cache_apagar("sessao_admin", token_hash)
+
+    def apagar_todas_sessoes_admin(self):
+        with self._trava_cache():
+            self._apagar_todas_sessoes_admin_banco()
+            self._cache_apagar("sessao_admin")
+
+    def limpar_dados(self):
+        with self._trava_cache():
+            resultado = self._limpar_dados_banco()
+            # Históricos saíram das contas/carteiras: cache delas
+            # fora p/ não ressuscitar histórico apagado. Sessões
+            # ficam (limpar banco não desloga ninguém).
+            self._cache_apagar("conta")
+            self._cache_apagar("carteira")
+            return resultado
+
+
+class BancoDemonstracao(_CacheSessaoConta):
     """Guarda contas/sessões num arquivo JSON local (modo demonstração)."""
 
     modo = "demonstracao"
 
     def __init__(self):
+        self._iniciar_cache()
         self.arquivo = os.environ.get(
             "POKER_DATA_FILE", os.path.join(RAIZ, "data", "contas.json"))
 
@@ -82,48 +240,48 @@ class BancoDemonstracao:
         os.replace(tmp, self.arquivo)  # troca atômica: não corrompe no meio
 
     # -- interface comum (igual à do MongoDB) --
-    def buscar_conta(self, usuario):
+    def _buscar_conta_banco(self, usuario):
         with _LOCK:
             return self._ler()["contas"].get(usuario)
 
-    def salvar_conta(self, conta):
+    def _salvar_conta_banco(self, conta):
         with _LOCK:
             dados = self._ler()
             dados["contas"][conta["usuario"]] = conta
             self._gravar(dados)
 
-    def listar_contas(self):
+    def _listar_contas_banco(self):
         with _LOCK:
             return list(self._ler()["contas"].values())
 
-    def buscar_carteira(self, usuario):
+    def _buscar_carteira_banco(self, usuario):
         with _LOCK:
             return self._ler().get("carteira_poker", {}).get(usuario)
 
-    def salvar_carteira(self, carteira):
+    def _salvar_carteira_banco(self, carteira):
         with _LOCK:
             dados = self._ler()
             dados.setdefault("carteira_poker", {})[carteira["usuario"]] = carteira
             self._gravar(dados)
 
-    def criar_sessao(self, token_hash, sessao):
+    def _criar_sessao_banco(self, token_hash, sessao):
         with _LOCK:
             dados = self._ler()
             dados["sessoes"][token_hash] = sessao
             self._limpar_vencidas(dados)
             self._gravar(dados)
 
-    def buscar_sessao(self, token_hash):
+    def _buscar_sessao_banco(self, token_hash):
         with _LOCK:
             return self._ler()["sessoes"].get(token_hash)
 
-    def apagar_sessao(self, token_hash):
+    def _apagar_sessao_banco(self, token_hash):
         with _LOCK:
             dados = self._ler()
             dados["sessoes"].pop(token_hash, None)
             self._gravar(dados)
 
-    def apagar_sessoes_usuario(self, usuario):
+    def _apagar_sessoes_usuario_banco(self, usuario):
         """Encerra todas as sessões de um jogador (bloqueio/reset)."""
         with _LOCK:
             dados = self._ler()
@@ -142,7 +300,7 @@ class BancoDemonstracao:
             dados["admin_poker"] = admin
             self._gravar(dados)
 
-    def criar_sessao_admin(self, token_hash, sessao):
+    def _criar_sessao_admin_banco(self, token_hash, sessao):
         with _LOCK:
             dados = self._ler()
             dados.setdefault("sessoes_admin", {})[token_hash] = sessao
@@ -151,17 +309,17 @@ class BancoDemonstracao:
                 if isinstance(v, dict) and v.get("expira", 0) > time.time()}
             self._gravar(dados)
 
-    def buscar_sessao_admin(self, token_hash):
+    def _buscar_sessao_admin_banco(self, token_hash):
         with _LOCK:
             return self._ler().get("sessoes_admin", {}).get(token_hash)
 
-    def apagar_sessao_admin(self, token_hash):
+    def _apagar_sessao_admin_banco(self, token_hash):
         with _LOCK:
             dados = self._ler()
             dados.get("sessoes_admin", {}).pop(token_hash, None)
             self._gravar(dados)
 
-    def apagar_todas_sessoes_admin(self):
+    def _apagar_todas_sessoes_admin_banco(self):
         with _LOCK:
             dados = self._ler()
             dados["sessoes_admin"] = {}
@@ -212,7 +370,7 @@ class BancoDemonstracao:
         with _LOCK:
             return list(self._ler().get("salas_poker", {}).values())
 
-    def limpar_dados(self):
+    def _limpar_dados_banco(self):
         """Limpa salas/chat, históricos e auditoria.
 
         Contas, saldos (perfil.saldo/guardado e carteira), sessões e
@@ -248,12 +406,13 @@ class BancoDemonstracao:
                             if isinstance(v, dict) and v.get("expira", 0) > agora}
 
 
-class BancoMongo:
+class BancoMongo(_CacheSessaoConta):
     """Guarda contas/sessões no MongoDB (Atlas ou local)."""
 
     modo = "mongodb"
 
     def __init__(self, uri):
+        self._iniciar_cache()
         from pymongo import MongoClient  # import aqui: só exige se for usar
         cliente = MongoClient(uri, serverSelectionTimeoutMS=5000)
         cliente.admin.command("ping")  # falha rápido se a URI estiver errada
@@ -273,39 +432,39 @@ class BancoMongo:
         self.auditoria_admin.create_index("quando")
         self.salas_poker.create_index("code", unique=True)
 
-    def buscar_conta(self, usuario):
+    def _buscar_conta_banco(self, usuario):
         conta = self.contas.find_one({"usuario": usuario}, {"_id": 0})
         return conta
 
-    def salvar_conta(self, conta):
+    def _salvar_conta_banco(self, conta):
         self.contas.replace_one({"usuario": conta["usuario"]},
                                 dict(conta), upsert=True)
 
-    def listar_contas(self):
+    def _listar_contas_banco(self):
         return list(self.contas.find({}, {"_id": 0}))
 
-    def buscar_carteira(self, usuario):
+    def _buscar_carteira_banco(self, usuario):
         return self.carteira_poker.find_one({"usuario": usuario}, {"_id": 0})
 
-    def salvar_carteira(self, carteira):
+    def _salvar_carteira_banco(self, carteira):
         self.carteira_poker.replace_one(
             {"usuario": carteira["usuario"]}, dict(carteira), upsert=True)
 
-    def criar_sessao(self, token_hash, sessao):
+    def _criar_sessao_banco(self, token_hash, sessao):
         self.sessoes.replace_one({"_id": token_hash},
                                  {"_id": token_hash, **sessao}, upsert=True)
         self.sessoes.delete_many({"expira": {"$lte": time.time()}})
 
-    def buscar_sessao(self, token_hash):
+    def _buscar_sessao_banco(self, token_hash):
         sessao = self.sessoes.find_one({"_id": token_hash})
         if sessao:
             sessao.pop("_id", None)
         return sessao
 
-    def apagar_sessao(self, token_hash):
+    def _apagar_sessao_banco(self, token_hash):
         self.sessoes.delete_one({"_id": token_hash})
 
-    def apagar_sessoes_usuario(self, usuario):
+    def _apagar_sessoes_usuario_banco(self, usuario):
         self.sessoes.delete_many({"usuario": usuario})
 
     # -- painel administrador --
@@ -316,21 +475,21 @@ class BancoMongo:
         self.admin_poker.replace_one({"_id": "admin"},
                                      {"_id": "admin", **admin}, upsert=True)
 
-    def criar_sessao_admin(self, token_hash, sessao):
+    def _criar_sessao_admin_banco(self, token_hash, sessao):
         self.sessoes_admin.replace_one(
             {"_id": token_hash}, {"_id": token_hash, **sessao}, upsert=True)
         self.sessoes_admin.delete_many({"expira": {"$lte": time.time()}})
 
-    def buscar_sessao_admin(self, token_hash):
+    def _buscar_sessao_admin_banco(self, token_hash):
         sessao = self.sessoes_admin.find_one({"_id": token_hash})
         if sessao:
             sessao.pop("_id", None)
         return sessao
 
-    def apagar_sessao_admin(self, token_hash):
+    def _apagar_sessao_admin_banco(self, token_hash):
         self.sessoes_admin.delete_one({"_id": token_hash})
 
-    def apagar_todas_sessoes_admin(self):
+    def _apagar_todas_sessoes_admin_banco(self):
         self.sessoes_admin.delete_many({})
 
     def registrar_auditoria(self, registro):
@@ -364,7 +523,7 @@ class BancoMongo:
     def listar_salas(self):
         return list(self.salas_poker.find({}, {"_id": 0}))
 
-    def limpar_dados(self):
+    def _limpar_dados_banco(self):
         """Igual ao modo local: salas/chat, históricos e auditoria
         fora; contas, saldos, sessões e credenciais salvas intactos."""
         salas = self.salas_poker.delete_many({}).deleted_count

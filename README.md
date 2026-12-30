@@ -146,6 +146,15 @@ para deploy/reinício não apagar as salas; sem `MONGO_URI`, o
 equivalente fica no JSON local).
 Sem `MONGO_URI`, a demonstração local guarda o equivalente em
 `data/contas.json`, na chave `carteira_poker`, com aviso na tela.
+
+**Cache de sessão/conta/carteira:** ficam na memória do servidor por
+5 segundos, para o polling da mesa (450ms) + saldo (2s) não martelar
+o Mongo com a mesma busca sem parar. Mesa, cartas, apostas e pote
+**não** passam por cache — vêm direto da sala em memória a cada
+polling, em tempo real entre os jogadores. Saldo gravado (fim de mão,
+depósito, saque, bônus, ajuste do admin) atualiza o cache na mesma
+hora; só mudança feita fora do servidor (direto no Mongo) pode levar
+até 5 segundos para aparecer.
 Nenhuma credencial fica no código nem no zip: tudo vem de variáveis
 de ambiente.
 

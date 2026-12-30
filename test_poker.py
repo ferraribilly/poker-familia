@@ -3006,5 +3006,41 @@ check("contas MP: admin adiciona/apaga e checkout envia a conta",
       and "data-admin-mp-conta-apagar" in _admin_js_contas
       and "conta_mp: contaMP" in _loja_js_contas)
 
+# -------------------------------------- cache sessão/conta (30/12/2026)
+# Polling 450ms não pode martelar o Mongo com sessão+conta, mas
+# mesa/cartas/apostas/pote ficam fora do cache e saldo gravado
+# aparece na hora (write-through), sem esperar TTL.
+_cache_cli = app.test_client()
+_cache_cli.post("/api/conta/registrar", json={
+    "nome": "Cache Teste", "usuario": "cache@familia.com",
+    "senha": "segredo123", "avatar": "avatar-01"})
+_db_cache = banco.get_banco()
+_idas_antes = _db_cache._cache_stats["idas_ao_banco"]
+for _ in range(20):
+    _cache_cli.get("/api/conta/saldo")
+check("cache: polling de saldo não volta ao banco toda vez",
+      _db_cache._cache_stats["idas_ao_banco"] - _idas_antes <= 2)
+_conta_cache = _db_cache.buscar_conta("cache@familia.com")
+_conta_cache["perfil"]["saldo"] = 7777
+_db_cache.salvar_conta(_conta_cache)
+check("cache: saldo gravado (depósito/admin) aparece na hora",
+      _cache_cli.get("/api/conta/saldo").get_json()["saldo_centavos"]
+      == 7777)
+_mutada = _db_cache.buscar_conta("cache@familia.com")
+_mutada["perfil"]["saldo"] = 1  # mexeu sem salvar: não pode vazar
+check("cache: mexer na cópia sem salvar não contamina o saldo",
+      _db_cache.buscar_conta("cache@familia.com")["perfil"]["saldo"]
+      == 7777)
+_token_cache = _cache_cli.post("/api/conta/entrar", json={
+    "usuario": "cache@familia.com", "senha": "segredo123"}
+).get_json()["token"]
+_cache_cli.post("/api/conta/sair", json={})
+check("cache: sair apaga a sessão na hora (sem esperar TTL)",
+      _cache_cli.get("/api/conta/saldo", headers={
+          "Authorization": f"Bearer {_token_cache}"}).status_code == 401)
+_mesa_js_cache = open("static/js/mesa.js", encoding="utf-8").read()
+check("cache: polling da mesa continua 450ms (tempo real intacto)",
+      "ativa ? 450 : 5000" in _mesa_js_cache)
+
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 
