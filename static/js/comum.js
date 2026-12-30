@@ -470,20 +470,12 @@ function modoComputadorAtivo() {
 
 /* Aplica o modo na meta viewport e atualiza o botão
    [data-modo-tela], que mora só em Configurações. */
-/* Admin em aparelho pequeno: width=1280 espreme sidebar, mesa
-   e chat até ficar ilegível. A escolha guardada continua valendo
-   nas outras telas e no computador; aqui a viewport fica no
-   tamanho do aparelho e o painel empilha legível. */
-function adminEmTelaPequena() {
-  try {
-    return location.pathname.startsWith("/admin")
-      && Math.min(window.screen.width, window.screen.height) <= 760;
-  } catch { return false; }
-}
+/* Sem exceção: modo computador entra em todas as telas,
+   inclusive no admin pelo celular (width=1280 + zoom). */
 
 function aplicarModoTela(modo) {
   const computador = modo === "computador";
-  const largo = computador && !adminEmTelaPequena();
+  const largo = computador;
   const meta = document.getElementById("viewport-meta");
   if (meta) meta.setAttribute("content",
     largo ? VIEWPORT_COMPUTADOR : VIEWPORT_CELULAR);
@@ -503,14 +495,15 @@ function alternarModoComputador() {
   const novoModo = modoComputadorAtivo() ? "celular" : "computador";
   try { localStorage.setItem(CHAVE_MODO_TELA, novoModo); } catch { /* segue sem guardar */ }
   aplicarModoTela(novoModo);
-  toast(novoModo === "computador" && adminEmTelaPequena()
-    ? "No celular o admin fica empilhado e legível. A versão computador completa abre em tela grande."
-    : novoModo === "computador"
+  toast(novoModo === "computador"
     ? "Versão para computador ligada. Dê zoom com os dedos para aproximar."
     : "Versão celular de volta.");
   return novoModo;
 }
 window.alternarModoComputador = alternarModoComputador;
+document.addEventListener("click", (e) => {
+  if (e.target.closest?.("[data-modo-tela]")) alternarModoComputador();
+});
 window.aplicarModoTela = aplicarModoTela;
 
 /* ---------- baixar/instalar app (PWA), com X para dispensar ---------- */
@@ -736,8 +729,6 @@ async function sairDaConta() {
 document.addEventListener("DOMContentLoaded", () => {
   pintarMeuAvatar();
   aplicarModoTela(modoComputadorAtivo() ? "computador" : "celular");
-  $$("[data-modo-tela]").forEach((btn) =>
-    btn.addEventListener("click", alternarModoComputador));
   aplicarEstadoInstalar();
   $("#btn-instalar")?.addEventListener("click", instalarApp);
   $("#btn-baixar-app-config")?.addEventListener("click", instalarApp);
