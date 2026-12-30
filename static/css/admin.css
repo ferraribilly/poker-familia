@@ -254,3 +254,8 @@ html.modo-computador .adm-live-rodape .btn-modo-tela{display:none}
 .admin-mp-metodo>span:first-child{flex:1 1 auto;min-width:0}
 .admin-mp-metodo .admin-mp-chave{margin-left:auto}
 .admin-config-mp label.admin-mp-metodo{display:flex;margin:0}
+
+/* Contas Mercado Pago extras (split de 50%) */
+.admin-mp-contas{display:grid;gap:8px;margin:10px 0}
+.admin-mp-contas .admin-config-linha{align-items:center}
+.admin-mp-contas small{display:block;opacity:.75}

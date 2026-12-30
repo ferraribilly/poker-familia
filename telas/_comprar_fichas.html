@@ -47,6 +47,16 @@
         </div>
       </form>
     </section>
+    {% if mp_ativo and mp_contas and mp_contas|length > 1 %}
+    <section class="checkout-secao" aria-labelledby="checkout-conta">
+      <h3 id="checkout-conta">Depositar em qual conta?</h3>
+      <div class="checkout-metodos checkout-contas" role="radiogroup" aria-label="Conta Mercado Pago para depositar">
+        {% for c in mp_contas %}
+        <button type="button" class="checkout-metodo checkout-conta{% if loop.first %} ativo{% endif %}" data-conta-mp="{{ c.id }}" data-public-key="{{ c.public_key }}" role="radio" aria-checked="{{ 'true' if loop.first else 'false' }}"><strong>{{ c.nome }}</strong><span>{% if c.principal %}Conta principal{% else %}Split de 50%{% endif %}</span></button>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
     <section class="checkout-secao" aria-labelledby="checkout-metodo">
       <h3 id="checkout-metodo">Forma de pagamento</h3>
       {% if mp_ativo %}

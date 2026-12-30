@@ -460,6 +460,79 @@ def api_admin_mp_metodos():
         "auditoria": banco.get_banco().listar_auditoria(50)})
 
 
+@admin_api.route("/api/admin/configuracao/mercadopago/contas",
+                 methods=["POST"])
+def api_admin_mp_adicionar_conta():
+    """Adiciona mais uma conta Mercado Pago (Conta 1, Conta 2...).
+
+    Upload de .txt ou colar credenciais; salva CIFRADO no Mongo.
+    No checkout o jogador escolhe em qual conta depositar e a
+    venda faz split de 50% (application_fee pra conta principal).
+    Nome opcional no campo nome; sem nome, Conta N automático."""
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    texto, origem, nome = "", "texto colado", ""
+    arquivo = request.files.get("arquivo")
+    if arquivo and arquivo.filename:
+        if not arquivo.filename.lower().endswith(".txt"):
+            return _erro("Envie um arquivo .txt com as credenciais "
+                         "da conta Mercado Pago.", 400)
+        bruto = arquivo.read(mercadopago.TXT_MAX_BYTES + 1)
+        if len(bruto) > mercadopago.TXT_MAX_BYTES:
+            return _erro("Arquivo grande demais (máximo 64 KB).", 400)
+        try:
+            texto = bruto.decode("utf-8")
+        except UnicodeDecodeError:
+            return _erro("Não consegui ler o .txt (UTF-8).", 400)
+        origem = "upload de txt"
+        nome = str(request.form.get("nome") or "")
+    else:
+        dados = request.get_json(force=True, silent=True) or {}
+        texto = str(dados.get("texto") or "")
+        nome = str(dados.get("nome") or "")
+    if not texto.strip():
+        return _erro("Envie o .txt ou cole as credenciais da conta "
+                     "Mercado Pago.", 400)
+    try:
+        status = mercadopago.adicionar_conta(texto, origem, nome)
+    except mercadopago.ErroMercadoPago as exc:
+        return _erro(str(exc), 400)
+    nova = status["contas"][-1] if status["contas"] else {}
+    auditar("configuracao_mercadopago_conta", None,
+            f"Conta Mercado Pago {nova.get('nome', '')} adicionada "
+            f"pelo administrador ({origem}), cifrada no banco; "
+            "split de 50% na venda.")
+    return jsonify({
+        "ok": True,
+        "mensagem": f"{nova.get('nome', 'Conta')} adicionada. No "
+                    "checkout o jogador escolhe a conta e a venda "
+                    "faz split de 50% pra conta principal.",
+        "configuracao": configuracao_admin(),
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
+@admin_api.route("/api/admin/configuracao/mercadopago/contas/apagar",
+                 methods=["POST"])
+def api_admin_mp_apagar_conta():
+    """Apaga uma conta extra pelo id (credenciais saem do banco)."""
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    conta_id = str(dados.get("id") or "")
+    nome = next((c["nome"] for c in mercadopago.contas_publicas()
+                 if c["id"] == conta_id), "")
+    try:
+        mercadopago.apagar_conta(conta_id)
+    except mercadopago.ErroMercadoPago as exc:
+        return _erro(str(exc), 400)
+    auditar("configuracao_mercadopago_conta", None,
+            f"Conta Mercado Pago {nome} apagada pelo administrador.")
+    return jsonify({
+        "ok": True, "mensagem": f"{nome or 'Conta'} apagada.",
+        "configuracao": configuracao_admin(),
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
 @admin_api.route("/api/admin/configuracao/cloudinary", methods=["POST"])
 def api_admin_salvar_cloudinary():
     """Colar texto ou enviar .txt com credenciais do Cloudinary.

@@ -22,6 +22,8 @@ let telaAntesDoModal = null;
 let mpBrick = null;
 let mpPolling = null;
 let metodoMP = "pix";
+let contaMP = "";
+let contaMPPublicKey = "";
 let mpBrickPronto = false;
 let mpBrickTimer = null;
 let pagamentoGerado = false;
@@ -342,6 +344,22 @@ function iniciarContadorExpiracaoMP(dados) {
   pintar();
   if (!pagamentoExpirado) mpExpiracaoTimer = setInterval(pintar, 1000);
 }
+function selecionarContaMP(btn) {
+  contaMP = btn?.dataset.contaMp || "";
+  contaMPPublicKey = btn?.dataset.publicKey || "";
+  document.querySelectorAll("[data-conta-mp]").forEach((b) => {
+    const ativo = b === btn;
+    b.classList.toggle("ativo", ativo);
+    b.setAttribute("aria-checked", ativo ? "true" : "false");
+  });
+  // Trocou a conta com cartão aberto: remonta o Brick com a
+  // public key da conta escolhida.
+  if (metodoMP === "cartao" && compraPendente
+      && !document.getElementById("modal-compra")
+        ?.classList.contains("oculto")) {
+    montarBrickMP(compraPendente);
+  }
+}
 function selecionarMetodoMP(metodo) {
   metodoMP = metodo === "cartao" ? "cartao" : "pix";
   document.querySelectorAll("[data-metodo-mp]").forEach((btn) => {
@@ -390,6 +408,7 @@ function abrirConfirmacao(escolha) {
   document.getElementById("modal-sucesso").classList.add("oculto");
   document.getElementById("modal-erro").textContent = "";
   metodoMP = window.MP_METODOS?.pix === false ? "cartao" : "pix";
+  selecionarContaMP(document.querySelector("[data-conta-mp]"));
   pagamentoGerado = false;
   pagamentoExpirado = false;
   pararContadorExpiracaoMP();
@@ -457,7 +476,8 @@ async function montarBrickMP(escolha) {
     if (typeof MercadoPago === "undefined") {
       throw new Error("SDK do Mercado Pago não carregou (sdk.mercadopago.com/js/v2).");
     }
-    const mp = new MercadoPago(window.MP_PUBLIC_KEY_TESTE,
+    const mp = new MercadoPago(contaMPPublicKey
+                               || window.MP_PUBLIC_KEY_TESTE,
                                { locale: "pt-BR" });
     mpBrick = await mp.bricks().create("payment", "mp-brick", {
       initialization: { amount: escolha.totalCentavos / 100 },
@@ -697,6 +717,7 @@ async function confirmarCompra(formDataMP = null) {
         ? { valor_centavos: compraPendente.valorCentavos } : { itens }),
       ...(formDataMP ? { pagamento_mp: formDataMP } : {}),
       nome, cpf, telefone, metodo_pagamento: metodoMP,
+      conta_mp: contaMP,
       // deviceId do Mercado Pago (security.js v2 na página):
       // vai junto na criação do pagamento, antifraude MP.
       device_id: window.MP_DEVICE_SESSION_ID || "",
@@ -777,6 +798,8 @@ document.addEventListener("DOMContentLoaded", () => {
     ?.addEventListener("click", fecharModal);
   document.querySelectorAll("[data-metodo-mp]").forEach((btn) =>
     btn.addEventListener("click", () => selecionarMetodoMP(btn.dataset.metodoMp)));
+  document.querySelectorAll("[data-conta-mp]").forEach((btn) =>
+    btn.addEventListener("click", () => selecionarContaMP(btn)));
   document.getElementById("modal-confirmar")
     ?.addEventListener("click", () => {
       mostrarBotaoPagar();

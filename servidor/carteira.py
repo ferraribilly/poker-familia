@@ -296,6 +296,10 @@ def _normalizar(carteira, conta):
                     if c.isalnum() or c in "-_")[:128],
                 "creditado": bool(item.get("creditado")),
                 "metodo": _metodo_limpo(item.get("metodo")),
+                "conta_mp_id": str(item.get("conta_mp_id", ""))[:40],
+                "conta_mp_nome": str(item.get("conta_mp_nome", ""))[:40],
+                "split_centavos": max(
+                    0, _inteiro(item.get("split_centavos"))),
                 "expira_em": max(0, _inteiro(item.get("expira_em"))),
                 "quando": max(0, _inteiro(item.get("quando"))),
             })
@@ -821,7 +825,9 @@ def validar_dados_compra(conta, nome, cpf, telefone):
 
 
 def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
-                        dados, device_id="", expira_em=0, metodo=""):
+                        dados, device_id="", expira_em=0, metodo="",
+                        conta_mp_id="", conta_mp_nome="",
+                        split_centavos=0):
     """Guarda o pedido MP pendente (sem creditar nada)."""
     with _LOCK:
         carteira = garantir_carteira(conta)
@@ -844,6 +850,9 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
             "device_id": "".join(c for c in str(device_id or "")
                                  if c.isalnum() or c in "-_")[:128],
             "creditado": False, "metodo": _metodo_limpo(metodo),
+            "conta_mp_id": str(conta_mp_id or "")[:40],
+            "conta_mp_nome": str(conta_mp_nome or "")[:40],
+            "split_centavos": int(split_centavos or 0),
             "quando": int(time.time()),
             "expira_em": int(expira_em or 0)}
         carteira["pagamentos_mp"] = (

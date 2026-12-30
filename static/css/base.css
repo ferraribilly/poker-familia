@@ -2797,3 +2797,6 @@ html.modo-computador .som-flutuante{bottom:94px;left:24px}
   background:#dc2626;color:#fff}
 @media(max-width:760px){.carteira-historico li{grid-template-columns:38px 1fr}
 .carteira-hist-status{grid-column:2;justify-self:start}}
+
+/* Escolha da conta Mercado Pago no checkout */
+.checkout-contas{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}

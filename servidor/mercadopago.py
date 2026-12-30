@@ -31,6 +31,11 @@ API = "https://api.mercadopago.com"
 NOTIFICATION_URL = (
     "https://wfsvp.onrender.com/checkout_trasparente/notificacoes")
 TXT_MAX_BYTES = 64 * 1024  # txt de credenciais é pequeno; acima, recusa
+# Split de venda (marketplace): conta extra é a vendedora (token
+# OAuth dela); application_fee de 50% vai pra conta principal
+# (dona da aplicação), conforme doc oficial do checkout
+# transparente em marketplace.
+SPLIT_PERCENTUAL = 50
 
 
 class ErroMercadoPago(Exception):
@@ -111,8 +116,12 @@ def access_token():
 
 
 def public_key():
-    return (os.environ.get("MP_PUBLIC_KEY_TESTE", "").strip()
-            or _salvas()[1])
+    chave = (os.environ.get("MP_PUBLIC_KEY_TESTE", "").strip()
+             or _salvas()[1])
+    if chave:
+        return chave
+    extras = _contas_extras()
+    return extras[0]["public_key"] if extras else ""
 
 
 def metodos():
@@ -154,8 +163,14 @@ def salvar_metodos(pix, cartao):
 
 
 def ativo():
-    """MP teste só liga com token E public key (ambiente ou salvas)."""
-    return bool(access_token() and public_key())
+    """MP teste liga com a conta principal (token + public key do
+    ambiente ou salvas) ou com pelo menos uma conta extra."""
+    principal = bool(
+        (os.environ.get("MP_ACCESS_TOKEN_TESTE", "").strip()
+         or _salvas()[0])
+        and (os.environ.get("MP_PUBLIC_KEY_TESTE", "").strip()
+             or _salvas()[1]))
+    return principal or bool(_contas_extras())
 
 
 def status_configuracao():
@@ -165,7 +180,7 @@ def status_configuracao():
     token_salvo, chave_salva, doc = _salvas()
     token = token_env or bool(token_salvo)
     chave = chave_env or bool(chave_salva)
-    ligado = token and chave
+    ligado = ativo()
     return {
         "modo": "teste" if ligado else "simulacao",
         "modo_rotulo": ("Mercado Pago em modo teste" if ligado
@@ -183,6 +198,8 @@ def status_configuracao():
         "salvas_em_br": str(doc.get("salvas_em_br", ""))[:40],
         "webhook_url": NOTIFICATION_URL,
         "metodos": metodos(),
+        "contas": contas_publicas(incluir_public_key=False),
+        "split_percentual": SPLIT_PERCENTUAL,
     }
 
 
@@ -279,8 +296,142 @@ def apagar_credenciais_salvas():
     return status_configuracao()
 
 
+# --------------------------------- contas extras (split de 50%)
+def _contas_extras(doc=None):
+    """Contas MP extras salvas pelo admin, decifradas (só servidor).
+
+    Cada upload vira Conta 1, Conta 2... (número nunca reaproveita).
+    Ficam cifradas em configuracao_poker.mp_contas (Mongo)."""
+    if doc is None:
+        try:
+            from . import banco
+            doc = banco.get_banco().buscar_configuracao() or {}
+        except Exception:
+            return []
+    contas = []
+    for item in doc.get("mp_contas") or []:
+        if not isinstance(item, dict):
+            continue
+        token = _decifrar(item.get("access_token_cifrado"))
+        chave = _decifrar(item.get("public_key_cifrada"))
+        if not token or not chave:
+            continue
+        contas.append({
+            "id": str(item.get("id") or "")[:40],
+            "numero": int(item.get("numero") or 0),
+            "nome": str(item.get("nome") or "")[:40],
+            "access_token": token, "public_key": chave,
+            "principal": False,
+            "salvas_em_br": str(item.get("salvas_em_br") or "")[:40],
+        })
+    contas.sort(key=lambda c: c["numero"])
+    return [c for c in contas if c["id"]]
+
+
+def contas_publicas(incluir_public_key=True):
+    """Contas pra escolher no checkout/admin: id + nome, sem valores
+    de credencial. Public key vai junto (é pública, o Brick usa)."""
+    contas = []
+    if (os.environ.get("MP_ACCESS_TOKEN_TESTE", "").strip()
+            or _salvas()[0]) and (
+            os.environ.get("MP_PUBLIC_KEY_TESTE", "").strip()
+            or _salvas()[1]):
+        contas.append({"id": "principal", "numero": 0,
+                       "nome": "Conta principal", "principal": True,
+                       "public_key": public_key()
+                       if incluir_public_key else "",
+                       "salvas_em_br": ""})
+    for conta in _contas_extras():
+        contas.append({"id": conta["id"], "numero": conta["numero"],
+                       "nome": conta["nome"] or
+                       f"Conta {conta['numero']}",
+                       "principal": False,
+                       "public_key": conta["public_key"]
+                       if incluir_public_key else "",
+                       "salvas_em_br": conta["salvas_em_br"]})
+    return contas
+
+
+def conta_por_id(conta_id):
+    """Conta escolhida no checkout, com token (só servidor) ou None."""
+    conta_id = str(conta_id or "").strip()
+    if conta_id in ("", "principal"):
+        if access_token() and public_key():
+            return {"id": "principal", "nome": "Conta principal",
+                    "access_token": access_token(),
+                    "public_key": public_key(), "principal": True}
+        if conta_id == "principal":
+            return None
+        extras = _contas_extras()
+        return extras[0] if extras else None
+    for conta in _contas_extras():
+        if conta["id"] == conta_id:
+            conta["nome"] = conta["nome"] or f"Conta {conta['numero']}"
+            return conta
+    return None
+
+
+def application_fee(preco_centavos):
+    """Split de 50%: application_fee (checkout transparente) que
+    vai pra conta principal; o resto fica na conta escolhida."""
+    return round(int(preco_centavos) * SPLIT_PERCENTUAL / 100) / 100
+
+
+def adicionar_conta(texto, origem="upload de txt", nome=""):
+    """Upload/colar credenciais de mais uma conta MP (Conta 1, 2...).
+
+    Salva cifrado no Mongo; nunca devolve valores. Conta repetida
+    (mesmo token da principal ou de outra extra) é recusada."""
+    token, chave = extrair_credenciais(texto)
+    from . import banco
+    db = banco.get_banco()
+    doc = dict(db.buscar_configuracao() or {})
+    if token == access_token() or any(
+            token == c["access_token"] for c in _contas_extras(doc)):
+        raise ErroMercadoPago(
+            "Essa conta já está cadastrada. Envie o .txt de outra "
+            "conta Mercado Pago.")
+    salvas = [c for c in doc.get("mp_contas") or []
+              if isinstance(c, dict)]
+    numero = max([int(c.get("numero") or 0) for c in salvas],
+                 default=0) + 1
+    agora = int(time.time())
+    nome = " ".join(str(nome or "").split())[:40] or f"Conta {numero}"
+    salvas.append({
+        "id": "conta-" + secrets.token_hex(6), "numero": numero,
+        "nome": nome,
+        "access_token_cifrado": _cifrar(token),
+        "public_key_cifrada": _cifrar(chave),
+        "origem": str(origem)[:40], "salvas_em": agora,
+        "salvas_em_br": time.strftime(
+            "%d/%m/%Y às %H:%M:%S", time.localtime(agora)),
+    })
+    doc["mp_contas"] = salvas
+    db.salvar_configuracao(doc)
+    return status_configuracao()
+
+
+def apagar_conta(conta_id):
+    """Apaga uma conta extra pelo id (principal não apaga aqui)."""
+    from . import banco
+    db = banco.get_banco()
+    doc = dict(db.buscar_configuracao() or {})
+    antes = [c for c in doc.get("mp_contas") or []
+             if isinstance(c, dict)]
+    depois = [c for c in antes
+              if str(c.get("id") or "") != str(conta_id or "")]
+    if len(depois) == len(antes):
+        raise ErroMercadoPago("Conta não encontrada.")
+    if depois:
+        doc["mp_contas"] = depois
+    else:
+        doc.pop("mp_contas", None)
+    db.salvar_configuracao(doc)
+    return status_configuracao()
+
+
 def _chamar(metodo, caminho, corpo=None, idempotencia="",
-            device_id=""):
+            device_id="", token=""):
     """Chama a API do MP; devolve o JSON ou levanta ErroMercadoPago.
 
     device_id (security.js) vai no header X-meli-session-id, que é
@@ -290,7 +441,7 @@ def _chamar(metodo, caminho, corpo=None, idempotencia="",
     req = urllib.request.Request(
         API + caminho, data=dados, method=metodo,
         headers={
-            "Authorization": "Bearer " + access_token(),
+            "Authorization": "Bearer " + (token or access_token()),
             "Content-Type": "application/json",
             "Accept": "application/json",
         })
@@ -327,10 +478,14 @@ def _chamar(metodo, caminho, corpo=None, idempotencia="",
             "Nenhum saldo foi creditado; tente de novo.")
 
 
-def criar_pagamento(corpo, idempotencia="", device_id=""):
-    """POST /v1/payments (Pix ou cartão tokenizado pelo Brick)."""
+def criar_pagamento(corpo, idempotencia="", device_id="", token=""):
+    """POST /v1/payments (Pix ou cartão tokenizado pelo Brick).
+
+    Conta extra: token dela (vendedora) + application_fee de 50%
+    no corpo = split pra conta principal."""
     return _chamar("POST", "/v1/payments", corpo,
-                   idempotencia=idempotencia, device_id=device_id)
+                   idempotencia=idempotencia, device_id=device_id,
+                   token=token)
 
 
 def _emv_campos(payload):
@@ -359,13 +514,13 @@ def recebedor_do_qr(qr_code):
 _RECEBEDOR_CACHE = {}
 
 
-def recebedor_conta():
+def recebedor_conta(token=""):
     """Dono da conta Mercado Pago (GET /users/me), com cache.
 
     Só nome/empresa e apelido da conta — nunca documento. Se a API
     não responder, devolve vazio e o Pix segue sem travar.
     """
-    token = access_token()
+    token = token or access_token()
     if not token:
         return {}
     chave = hashlib.sha256(token.encode()).hexdigest()
@@ -373,7 +528,7 @@ def recebedor_conta():
         return _RECEBEDOR_CACHE[chave]
     dados = {}
     try:
-        conta = _chamar("GET", "/users/me")
+        conta = _chamar("GET", "/users/me", token=token)
         nome = " ".join(str(conta.get(c) or "").strip()
                         for c in ("first_name", "last_name")).strip()
         empresa = conta.get("company") or {}
@@ -388,19 +543,19 @@ def recebedor_conta():
     return dados
 
 
-def dados_recebedor(qr_code):
+def dados_recebedor(qr_code, token=""):
     """Recebedor pra mostrar acima do QR: nome do Pix primeiro,
     dono da conta como reserva."""
     do_qr = recebedor_do_qr(qr_code)
-    da_conta = recebedor_conta() if not do_qr["nome"] else {}
+    da_conta = recebedor_conta(token) if not do_qr["nome"] else {}
     return {"nome": do_qr["nome"] or da_conta.get("nome", ""),
             "cidade": do_qr["cidade"],
             "conta": da_conta.get("conta", "")}
 
 
-def consultar_pagamento(pagamento_id):
+def consultar_pagamento(pagamento_id, token=""):
     """GET /v1/payments/<id>: a verdade sobre o status."""
     pid = "".join(c for c in str(pagamento_id or "") if c.isdigit())
     if not pid:
         raise ErroMercadoPago("Pagamento não encontrado.")
-    return _chamar("GET", f"/v1/payments/{pid}")
+    return _chamar("GET", f"/v1/payments/{pid}", token=token)

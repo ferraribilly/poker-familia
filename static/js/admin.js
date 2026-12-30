@@ -116,7 +116,37 @@ if (caixaJogadores) {
             <span class="admin-mp-chave" aria-hidden="true"></span>
           </label>
         </div>
-        <p id="erro-admin-mp-metodos" class="erro" role="alert"></p>
+                <p id="erro-admin-mp-metodos" class="erro" role="alert"></p>
+        <div class="admin-config-linha"><strong>Contas Mercado Pago (split de 50%)</strong></div>
+        <p class="texto">Adicione contas por upload do .txt (Conta 1,
+          Conta 2...). No jogo, o jogador escolhe em qual conta
+          depositar; na conta extra, a venda faz split de 50%
+          pra conta principal. Credenciais cifradas no banco.</p>
+        <div class="admin-mp-contas">
+          ${(mp.contas || []).map((c) => `
+            <div class="admin-config-linha">
+              <span><strong>${escapar(c.nome)}</strong>
+                <small>${c.principal ? "principal · recebe o split" : "split de 50% pra principal"}${c.salvas_em_br ? " · " + escapar(c.salvas_em_br) : ""}</small></span>
+              ${c.principal ? "" : `<button class="btn-mini" type="button"
+                data-admin-mp-conta-apagar="${escapar(c.id)}">Apagar</button>`}
+            </div>`).join("") || `<p class="texto">Nenhuma conta ainda.</p>`}
+        </div>
+        <label>Nome da nova conta (opcional)
+          <input id="admin-mp-conta-nome" maxlength="40" autocomplete="off"
+            placeholder="Ex.: Conta 1 (vazio = automático)"></label>
+        <label>Colar credenciais da nova conta
+          <textarea id="admin-mp-conta-texto" rows="3" autocomplete="off"
+            spellcheck="false"
+            placeholder="Cole o retorno com access_token e public_key da conta"></textarea>
+        </label>
+        <div class="admin-config-mp-acoes">
+          <button class="btn-mini dourado" type="button"
+                  id="btn-admin-mp-conta-adicionar">Adicionar conta</button>
+          <label class="btn-mini admin-mp-upload">Enviar .txt da conta
+            <input id="admin-mp-conta-arquivo" type="file" accept=".txt,text/plain" hidden>
+          </label>
+        </div>
+        <p id="erro-admin-mp-conta" class="erro" role="alert"></p>
         <label>Colar retorno/credenciais do Mercado Pago (teste)
           <textarea id="admin-mp-texto" rows="4" autocomplete="off"
             spellcheck="false"
@@ -519,6 +549,29 @@ if (caixaJogadores) {
         } else if (e.target.closest("#btn-admin-bitly-apagar")) {
           const dados = await apiAdmin("/api/admin/configuracao/bitly/apagar", {});
           toast(dados.mensagem); await carregar();
+        } else if (e.target.closest("#btn-admin-mp-conta-adicionar")) {
+          const texto = $("#admin-mp-conta-texto").value;
+          const erroConta = $("#erro-admin-mp-conta");
+          if (!texto.trim()) {
+            if (erroConta) erroConta.textContent =
+              "Cole as credenciais da conta ou envie o .txt.";
+            return;
+          }
+          try {
+            const dados = await apiAdmin(
+              "/api/admin/configuracao/mercadopago/contas",
+              { texto, nome: $("#admin-mp-conta-nome").value });
+            toast(dados.mensagem); await carregar();
+          } catch (err) { if (erroConta) erroConta.textContent = err.message; }
+        } else if (e.target.closest("[data-admin-mp-conta-apagar]")) {
+          const erroConta = $("#erro-admin-mp-conta");
+          try {
+            const dados = await apiAdmin(
+              "/api/admin/configuracao/mercadopago/contas/apagar",
+              { id: e.target.closest("[data-admin-mp-conta-apagar]")
+                  .dataset.adminMpContaApagar });
+            toast(dados.mensagem); await carregar();
+          } catch (err) { if (erroConta) erroConta.textContent = err.message; }
         } else if (e.target.closest("#btn-admin-mp-apagar")) {
           const dados = await apiAdmin(
             "/api/admin/configuracao/mercadopago/apagar", {});
@@ -549,19 +602,22 @@ if (caixaJogadores) {
         }
         return;
       }
-      if (!["admin-mp-arquivo", "admin-cloud-arquivo", "admin-bitly-arquivo"].includes(e.target.id)) return;
+      if (!["admin-mp-arquivo", "admin-mp-conta-arquivo", "admin-cloud-arquivo", "admin-bitly-arquivo"].includes(e.target.id)) return;
+      const ehConta = e.target.id === "admin-mp-conta-arquivo";
       const ehCloud = e.target.id === "admin-cloud-arquivo";
       const ehBitly = e.target.id === "admin-bitly-arquivo";
       const arquivo = e.target.files && e.target.files[0];
       if (!arquivo) return;
-      const erro = $(ehBitly ? "#erro-admin-bitly" : ehCloud ? "#erro-admin-cloud" : "#erro-admin-mp");
+      const erro = $(ehConta ? "#erro-admin-mp-conta" : ehBitly ? "#erro-admin-bitly" : ehCloud ? "#erro-admin-cloud" : "#erro-admin-mp");
       try {
         if (arquivo.size > 64 * 1024) {
           throw new Error("Arquivo grande demais (máximo 64 KB).");
         }
         const form = new FormData();
         form.append("arquivo", arquivo);
-        const resp = await fetch(ehBitly ? "/api/admin/configuracao/bitly" : ehCloud ? "/api/admin/configuracao/cloudinary" : "/api/admin/configuracao/mercadopago",
+        if (ehConta) form.append("nome",
+          $("#admin-mp-conta-nome")?.value || "");
+        const resp = await fetch(ehConta ? "/api/admin/configuracao/mercadopago/contas" : ehBitly ? "/api/admin/configuracao/bitly" : ehCloud ? "/api/admin/configuracao/cloudinary" : "/api/admin/configuracao/mercadopago",
                                  { method: "POST", body: form });
         const dados = await resp.json().catch(() => ({}));
         if (!resp.ok) throw new Error(dados.error || "Algo deu errado.");

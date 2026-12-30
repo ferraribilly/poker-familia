@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v78-mp-metodos" in sw.data
+      sw.status_code == 200 and b"poker-v79-contas-mp-split" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1070,7 +1070,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v78-mp-metodos" in sw.get_data(as_text=True))
+      and "poker-v79-contas-mp-split" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1887,7 +1887,7 @@ check("MP teste: notification_url exata do servidor do William",
 _mp_criados = []
 _mp_estado = {"status": "pending"}
 
-def _mp_criar_mock(corpo, idempotencia="", device_id=""):
+def _mp_criar_mock(corpo, idempotencia="", device_id="", token=""):
     _mp_criados.append({"corpo": corpo, "idempotencia": idempotencia,
                         "device_id": device_id})
     return {"id": 123456788 + len(_mp_criados),
@@ -1899,7 +1899,7 @@ def _mp_criar_mock(corpo, idempotencia="", device_id=""):
                 "qr_code_base64": "iVBORw0KGgo=",
                 "ticket_url": "https://mp.test/ticket"}}}
 
-def _mp_consultar_mock(pagamento_id):
+def _mp_consultar_mock(pagamento_id, token=""):
     corpo = _mp_criados[-1]["corpo"]
     resposta = {"id": int(pagamento_id), "status": _mp_estado["status"],
             "external_reference": corpo["external_reference"],
@@ -1910,7 +1910,7 @@ def _mp_consultar_mock(pagamento_id):
 
 mp_mod.criar_pagamento = _mp_criar_mock
 mp_mod.consultar_pagamento = _mp_consultar_mock
-mp_mod.recebedor_conta = lambda: {"nome": "Empresa Exemplo",
+mp_mod.recebedor_conta = lambda *a, **k: {"nome": "Empresa Exemplo",
                                   "conta": "EMPRESA_EXEMPLO"}
 check("Pix: recebedor lido do copia e cola (nome 59, cidade 60)",
       mp_mod.recebedor_do_qr(
@@ -2608,7 +2608,7 @@ check("admin celular sem corte: centro/tabela contidos, AO VIVO/Todas inteiros",
       and ".adm-live-selo{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-abas{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-tabela-wrap{max-width:100%;min-width:0}" in _admin_css
-      and "admin.css?v=20261230-mp-metodos" in
+      and "admin.css?v=20261230-contas-mp-split" in
       pathlib.Path("telas/admin.html").read_text(encoding="utf-8"))
 
 # computador por padrão + mesa inativa para de consultar/encerrar
@@ -2862,6 +2862,113 @@ check("mp métodos: admin tem interruptores Pix/cartão",
       and "admin-mp-cartao" in _admin_js_comp
       and "/api/admin/configuracao/mercadopago/metodos"
       in _admin_js_comp)
+
+
+# Contas MP extras: upload Conta 1/2 cifradas, checkout escolhe a
+# conta e a venda faz split de 50% (application_fee) pra principal.
+os.environ["MP_ACCESS_TOKEN_TESTE"] = "TEST-principal-token-local"
+os.environ["MP_PUBLIC_KEY_TESTE"] = "TEST-principal-public-local"
+_conta1 = ('{"access_token": "TEST-2222222222222222-010100-'
+           'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-222222222", '
+           '"public_key": "TEST-ffffffff-2222-3333-4444-555555555555"}')
+_r = adm_cfg.post("/api/admin/configuracao/mercadopago/contas",
+                  data={"arquivo": (_io.BytesIO(_conta1.encode()),
+                                    "conta1.txt")},
+                  content_type="multipart/form-data")
+_cfg_contas = _r.get_json()["configuracao"]["mercadopago"]
+check("contas MP: upload adiciona Conta 1 sem mostrar valores",
+      _r.status_code == 200
+      and [c["nome"] for c in _cfg_contas["contas"]]
+          == ["Conta principal", "Conta 1"]
+      and _cfg_contas["split_percentual"] == 50
+      and "eeeeeeee" not in _r.get_data(as_text=True))
+_conta2 = ('access_token=TEST-3333333333333333-010100-'
+           'gggggggggggggggggggggggggggggggg-333333333\n'
+           'public_key=TEST-hhhhhhhh-2222-3333-4444-555555555555')
+_r = adm_cfg.post("/api/admin/configuracao/mercadopago/contas",
+                  json={"texto": _conta2})
+check("contas MP: colar adiciona Conta 2 na sequência",
+      _r.status_code == 200
+      and [c["nome"] for c in
+           _r.get_json()["configuracao"]["mercadopago"]["contas"]]
+          == ["Conta principal", "Conta 1", "Conta 2"])
+check("contas MP: mesma conta de novo é recusada",
+      adm_cfg.post("/api/admin/configuracao/mercadopago/contas",
+                   json={"texto": _conta2}).status_code == 400)
+_doc_cfg = _banco_mod.get_banco().buscar_configuracao()
+check("contas MP: no banco ficam cifradas, nunca em claro",
+      "eeeeeeee" not in str(_doc_cfg)
+      and "gggggggg" not in str(_doc_cfg)
+      and len(_doc_cfg.get("mp_contas") or []) == 2)
+_pag = _bitly_cli.get("/carteira").get_data(as_text=True)
+check("contas MP: checkout mostra contas pra escolher depositar",
+      "Depositar em qual conta?" in _pag
+      and "Conta principal" in _pag and "Conta 1" in _pag
+      and "Conta 2" in _pag and "data-conta-mp=" in _pag)
+_id_conta1 = _cfg_contas["contas"][1]["id"]
+_capturado = {}
+_criar_orig = _mp_met.criar_pagamento
+def _criar_fake(corpo, idempotencia="", device_id="", token=""):
+    _capturado.update(corpo=corpo, token=token)
+    return {"id": 987654321, "status": "pending",
+            "payment_method_id": "pix",
+            "point_of_interaction": {"transaction_data": {
+                "qr_code": "pix-teste", "qr_code_base64": "",
+                "ticket_url": ""}}}
+_mp_met.criar_pagamento = _criar_fake
+try:
+    _r = _bitly_cli.post("/api/loja/comprar", json={
+        "nome": "Bitly Teste", "cpf": "529.982.247-25",
+        "telefone": "(16) 99999-0000", "valor_centavos": 1000,
+        "conta_mp": _id_conta1,
+        "pagamento_mp": {"payment_method_id": "pix"}})
+finally:
+    _mp_met.criar_pagamento = _criar_orig
+check("contas MP: venda na Conta 1 com split application_fee 50%",
+      _r.status_code == 200
+      and _capturado["corpo"]["transaction_amount"] == 10.0
+      and _capturado["corpo"]["application_fee"] == 5.0
+      and _capturado["token"].startswith("TEST-2222")
+      and _r.get_json().get("conta_mp") == "Conta 1"
+      and _r.get_json().get("split_percentual") == 50)
+_capturado.clear()
+_mp_met.criar_pagamento = _criar_fake
+try:
+    _r = _bitly_cli.post("/api/loja/comprar", json={
+        "nome": "Bitly Teste", "cpf": "529.982.247-25",
+        "telefone": "(16) 99999-0000", "valor_centavos": 1000,
+        "conta_mp": "principal",
+        "pagamento_mp": {"payment_method_id": "pix"}})
+finally:
+    _mp_met.criar_pagamento = _criar_orig
+check("contas MP: conta principal sem split",
+      _r.status_code == 200
+      and "application_fee" not in _capturado["corpo"]
+      and _capturado["token"] == "TEST-principal-token-local")
+check("contas MP: conta inexistente é recusada",
+      _bitly_cli.post("/api/loja/comprar", json={
+          "nome": "Bitly Teste", "cpf": "529.982.247-25",
+          "telefone": "(16) 99999-0000", "valor_centavos": 1000,
+          "conta_mp": "conta-que-nao-existe",
+          "pagamento_mp": {"payment_method_id": "pix"}}
+      ).status_code == 400)
+for _c in list(_mp_met.contas_publicas()):
+    if not _c["principal"]:
+        adm_cfg.post(
+            "/api/admin/configuracao/mercadopago/contas/apagar",
+            json={"id": _c["id"]})
+check("contas MP: apagar extras volta só a principal",
+      [c["nome"] for c in _mp_met.contas_publicas()]
+      == ["Conta principal"])
+os.environ.pop("MP_ACCESS_TOKEN_TESTE", None)
+os.environ.pop("MP_PUBLIC_KEY_TESTE", None)
+_admin_js_contas = open("static/js/admin.js", encoding="utf-8").read()
+_loja_js_contas = open("static/js/loja.js", encoding="utf-8").read()
+check("contas MP: admin adiciona/apaga e checkout envia a conta",
+      "admin-mp-conta-arquivo" in _admin_js_contas
+      and "btn-admin-mp-conta-adicionar" in _admin_js_contas
+      and "data-admin-mp-conta-apagar" in _admin_js_contas
+      and "conta_mp: contaMP" in _loja_js_contas)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 

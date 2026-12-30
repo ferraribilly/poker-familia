@@ -531,7 +531,10 @@ def api_catalogo():
         "saldo_fichas": conta["perfil"].get("saldo", 0),
         "mercadopago": {"ativo": mercadopago.ativo(), "modo": "teste",
                         "public_key": mercadopago.public_key()
-                        if mercadopago.ativo() else ""},
+                        if mercadopago.ativo() else "",
+                        "contas": mercadopago.contas_publicas(),
+                        "split_percentual":
+                            mercadopago.SPLIT_PERCENTUAL},
     })
 
 
@@ -640,7 +643,15 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
                    "ja_processado": True,
                    "pagamento_id": pedido["pagamento_id"],
                    "metodo": pedido.get("metodo") or "pix"}), 200, False
-    pagamento = mercadopago.consultar_pagamento(pedido["pagamento_id"])
+    conta_mp = mercadopago.conta_por_id(pedido.get("conta_mp_id"))
+    if pedido.get("conta_mp_id") not in ("", "principal") \
+            and not conta_mp:
+        raise mercadopago.ErroMercadoPago(
+            "A conta Mercado Pago deste pagamento foi apagada; "
+            "nenhum saldo foi creditado.")
+    pagamento = mercadopago.consultar_pagamento(
+        pedido["pagamento_id"],
+        token=conta_mp["access_token"] if conta_mp else "")
     status = str(pagamento.get("status") or "")
     carteira.atualizar_pedido_mp(
         conta, pedido["referencia"], status=status,
@@ -738,12 +749,20 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
     if metodo != "pix" and not token:
         return _erro("Cartão não foi tokenizado pelo "
                      "Mercado Pago; confira os dados do cartão.", 400)
+    conta_mp = mercadopago.conta_por_id(dados.get("conta_mp"))
+    if not conta_mp:
+        return _erro("Conta Mercado Pago não encontrada. "
+                     "Escolha uma conta pra depositar.", 400)
+    split_centavos = (round(preco * mercadopago.SPLIT_PERCENTUAL / 100)
+                      if not conta_mp["principal"] else 0)
     referencia = "poker-" + uuid.uuid4().hex
     expira_em, date_of_expiration = _expiracao_pagamento()
     pedido = carteira.registrar_pedido_mp(
         conta, referencia, itens, preco, total, comprador,
         device_id=dados.get("device_id", ""), expira_em=expira_em,
-        metodo=metodo)
+        metodo=metodo, conta_mp_id=conta_mp["id"],
+        conta_mp_nome=conta_mp["nome"],
+        split_centavos=split_centavos)
     nome_partes = comprador["nome"].split()
     payer_form = form.get("payer") if isinstance(
         form.get("payer"), dict) else {}
@@ -791,10 +810,18 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
             },
         },
         "metadata": {"origem": "poker_modo_teste",
+                     "conta_mp": conta_mp["nome"],
+                     "split_percentual":
+                         mercadopago.SPLIT_PERCENTUAL
+                         if split_centavos else 0,
                      "back_url_success": _back_urls()["success"],
                      "back_url_pending": _back_urls()["pending"],
                      "back_url_failure": _back_urls()["failure"]},
     }
+    if split_centavos:
+        # Split 50%: application_fee vai pra conta principal
+        # (dona da aplicação); resto fica na conta escolhida.
+        corpo["application_fee"] = mercadopago.application_fee(preco)
     if token:
         corpo["token"] = token
         corpo["installments"] = max(
@@ -804,7 +831,8 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
     try:
         pagamento = mercadopago.criar_pagamento(
             corpo, idempotencia=referencia,
-            device_id=dados.get("device_id", ""))
+            device_id=dados.get("device_id", ""),
+            token=conta_mp["access_token"])
     except mercadopago.ErroMercadoPago as exc:
         carteira.atualizar_pedido_mp(conta, referencia, status="erro")
         return _erro(str(exc), 502)
@@ -829,6 +857,9 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
                  .get("transaction_data") or {})
     return jsonify({
         "ok": False, "status_pagamento": status,
+        "conta_mp": conta_mp["nome"],
+        "split_percentual": mercadopago.SPLIT_PERCENTUAL
+        if split_centavos else 0,
         "pagamento_id": pagamento_id, "referencia": referencia,
         "metodo": metodo, "expira_em": expira_em,
         "date_of_expiration": date_of_expiration,
@@ -838,7 +869,8 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
             "qr_code_base64": transacao.get("qr_code_base64", ""),
             "ticket_url": transacao.get("ticket_url", ""),
             "recebedor": mercadopago.dados_recebedor(
-                transacao.get("qr_code", "")),
+                transacao.get("qr_code", ""),
+                token=conta_mp["access_token"]),
         } if metodo == "pix" else None,
         "mensagem": (
             "Pix gerado: pague o QR Code/copia e cola "

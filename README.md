@@ -178,6 +178,14 @@ pagamento na API do MP e ver `approved` com valor e referência
 batendo. Sem as duas variáveis, a compra continua simulada e a
 tela avisa. As credenciais de teste também podem ser coladas/enviadas
 em .txt no admin → Configuração (salvas cifradas no Mongo).
+**Contas extras com split de 50%:** no admin → Configuração →
+Mercado Pago → Contas, cada upload de .txt (ou colar credenciais)
+adiciona Conta 1, Conta 2... (cifradas no Mongo, nome opcional).
+No checkout o jogador escolhe em qual conta depositar; conta extra
+cria o pagamento com o token dela e `application_fee` de 50% do
+valor, que vai pra conta principal (split do checkout transparente
+em marketplace; token da conta extra precisa ser o OAuth dela
+autorizando a aplicação principal). Conta principal não tem split.
 
 **Áudio nas mensagens:** botão de microfone no chat da mesa grava
 (segurar grava, soltar envia, arrastar cancela; máx. 10s) e sobe pro Cloudinary; quem está na mesa toca pra ouvir.
