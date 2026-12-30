@@ -461,7 +461,7 @@ function somCurto(freq = 880) {
    de layout, e a rolagem da vez continua calculando normal. */
 const CHAVE_MODO_TELA = "poker-modo-tela";
 const VIEWPORT_CELULAR = "width=device-width, initial-scale=1.0";
-const VIEWPORT_COMPUTADOR = "width=1280";
+const VIEWPORT_COMPUTADOR = "width=1280, user-scalable=yes";
 
 function modoComputadorAtivo() {
   try { return localStorage.getItem(CHAVE_MODO_TELA) === "computador"; }
