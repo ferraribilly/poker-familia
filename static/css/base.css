@@ -2588,3 +2588,12 @@ body.teclado-aberto .painel-chat-flutuante .chat-form{
 .convite-codigo-linha{font-size:1.1rem}
 .convite-codigo-linha strong{color:#7db8ff;letter-spacing:.1em;font-size:1.35rem}
 .convite-acoes{display:grid;grid-template-columns:1fr;gap:10px;margin-top:12px}
+
+/* Botão flutuante de voltar: só aparece no modo computador,
+   em qualquer tela (inclusive admin), pra nunca ficar preso. */
+.btn-voltar-celular-flutuante{display:none}
+html.modo-computador .btn-voltar-celular-flutuante{
+  display:inline-flex;position:fixed;left:18px;bottom:18px;z-index:999;
+  align-items:center;gap:8px;padding:12px 18px;border-radius:999px;
+  border:1px solid #f5c542;background:#141a2e;color:#f5c542;
+  font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer}
