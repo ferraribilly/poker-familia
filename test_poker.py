@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v48-selecao-adversarios" in sw.data
+      sw.status_code == 200 and b"poker-v49-mesa-largura-adversarios" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1050,7 +1050,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v48-selecao-adversarios" in sw.get_data(as_text=True))
+      and "poker-v49-mesa-largura-adversarios" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1648,6 +1648,11 @@ check("valor digitado abaixo de R$ 3,00 recusado com aviso",
 sala_adv, _ = jogo.make_room("Escolha", 1000, usuario="esc@teste",
                              com_casa=True,
                              adversarios=["Ana Flush", "Carlos Blefe"])
+check("contra a casa: adversários já sentados antes de iniciar",
+      sorted(x["name"] for x in sala_adv["players"] if x["is_bot"])
+          == ["Ana Flush", "Carlos Blefe"]
+      and sala_adv["street"] == "aguardando"
+      and sala_adv["hand_no"] == 0)
 check("contra a casa: só os adversários selecionados entram",
       jogo.start_hand(sala_adv) is None
       and sorted(x["name"] for x in sala_adv["players"] if x["is_bot"])
@@ -1696,6 +1701,12 @@ check("adversários: toque marca/desmarca, nada pré-selecionado nem troca escon
       and "selecionados.slice(0, -1)" not in _lobby_js
       and "btnJogar.disabled = !selecionados.length" in _lobby_js
       and "Desmarque um ou aumente a quantidade" in _lobby_js)
+
+_base_css = open("static/css/base.css", encoding="utf-8").read()
+check("mesa: painel/botão azul largura total sem sobra na direita",
+      "#mesa-wrap #btn-iniciar" in _base_css
+      and "width:100%;max-width:100%;margin-left:0;margin-right:0" in _base_css
+      and "#mesa-wrap #mesa-wrap @media" not in _base_css)
 
 print(f"\n{ok} verificações OK")
 
