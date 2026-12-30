@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v44-modo-computador-toggle" in sw.data
+      sw.status_code == 200 and b"poker-v45-admin-largura-total" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1023,11 +1023,21 @@ check("Versão para Computador em Configurações + voltar flutuante, header fix
       and ".topo{position:sticky" in css.replace(" ", "")
       and ".instalar-flutuante{position:fixed" in css.replace(" ", ""))
 check("modo computador troca viewport p/ width=1280 e lembra no aparelho",
-      'VIEWPORT_COMPUTADOR = "width=1280"' in js_comum
+      'VIEWPORT_COMPUTADOR = "width=1280, user-scalable=yes"' in js_comum
       and 'VIEWPORT_CELULAR = "width=device-width, initial-scale=1.0"' in js_comum
       and "poker-modo-tela" in js_comum
       and "Voltar para Versão Celular" in js_comum
       and "alternarModoComputador" in js_comum)
+_css_admin = pathlib.Path("static/css/admin.css").read_text(encoding="utf-8")
+check("modo computador igual nativo Chrome: overflow livre, pinça/rolagem soltas",
+      "html.modo-computador,html.modo-computador body{" in css
+      and "overflow:visible;overscroll-behavior:auto;touch-action:auto"
+      in css.replace(" ", "")
+      and "html.modo-computador body *{touch-action:auto}" in css)
+check("admin largura total: sidebar+centro+chat preenchendo, tabela larga",
+      "grid-template-columns:220px minmax(0,1fr) 300px" in _css_admin
+      and "table-layout:fixed" in _css_admin
+      and ".adm-sidebar,.adm-chat{align-self:start}" in _css_admin)
 check("compra sem zoom sozinho: toque duplo desligado e campos >=16px",
       "touch-action:manipulation" in css.replace(" ", "")
       and "font-size:max(16px,1rem)" in css.replace(" ", "")
@@ -1040,7 +1050,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v44-modo-computador-toggle" in sw.get_data(as_text=True))
+      and "poker-v45-admin-largura-total" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2281,7 +2291,7 @@ check("modo computador sem bloqueio: entra também no admin pelo celular",
       and "btn-voltar-celular-flutuante" in _base_html)
 check("admin desktop usa largura toda, sem teto de 1600px",
       "max-width:1600px" not in _admin_css
-      and "grid-template-columns:230px minmax(0,1fr) 320px" in _admin_css)
+      and "grid-template-columns:220px minmax(0,1fr) 300px" in _admin_css)
 check("admin celular sem modo computador continua empilhado (1 coluna)",
       "@media (max-width:720px)" in _admin_css
       and ".adm-corpo{grid-template-columns:minmax(0,1fr)" in _admin_css)
