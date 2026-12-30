@@ -5,6 +5,22 @@
    menu; comprar saldo mora na Carteira; instalar mora no
    topo (com X). #}
 {% block titulo %}Início — Poker{% endblock %}
+{% block css_extra %}
+{# CSS crítico da grade NA PÁGINA (30/12/2026, quinta correção):
+   não depende do base.css em cache no aparelho. Linhas auto,
+   cards colados com gap de 8px, sem buraco entre linhas. #}
+{% raw %}<style id="css-grade-adversarios-inline">
+#painel-adversarios{height:auto!important;min-height:0!important}
+#adv-grade{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+grid-template-rows:none!important;grid-auto-rows:auto!important;
+align-content:start!important;align-items:start!important;
+gap:8px!important;height:auto!important;max-height:340px!important;
+overflow-y:auto!important}
+#adv-grade>.adv-card{align-self:start!important;height:auto!important;
+min-height:0!important;margin:0!important}
+@media(min-width:760px){#adv-grade{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+</style>{% endraw %}
+{% endblock %}
 {% block conteudo %}
 <section class="hero">
   <div class="hero-fichas" aria-hidden="true"><span>♠</span><span>♥</span><span>♦</span><span>♣</span></div>
@@ -49,7 +65,7 @@
         </div>
       </div>
       <p class="adv-dica" id="adv-dica">Toque em até 5 adversários pra escolher quem entra.</p>
-      <div class="adv-grade" id="adv-grade">
+      <div class="adv-grade" id="adv-grade" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto;align-content:start;align-items:start;gap:8px;height:auto;max-height:340px;overflow-y:auto">
         {% for a in adversarios %}
         <button type="button" class="adv-card" data-nome="{{ a.nome }}" data-img="{{ a.img }}"
                 aria-pressed="false">
