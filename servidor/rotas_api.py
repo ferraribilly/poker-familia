@@ -448,7 +448,7 @@ def _itens_da_compra(dados):
     """Lê os pacotes de saldo escolhidos e monta o detalhe.
 
     Aceita {"itens": {"saldo-10": 2}}, lista de {id, quantidade}
-    ou {"valor_centavos": 3550} (valor digitado, mínimo R$ 3,00).
+    ou {"valor_centavos": 3550} (valor digitado, mínimo R$ 0,50).
     Devolve (itens, total_centavos, total_saldo_centavos, erro):
     paga X, recebe X de saldo. Compra vazia é recusada.
     """
@@ -459,7 +459,7 @@ def _itens_da_compra(dados):
         if isinstance(valor, bool) or not isinstance(valor, int):
             return None, 0, 0, "Digite um valor válido para comprar."
         if valor < COMPRA_MINIMA_CENTAVOS:
-            return None, 0, 0, "Valor mínimo de compra: R$ 3,00."
+            return None, 0, 0, "Valor mínimo de compra: R$ 0,50."
         if valor > COMPRA_MAXIMA_CENTAVOS:
             return None, 0, 0, "Valor máximo de compra: R$ 100.000,00."
         formatado = carteira.fmt_brl(valor)
