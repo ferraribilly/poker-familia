@@ -559,13 +559,22 @@ function somCurto(freq = 880) {
    modo computador a página só fica mais larga/alta em pixels
    de layout, e a rolagem da vez continua calculando normal. */
 const CHAVE_MODO_TELA = "poker-modo-tela";
+const CHAVE_MODO_TELA_ADMIN = "poker-admin-modo-tela";
+const ehTelaAdmin = () => location.pathname === "/admin"
+  || location.pathname.startsWith("/admin/");
 const VIEWPORT_CELULAR = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
 const VIEWPORT_COMPUTADOR = "width=1280, user-scalable=yes";
 
 function modoComputadorAtivo() {
   /* Padrão é celular SEM zoom; computador (com zoom) só se a
      pessoa escolheu no botão (correção 29/12/2026). */
-  try { return localStorage.getItem(CHAVE_MODO_TELA) === "computador"; }
+  try {
+    /* Admin abre em modo computador ativado por padrão; celular
+       no admin só se ele escolheu Voltar no próprio admin. */
+    if (ehTelaAdmin())
+      return localStorage.getItem(CHAVE_MODO_TELA_ADMIN) !== "celular";
+    return localStorage.getItem(CHAVE_MODO_TELA) === "computador";
+  }
   catch { return document.documentElement.classList.contains("modo-computador"); }
 }
 
@@ -594,7 +603,10 @@ function aplicarModoTela(modo) {
 /* Clique do botão: alterna, guarda a escolha e avisa. */
 function alternarModoComputador() {
   const novoModo = modoComputadorAtivo() ? "celular" : "computador";
-  try { localStorage.setItem(CHAVE_MODO_TELA, novoModo); } catch { /* segue sem guardar */ }
+  try {
+    localStorage.setItem(
+      ehTelaAdmin() ? CHAVE_MODO_TELA_ADMIN : CHAVE_MODO_TELA, novoModo);
+  } catch { /* segue sem guardar */ }
   aplicarModoTela(novoModo);
   toast(novoModo === "computador"
     ? "Versão para computador ligada. Dê zoom com os dedos para aproximar."
