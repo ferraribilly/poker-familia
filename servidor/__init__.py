@@ -32,4 +32,14 @@ def criar_app():
     # Salas/mesas salvas no banco voltam na subida e são salvas a
     # cada mudança: deploy/reinício não apaga mais as salas.
     salas_salvas.registrar(app)
+
+    @app.after_request
+    def sem_cache_velho(resp):
+        # HTML/JS/CSS sempre revalidam: deploy novo aparece no
+        # aparelho sem ficar preso no cache (correção 29/12/2026).
+        tipo = resp.content_type or ""
+        if any(t in tipo for t in ("text/html", "javascript", "text/css")):
+            resp.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return resp
+
     return app
