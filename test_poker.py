@@ -18,6 +18,8 @@ import tempfile
 
 # Modo demonstração: arquivo temporário, sem MONGO_URI.
 os.environ.pop("MONGO_URI", None)
+# Render tem segredo p/ cifrar (senha admin/MONGO_URI): idem aqui.
+os.environ.setdefault("POKER_SENHA_ADMIN", "senha-teste-local-admin")
 os.environ["POKER_DATA_FILE"] = os.path.join(tempfile.mkdtemp(), "contas.json")
 
 from servidor import admin as admin_mod
@@ -878,7 +880,8 @@ check("compra salva nome/telefone e CPF só mascarado p/ próxima",
                        "cpf_mascarado": "***.***.***-25",
                        "telefone": "(16) 99999-8888",
                        "telefone_mascarado": "(16) *****-8888",
-                       "salvo": True}
+                       "salvo": True, "cpf_salvo": True}
+      and "cpf_cifrado" not in str(dados_salvos)
       and "52998224725" not in open(os.environ["POKER_DATA_FILE"],
                                     encoding="utf-8").read())
 html_salvos = abastece_cli.get("/carteira").get_data(as_text=True)
@@ -928,7 +931,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v63-botao-pagar-mp" in sw.data
+      sw.status_code == 200 and b"poker-v64-cpf-cifrado" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1064,7 +1067,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v63-botao-pagar-mp" in sw.get_data(as_text=True))
+      and "poker-v64-cpf-cifrado" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1937,6 +1940,38 @@ resp_cartao_ok = mp_cli.post("/api/loja/comprar", json={
                      "payer": {"email": "mp@familia.com"}}}).get_json()
 check("MP teste: cartão approved credita na hora (consultando)",
       resp_cartao_ok["ok"] and resp_cartao_ok["saldo"] == 5000)
+# CPF salvo cifrado: próxima compra só com a máscara, sem redigitar.
+_mp_estado["status"] = "pending"
+resp_mascara = mp_cli.post("/api/loja/comprar", json={
+    "nome": DADOS_COMPRA["nome"], "cpf": "***.***.***-25",
+    "telefone": DADOS_COMPRA["telefone"], "valor_centavos": 1000,
+    "pagamento_mp": {"payment_method_id": "pix",
+                     "payer": {"email": "mp@familia.com"}}})
+check("MP teste: CPF na máscara usa o salvo cifrado, sem redigitar",
+      resp_mascara.status_code == 200
+      and _mp_criados[-1]["corpo"]["payer"]["identification"]["number"]
+          == "52998224725"
+      and "52998224725" not in resp_mascara.get_data(as_text=True)
+      and "cpf_cifrado" not in resp_mascara.get_data(as_text=True))
+# Migração: conta antiga só com máscara pede o inteiro uma vez.
+mig_cli = app.test_client()
+mig_cli.post("/api/conta/registrar", json={
+    "nome": "Migra Teste", "usuario": "migra@familia.com",
+    "senha": "segredo123", "avatar": "avatar-05"})
+from servidor import banco as _banco_mod, carteira as _cart_mod
+_conta_mig = _banco_mod.get_banco().buscar_conta("migra@familia.com")
+_cart_mig = _cart_mod.garantir_carteira(_conta_mig)
+_cart_mig["dados_compra"] = {"nome": "Migra Teste",
+    "cpf_mascarado": "***.***.***-25", "telefone": "16999998888"}
+_cart_mod._salvar(_cart_mig, _conta_mig)
+resp_mig = mig_cli.post("/api/loja/comprar", json={
+    "nome": "Migra Teste", "cpf": "***.***.***-25",
+    "telefone": "(16) 99999-8888", "valor_centavos": 1000,
+    "pagamento_mp": {"payment_method_id": "pix",
+                     "payer": {"email": "migra@familia.com"}}})
+check("MP teste: máscara antiga sem cifrado pede inteiro uma vez",
+      resp_mig.status_code == 400
+      and "uma única vez" in resp_mig.get_json()["error"])
 # Configuração no admin + saldo em tempo real do jogador.
 adm_cfg = app.test_client()
 check("admin configuração: sem login retorna 401",
