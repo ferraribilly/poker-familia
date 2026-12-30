@@ -196,22 +196,17 @@ function abrirConfirmacao(escolha) {
   // credita o saldo duas vezes.
   chaveConfirmacao = "compra-" + Date.now().toString(36) + "-"
     + Math.random().toString(36).slice(2, 10);
-  document.getElementById("modal-titulo").textContent =
-    "Comprar saldo";
-  const linhas = escolha.itens.map((i) =>
-    `<div><small>${i.nome}</small>`
-    + `<strong>${fmtBRL(i.quantidade * i.precoCentavos)}</strong>`
-    + `<span>saldo que entra</span></div>`).join("");
-  document.getElementById("modal-resumo").innerHTML = linhas + `
-    <div><small>Saldo que entra</small><strong>${fmtBRL(escolha.totalFichas)}</strong></div>
-    <div><small>${window.MP_ATIVO ? "Mercado Pago (teste)" : "Pagamento simulado"}</small><strong>${fmtBRL(escolha.totalCentavos)}</strong></div>
-    <div><small>Seu saldo depois</small>
-      <strong>${fmtBRL(Number(window.CONTA?.perfil?.saldo || 0) + escolha.totalFichas)}</strong></div>`;
+  document.getElementById("modal-titulo").textContent = "Finalizar compra";
+  const saldoAtual = Number(window.CONTA?.perfil?.saldo || 0);
+  document.getElementById("modal-resumo").innerHTML = `
+    <div class="checkout-linha checkout-total"><span>Saldo que entra</span><strong>${fmtBRL(escolha.totalCentavos)}</strong></div>
+    <div class="checkout-linha"><span>Saldo atual</span><strong>${fmtBRL(saldoAtual)}</strong></div>
+    <div class="checkout-linha checkout-depois"><span>Saldo após pagamento</span><strong>${fmtBRL(saldoAtual + escolha.totalCentavos)}</strong></div>`;
   document.getElementById("modal-sucesso").classList.add("oculto");
   document.getElementById("modal-erro").textContent = "";
   const confirmar = document.getElementById("modal-confirmar");
   confirmar.disabled = false;
-  confirmar.textContent = "Gerar pagamento e comprar";
+  confirmar.textContent = `Pagar ${fmtBRL(escolha.totalCentavos)}`;
   document.getElementById("mp-pix-copiar")
     ?.addEventListener("click", async () => {
       const campo = document.getElementById("mp-pix-copia");
@@ -220,7 +215,14 @@ function abrirConfirmacao(escolha) {
       document.getElementById("mp-pix-status").textContent =
         "Código Pix de teste copiado. Pague e aguarde aprovar.";
     });
-  document.getElementById("modal-cancelar").textContent = "Cancelar";
+  document.querySelectorAll("[data-metodo-simulado]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-metodo-simulado]").forEach((b) => {
+        b.classList.toggle("ativo", b === btn);
+        b.setAttribute("aria-checked", b === btn ? "true" : "false");
+      });
+    }));
+  document.getElementById("modal-cancelar").textContent = "Voltar";
   preencherDadosCompraSalvos();   // próxima compra já preenchida
   // Tira o foco do campo/botão antes de abrir: sem foco, o
   // navegador não dá zoom nem rola a tela sozinho. O card abre
@@ -361,7 +363,7 @@ async function confirmarCompra(formDataMP = null) {
   const erroModal = document.getElementById("modal-erro");
   confirmar.disabled = true;
   cancelar.disabled = true;
-  confirmar.textContent = "Gerando pagamento…";
+  confirmar.textContent = "Processando pagamento…";
   erroModal.textContent = "";
   try {
     let mesa = {};
@@ -397,7 +399,7 @@ async function confirmarCompra(formDataMP = null) {
       else erroModal.textContent = dados.mensagem
         || "Pagamento de teste não aprovado.";
       confirmar.disabled = false;
-      confirmar.textContent = "Gerar pagamento e comprar";
+      confirmar.textContent = `Pagar ${fmtBRL(compraPendente.totalCentavos)}`;
       return dados;
     }
     compraConcluida(dados);
@@ -407,7 +409,7 @@ async function confirmarCompra(formDataMP = null) {
     // escolha não se perde e nenhum saldo foi creditado.
     erroModal.textContent = err.message;
     confirmar.disabled = false;
-    confirmar.textContent = "Gerar pagamento e comprar";
+    confirmar.textContent = `Pagar ${fmtBRL(compraPendente.totalCentavos)}`;
   } finally {
     comprando = false;
     cancelar.disabled = false;
