@@ -3,10 +3,10 @@
    da Família como aplicativo instalável. Guarda só a "casca" pública
    (abertura, login, registro, CSS, JS e ícones); o jogo em tempo real
    (/api/) sempre vem da rede, nunca do cache. */
-const CACHE = "poker-v52-audio-timer-travado";
+const CACHE = "poker-v53-sem-zoom-mobile";
 const CASCA = ["/", "/login", "/registro", "/manifest.json",
-  "/static/css/base.css?v=20261228-loading-simples",
-  "/static/js/comum.js?v=20261229-computador-padrao-mesa-inativa",
+  "/static/css/base.css?v=20261229-sem-zoom-mobile",
+  "/static/js/comum.js?v=20261229-sem-zoom-mobile",
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
   "/static/icons/icon-maskable-192.png",
   "/static/icons/icon-maskable-512.png",
@@ -25,8 +25,11 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.pathname.startsWith("/api/") || e.request.method !== "GET") return;
+  /* Rede primeiro SEM cache HTTP (no-store): HTML/JS/CSS novos
+     chegam na hora após o deploy, sem o aparelho segurar a
+     versão velha. O cache do SW é só reserva offline. */
   e.respondWith(
-    fetch(e.request).then((resp) => {
+    fetch(e.request, { cache: "no-store" }).then((resp) => {
       const copia = resp.clone();
       caches.open(CACHE).then((c) => c.put(e.request, copia));
       return resp;
