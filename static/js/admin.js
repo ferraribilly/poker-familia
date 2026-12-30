@@ -117,19 +117,26 @@ if (caixaJogadores) {
       ${(() => { const cl = configuracao?.cloudinary; if (!cl) return "";
         const vars = (cl.variaveis || []).map((v) => `
           <div class="admin-config-linha"><code>${escapar(v.nome)}</code>
-            <span class="admin-estado ${v.configurada ? "verde" : "vermelho"}">
-              ${v.configurada ? "Configurada" : "Faltando"}${v.fonte ? " · " + escapar(v.fonte) : ""}</span></div>`).join("");
+            <span class="admin-estado ${v.configurada || v.opcional ? "verde" : "vermelho"}">
+              ${v.configurada ? "Configurada" : v.opcional ? "Opcional" : "Faltando"}${v.fonte ? " · " + escapar(v.fonte) : ""}</span></div>`).join("");
         return `<div class="admin-config-mp">
           <div class="admin-config-linha"><strong>Cloudinary (áudio do chat)</strong>
             <span class="admin-estado ${cl.ativo ? "verde" : "vermelho"}">${escapar(cl.modo_rotulo || "")}</span></div>
           ${vars}
-          <p class="texto">${cl.ativo
+          <p class="texto"><strong>${escapar(cl.caminho_rotulo || "")}</strong></p>
+          <p class="texto">Caminho principal no Render:
+            <code>CLOUDINARY_CLOUD_NAME</code> +
+            <code>CLOUDINARY_API_KEY</code> +
+            <code>CLOUDINARY_API_SECRET</code> — <strong>sem preset</strong>.
+            <code>CLOUDINARY_UPLOAD_PRESET</code> é opcional e é só o
+            nome de um preset unsigned; não é API Key nem API Secret.
+            ${cl.ativo
             ? "Mensagem de áudio da mesa ligada, subindo pro Cloudinary."
             : "Sem Cloudinary, o chat fica só em texto (aviso discreto no botão de áudio)."}
             Os valores nunca aparecem aqui.</p>
           <label>Colar credenciais do Cloudinary
             <textarea id="admin-cloud-texto" rows="4" autocomplete="off" spellcheck="false"
-              placeholder="cloud_name=... upload_preset=... (ou api_key=... api_secret=...)"></textarea></label>
+              placeholder="cloud_name=... api_key=... api_secret=... (preset opcional)"></textarea></label>
           <div class="admin-config-mp-acoes">
             <button class="btn-mini dourado" type="button" id="btn-admin-cloud-salvar">Salvar credenciais</button>
             <label class="btn-mini admin-mp-upload">Enviar .txt
