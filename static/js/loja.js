@@ -106,7 +106,13 @@ function preencherDadosCompraSalvos(forcar = false) {
     }
   });
   const aviso = document.getElementById("dados-salvos-aviso");
-  if (aviso) aviso.classList.remove("oculto");
+  if (aviso) {
+    aviso.textContent = dados.cpf_salvo
+      ? "✓ Dados salvos na sua conta — pode editar."
+      : "Digite o CPF inteiro uma única vez para ficar salvo; "
+        + "nas próximas compras não precisa digitar de novo.";
+    aviso.classList.remove("oculto");
+  }
 }
 
 function atualizarPainelCompra() {
