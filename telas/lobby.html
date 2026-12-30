@@ -48,7 +48,7 @@
           {% endfor %}
         </div>
       </div>
-      <p class="adv-dica" id="adv-dica">Toque nos adversários para trocar quem entra na mesa.</p>
+      <p class="adv-dica" id="adv-dica">Toque nos adversários pra escolher quem entra na mesa.</p>
       <div class="adv-grade" id="adv-grade">
         {% for a in adversarios %}
         <button type="button" class="adv-card" data-nome="{{ a.nome }}"
@@ -89,4 +89,4 @@
   <button type="button" class="atalho atalho-unico" id="btn-bonus"><svg class="icone grande" aria-hidden="true"><use href="#i-gift"></use></svg><strong>Bônus do dia</strong><small>+R$ 2,00 de saldo</small></button>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/lobby.js?v=20261229-casa-convidar"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/lobby.js?v=20261229-selecao-adversarios"></script>{% endblock %}
