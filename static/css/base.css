@@ -2597,3 +2597,14 @@ html.modo-computador .btn-voltar-celular-flutuante{
   align-items:center;gap:8px;padding:12px 18px;border-radius:999px;
   border:1px solid #f5c542;background:#141a2e;color:#f5c542;
   font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.45);cursor:pointer}
+
+/* Modo computador igual ao nativo do Chrome (três pontinhos >
+   Versão para computador): viewport desktop com pinça, zoom e
+   rolagem livres. Nada de overflow preso em html/body: o
+   overflow-x:auto criava uma rolagem dentro da página que
+   travava o pan e quebrava o sticky (sidebar/chat do admin
+   sumiam ao rolar, laterais peladas). Aqui overflow volta ao
+   normal do navegador e o sticky volta a funcionar. */
+html.modo-computador,html.modo-computador body{
+  overflow:visible;overscroll-behavior:auto;touch-action:auto}
+html.modo-computador body *{touch-action:auto}
