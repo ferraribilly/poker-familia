@@ -3,10 +3,10 @@
    da Família como aplicativo instalável. Guarda só a "casca" pública
    (abertura, login, registro, CSS, JS e ícones); o jogo em tempo real
    (/api/) sempre vem da rede, nunca do cache. */
-const CACHE = "poker-v43-admin-computador";
+const CACHE = "poker-v44-modo-computador-toggle";
 const CASCA = ["/", "/login", "/registro", "/manifest.json",
   "/static/css/base.css?v=20261228-loading-simples",
-  "/static/js/comum.js?v=20261229-admin-computador",
+  "/static/js/comum.js?v=20261229-modo-computador-toggle",
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
   "/static/icons/icon-maskable-192.png",
   "/static/icons/icon-maskable-512.png",
