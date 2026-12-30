@@ -2187,10 +2187,6 @@ body.sem-animacao #animacoes-mesa{display:none}
 .instalar-inseguro{background:#5a1414;border:1px solid #e05252;border-radius:10px;padding:10px}
 
 /* Escolha com a casa / só jogadores (lobby e mesa) */
-.escolha-casa{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
-.escolha-casa button{background:rgba(255,255,255,.06);color:inherit;border:2px solid rgba(255,255,255,.25);border-radius:12px;padding:10px 6px;font-weight:800;cursor:pointer}
-.escolha-casa button small{display:block;font-weight:600;opacity:.8;margin-top:2px}
-.escolha-casa button.ativo{border-color:#f2c14e;background:rgba(242,193,78,.18)}
 .modo-mesa{font-weight:800}
 
 /* Card de convite: mesa só de jogadores aguardando gente */
@@ -2338,9 +2334,7 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
 #mesa-wrap .fichas-grade .fichas-total{grid-column:auto}
 #mesa-wrap .fichas-grade small{font-size:.72rem;line-height:1.2;min-height:0;white-space:nowrap}
 #mesa-wrap .fichas-grade strong{font-size:1.08rem;line-height:1.25;white-space:nowrap}
-#mesa-wrap .escolha-casa{width:100%;box-sizing:border-box}
-#mesa-wrap .escolha-casa button{min-width:0}
-@media(max-width:760px) and (orientation:portrait),
+#mesa-wrap #mesa-wrap @media(max-width:760px) and (orientation:portrait),
        (orientation:landscape) and (max-height:520px) and (max-width:1024px){
   html:not(.modo-computador) #mesa-wrap .painel-fichas,
   html:not(.modo-computador) #mesa-wrap .controles{
