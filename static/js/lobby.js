@@ -18,19 +18,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const painelAdv = document.getElementById("painel-adversarios");
   const btnCasa = document.getElementById("btn-contra-casa");
   const cards = [...document.querySelectorAll(".adv-card")];
+  // quantidade = máximo de adversários; quem entra é só quem ele tocar.
+  // Nada pré-selecionado por conta própria: tocou marca, tocou de novo desmarca.
   let quantidade = 5;
-  // seleção guardada do aparelho; sem nada, os 5 primeiros
   let selecionados = [];
   try {
     const salvo = JSON.parse(localStorage.getItem("poker-adversarios") || "null");
     if (Array.isArray(salvo)) {
-      selecionados = salvo.filter((n) => cards.some((c) => c.dataset.nome === n));
-      if (selecionados.length) quantidade = Math.min(5, selecionados.length);
+      selecionados = salvo.filter((n) => cards.some((c) => c.dataset.nome === n))
+        .slice(0, 5);
     }
   } catch { /* seleção nova */ }
-  if (!selecionados.length) {
-    selecionados = cards.slice(0, quantidade).map((c) => c.dataset.nome);
-  }
 
   function pintarAdversarios() {
     document.querySelectorAll(".adv-qtd").forEach((b) => {
@@ -43,37 +41,38 @@ document.addEventListener("DOMContentLoaded", () => {
       c.classList.toggle("selecionado", dentro);
       c.setAttribute("aria-pressed", String(dentro));
     });
-    document.getElementById("adv-dica").textContent =
-      `${selecionados.length} de ${quantidade} adversário(s) na mesa. ` +
-      "Toque para trocar quem entra.";
+    document.getElementById("adv-dica").textContent = selecionados.length
+      ? `${selecionados.length} selecionado(s): ${selecionados.join(", ")}. ` +
+        "Toque de novo pra desmarcar."
+      : `Toque em até ${quantidade} adversário(s) pra escolher quem entra.`;
+    const btnJogar = document.getElementById("btn-jogar-casa");
+    btnJogar.disabled = !selecionados.length;
+    btnJogar.style.opacity = selecionados.length ? "" : ".55";
     document.getElementById("btn-jogar-casa-texto").textContent =
-      `Jogar contra ${quantidade} adversário${quantidade > 1 ? "s" : ""}`;
+      selecionados.length
+        ? `Jogar contra ${selecionados.length} adversário${selecionados.length > 1 ? "s" : ""}`
+        : "Selecione os adversários";
     localStorage.setItem("poker-adversarios", JSON.stringify(selecionados));
   }
   document.querySelectorAll(".adv-qtd").forEach((b) =>
     b.addEventListener("click", () => {
       quantidade = Number(b.dataset.qtd);
-      // ajusta a seleção pro tamanho novo mantendo quem já estava
+      // máximo novo: corta o excesso, nunca adiciona ninguém sozinho
       selecionados = selecionados.slice(0, quantidade);
-      for (const c of cards) {
-        if (selecionados.length >= quantidade) break;
-        if (!selecionados.includes(c.dataset.nome)) {
-          selecionados.push(c.dataset.nome);
-        }
-      }
       pintarAdversarios();
     }));
   cards.forEach((c) => c.addEventListener("click", () => {
     const nome = c.dataset.nome;
     if (selecionados.includes(nome)) {
-      if (selecionados.length <= 1) return; // pelo menos 1 adversário
       selecionados = selecionados.filter((n) => n !== nome);
-      quantidade = selecionados.length;
     } else if (selecionados.length < quantidade) {
       selecionados.push(nome);
     } else {
-      // mesa cheia: troca o último selecionado por quem tocou
-      selecionados = [...selecionados.slice(0, -1), nome];
+      // cheio: avisa em vez de trocar alguém escondido
+      pintarAdversarios();
+      document.getElementById("adv-dica").textContent =
+        `Já tem ${quantidade} selecionado(s). Desmarque um ou aumente a quantidade pra colocar ${nome}.`;
+      return;
     }
     pintarAdversarios();
   }));
