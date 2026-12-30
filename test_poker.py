@@ -2047,6 +2047,65 @@ check("Cloudinary: arquivo que não é áudio é recusado",
 check("Cloudinary: apagar salvas desliga sem quebrar MP",
       adm_cfg.post("/api/admin/configuracao/cloudinary/apagar",
                    json={}).status_code == 200 and not _cloud.ativo())
+# Caminho principal: cloud_name + API key + secret, SEM preset.
+# Mesmo com preset preenchido errado, o assinado manda.
+import hashlib as _hashlib
+os.environ.update({
+    "CLOUDINARY_CLOUD_NAME": "minha-nuvem",
+    "CLOUDINARY_API_KEY": "chave-teste",
+    "CLOUDINARY_API_SECRET": "segredo-teste",
+    "CLOUDINARY_UPLOAD_PRESET": "valor-errado-no-preset"})
+_status_assinado = _cloud.status_configuracao()
+_captura_cloud = {}
+class _RespCloud:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def read(self):
+        return (b'{"secure_url":"https://res.cloudinary.com/'
+                b'minha-nuvem/video/upload/audio.webm"}')
+def _urlopen_cloud(req, timeout=0):
+    _captura_cloud["url"] = req.full_url
+    _captura_cloud["corpo"] = req.data
+    return _RespCloud()
+_urlopen_original = _cloud.urllib.request.urlopen
+_cloud.urllib.request.urlopen = _urlopen_cloud
+try:
+    _url_assinada = _cloud.upload_audio(b"audio-falso")
+finally:
+    _cloud.urllib.request.urlopen = _urlopen_original
+_corpo_cloud = _captura_cloud.get("corpo", b"").decode(
+    "utf-8", "replace")
+import re as _re_cloud
+_ts_cloud = _re_cloud.search(
+    r'name="timestamp"\r\n\r\n(\d+)', _corpo_cloud)
+_assinatura_esperada = _hashlib.sha1(
+    (f"folder=poker-audios&timestamp={_ts_cloud.group(1)}"
+     "segredo-teste").encode()).hexdigest() if _ts_cloud else ""
+_admin_js_cloud = open("static/js/admin.js", encoding="utf-8").read()
+check("Cloudinary assinado sem preset: key+secret mandam",
+      _cloud.ativo() and _cloud.caminho() == "assinado"
+      and _status_assinado["caminho"] == "assinado"
+      and "sem preset" in _status_assinado["caminho_rotulo"]
+      and any(v["nome"] == "CLOUDINARY_UPLOAD_PRESET"
+              and v["opcional"]
+              for v in _status_assinado["variaveis"])
+      and _url_assinada.startswith("https://res.cloudinary.com/")
+      and _captura_cloud.get("url") ==
+          "https://api.cloudinary.com/v1_1/minha-nuvem/video/upload"
+      and 'name="api_key"' in _corpo_cloud
+      and "chave-teste" in _corpo_cloud
+      and 'name="signature"' in _corpo_cloud
+      and _assinatura_esperada in _corpo_cloud
+      and 'name="upload_preset"' not in _corpo_cloud
+      and "valor-errado-no-preset" not in _corpo_cloud
+      and "segredo-teste" not in _corpo_cloud
+      and "sem preset" in _admin_js_cloud
+      and "não é API Key nem API Secret" in _admin_js_cloud)
+for _v in ("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_UPLOAD_PRESET",
+           "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"):
+    os.environ.pop(_v, None)
+check("Cloudinary: tirar key+secret volta sem áudio",
+      not _cloud.ativo())
 _css = open("static/css/base.css", encoding="utf-8").read()
 _mesa_js = open("static/js/mesa.js", encoding="utf-8").read()
 check("Pull-to-refresh fora de TODAS as telas, rolagem preservada",
