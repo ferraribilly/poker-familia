@@ -8,28 +8,30 @@ document.addEventListener("DOMContentLoaded", () => {
   const som = document.getElementById("cfg-som");
   const animacao = document.getElementById("cfg-animacao");
   const chat = document.getElementById("cfg-chat");
-  musica.checked = prefs.musica; volume.value = prefs.volume;
+  musica.checked = false; // ambiente sempre inicia desligado volume.value = prefs.volume;
   som.checked = prefs.som; animacao.checked = prefs.animacao;
   chat.checked = prefs.chat;
 
   function salvar() {
-    Prefs.salvar({ musica: musica.checked, volume: Number(volume.value),
-                   som: som.checked, animacao: animacao.checked,
-                   chat: chat.checked });
+    Prefs.salvar({ ...Prefs.ler(), musica: false,
+                   volume: Number(volume.value), som: som.checked,
+                   animacao: animacao.checked, chat: chat.checked,
+                   musicaPadraoDesligado: true });
   }
   musica.addEventListener("change", () => {
     salvar();
-    if (musica.checked) iniciarMusica(); else pararMusica();
+    ligarMusicaAmbiente(musica.checked);
   });
   volume.addEventListener("input", () => {
     salvar();
-    if (musica.checked) iniciarMusica();  // reaplica o volume na hora
+    if (musica.checked) ligarMusicaAmbiente(true);  // reaplica o volume
   });
   som.addEventListener("change", () => {
     salvar();
     // Som geral desligado cala o ambiente na hora; religado, volta
     // se o interruptor da música também estiver ligado.
-    if (som.checked && musica.checked) iniciarMusica(); else pararMusica();
+    if (som.checked && musica.checked) ligarMusicaAmbiente(true);
+    else pararMusica();
   });
   [animacao, chat].forEach((el) => el.addEventListener("change", salvar));
 });

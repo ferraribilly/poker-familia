@@ -390,9 +390,16 @@ function pintarNivel(prefixo) {
 /* ---------- preferências deste aparelho ---------- */
 const Prefs = {
   ler() {
-    try { return { musica: true, volume: 35, som: true, animacao: true,
-                   chat: true, ...JSON.parse(localStorage.getItem("poker-prefs") || "{}") }; }
-    catch { return { musica: true, volume: 35, som: true, animacao: true, chat: true }; }
+    /* Som ambiente inicia DESLIGADO (29/12/2026): padrão false e,
+       uma vez, quem tinha o padrão antigo ligado também começa
+       desligado; só liga no botão flutuante/Configurações. */
+    try {
+      const salvo = JSON.parse(localStorage.getItem("poker-prefs") || "{}");
+      const prefs = { musica: false, volume: 35, som: true, animacao: true,
+                      chat: true, ...salvo };
+      if (!salvo.musicaPadraoDesligado) prefs.musica = false;
+      return prefs;
+    } catch { return { musica: false, volume: 35, som: true, animacao: true, chat: true }; }
   },
   salvar(p) { localStorage.setItem("poker-prefs", JSON.stringify(p)); },
 };
@@ -403,10 +410,11 @@ const Prefs = {
    Navegador costuma bloquear som sem toque: se o play for barrado,
    fica armado para começar no primeiro toque/tecla na mesa. */
 let audioCtx = null, musicaMesa = null, musicaArmada = false;
+let musicaLigadaSessao = false; // sempre inicia desligado
 
 function iniciarMusica() {
   const prefs = Prefs.ler();
-  if (!prefs.musica || !prefs.som) { pararMusica(); return; }
+  if (!musicaLigadaSessao || !prefs.som) { pararMusica(); return; }
   if (!musicaMesa) {
     musicaMesa = new Audio("/static/audio/poker-game-night.mp3");
     musicaMesa.loop = true;
@@ -433,6 +441,97 @@ function iniciarMusica() {
 }
 function pararMusica() {
   if (musicaMesa && !musicaMesa.paused) musicaMesa.pause();
+}
+/* Botão flutuante de som da mesa: toque liga/desliga o ambiente,
+   arrastar com o dedo move (sem disparar o toque) e a posição
+   fica guardada neste aparelho. */
+const CHAVE_POS_SOM = "poker-som-posicao";
+function pintarBotaoSom() {
+  const btn = document.getElementById("btn-som-flutuante");
+  if (!btn) return;
+  const ligado = !!(musicaLigadaSessao && Prefs.ler().som);
+  btn.classList.toggle("ativo", ligado);
+  btn.setAttribute("aria-pressed", ligado ? "true" : "false");
+  btn.setAttribute("aria-label", ligado
+    ? "Desligar som ambiente" : "Ligar som ambiente");
+  btn.title = ligado ? "Som ambiente ligado — toque para desligar, arraste para mover"
+                     : "Som ambiente desligado — toque para ligar, arraste para mover";
+}
+function ligarMusicaAmbiente(ligar) {
+  musicaLigadaSessao = !!ligar;
+  if (musicaLigadaSessao) iniciarMusica(); else pararMusica();
+  pintarBotaoSom();
+}
+function alternarSomAmbiente() {
+  const prefs = Prefs.ler();
+  const ligar = !(musicaLigadaSessao && prefs.som);
+  /* Estado ligado NÃO fica guardado: ao abrir de novo, inicia
+     desligado. Só a posição do botão fica no aparelho. */
+  Prefs.salvar({ ...prefs, musica: false, som: ligar ? true : prefs.som,
+                 musicaPadraoDesligado: true });
+  ligarMusicaAmbiente(ligar);
+}
+function montarBotaoSom() {
+  const btn = document.getElementById("btn-som-flutuante");
+  if (!btn || btn.dataset.pronto) return;
+  btn.dataset.pronto = "1";
+  pintarBotaoSom();
+  const limitar = (x, y) => ({
+    x: Math.min(Math.max(4, x), Math.max(4, innerWidth - btn.offsetWidth - 4)),
+    y: Math.min(Math.max(4, y), Math.max(4, innerHeight - btn.offsetHeight - 4)),
+  });
+  const colocar = (x, y) => {
+    const p = limitar(x, y);
+    btn.style.left = p.x + "px"; btn.style.top = p.y + "px";
+    btn.style.right = "auto"; btn.style.bottom = "auto";
+    return p;
+  };
+  try {
+    const pos = JSON.parse(localStorage.getItem(CHAVE_POS_SOM) || "null");
+    if (pos && isFinite(pos.x) && isFinite(pos.y)) colocar(pos.x, pos.y);
+  } catch { /* posição padrão do CSS */ }
+  let dedo = null, inicio = null, origem = null, arrastou = false, suprimirClique = 0;
+  btn.addEventListener("pointerdown", (e) => {
+    if (dedo !== null) return;
+    dedo = e.pointerId; arrastou = false;
+    inicio = { x: e.clientX, y: e.clientY };
+    const r = btn.getBoundingClientRect();
+    origem = { x: r.left, y: r.top };
+    try { btn.setPointerCapture(e.pointerId); } catch {}
+  });
+  btn.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== dedo || !inicio) return;
+    const dx = e.clientX - inicio.x, dy = e.clientY - inicio.y;
+    if (!arrastou && Math.hypot(dx, dy) < 8) return;
+    arrastou = true;
+    btn.classList.add("arrastando");
+    colocar(origem.x + dx, origem.y + dy);
+    e.preventDefault();
+  });
+  const soltar = (e) => {
+    if (e.pointerId !== dedo) return;
+    dedo = null; inicio = null;
+    btn.classList.remove("arrastando");
+    if (arrastou) {
+      suprimirClique = Date.now();
+      const r = btn.getBoundingClientRect();
+      try { localStorage.setItem(CHAVE_POS_SOM,
+        JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch {}
+    }
+    arrastou = false;
+  };
+  btn.addEventListener("pointerup", soltar);
+  btn.addEventListener("pointercancel", soltar);
+  btn.addEventListener("click", (e) => {
+    if (Date.now() - suprimirClique < 350) { e.preventDefault(); return; }
+    alternarSomAmbiente();
+  });
+  btn.addEventListener("contextmenu", (e) => e.preventDefault());
+  addEventListener("resize", () => {
+    if (!btn.style.left) return;
+    const r = btn.getBoundingClientRect();
+    colocar(r.left, r.top);
+  });
 }
 /* Sons curtinhos do jogo (saldo/carta), também sem voz. */
 function somCurto(freq = 880) {
@@ -762,5 +861,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     window.addEventListener("pagehide", sincronizarBackupLocal);
   }
-  // Som ambiente é só da mesa: mesa.js chama iniciarMusica ao entrar.
+  montarBotaoSom();
+  // Som ambiente é só da mesa e inicia desligado: mesa.js chama
+  // iniciarMusica ao entrar, que só toca se o botão ligou.
 });

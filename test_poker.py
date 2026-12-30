@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v49-mesa-largura-adversarios" in sw.data
+      sw.status_code == 200 and b"poker-v50-som-flutuante" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -961,7 +961,7 @@ check("ambiente antigo fora; MP3 em loop baixo ao entrar na mesa",
       "tocarNota" not in js_comum_som and "NOTAS" not in js_comum_som
       and "/static/audio/poker-game-night.mp3" in js_comum_som
       and "musicaMesa.loop = true" in js_comum_som
-      and "!prefs.musica || !prefs.som" in js_comum_som
+      and "!musicaLigadaSessao || !prefs.som" in js_comum_som
       and "iniciarMusica();" in js_mesa_som)
 
 html_mesa = william.get(f"/mesa/{code}").get_data(as_text=True)
@@ -972,6 +972,11 @@ check("destaque visual SUA VEZ presente", "SUA VEZ" in html_mesa
       and "faixa-sua-vez" in html_mesa and "minha-vez" in js_mesa
       and "assentoMinhaVez" in css)
 check("nenhum código de voz falada", "speechSynthesis" not in js_mesa + js_comum)
+check("som ambiente inicia desligado; botão flutuante arrastável na mesa",
+      "musica: false" in js_comum and "musicaLigadaSessao = false" in js_comum
+      and 'id="btn-som-flutuante"' in html_mesa
+      and "poker-som-posicao" in js_comum and "arrastou" in js_comum
+      and "suprimirClique" in js_comum and ".som-flutuante" in css)
 check("música liga/desliga presente só em Configurações",
       "iniciarMusica" in js_comum and "pararMusica" in js_comum
       and 'id="cfg-musica"' in william.get("/configuracoes").get_data(as_text=True)
@@ -1050,7 +1055,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v49-mesa-largura-adversarios" in sw.get_data(as_text=True))
+      and "poker-v50-som-flutuante" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]

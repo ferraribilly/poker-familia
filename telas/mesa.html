@@ -132,6 +132,11 @@
   {# Live: botão flutuante igual ao de mensagem, acima dele.
      Liga a câmera no lugar da minha foto; quem está na mesa vê.
      Clicar num vídeo aumenta o rosto, clicar de novo volta. #}
+  <button type="button" id="btn-som-flutuante" class="som-flutuante"
+          aria-label="Ligar som ambiente" aria-pressed="false"
+          title="Som ambiente desligado — toque para ligar, arraste para mover">
+    <svg class="icone" aria-hidden="true"><use href="#i-volume"></use></svg>
+  </button>
   <div class="mesa-acoes-flutuantes">
     <button type="button" id="btn-chat-audio" class="audio-flutuante"
             aria-label="Segurar para gravar áudio" aria-pressed="false" title="Segurar para gravar, soltar para enviar (máx. 10s)">
