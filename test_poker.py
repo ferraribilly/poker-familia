@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v52-audio-timer-travado" in sw.data
+      sw.status_code == 200 and b"poker-v53-sem-zoom-mobile" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1017,7 +1017,7 @@ html_mesa = william.get(f"/mesa/{code}").get_data(as_text=True)
 html_cfg = william.get("/configuracoes").get_data(as_text=True)
 check("meta viewport com id p/ alternar celular/computador",
       'id="viewport-meta"' in html_lobby
-      and "width=device-width, initial-scale=1.0" in html_lobby)
+      and "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" in html_lobby)
 check("Versão para Computador em Configurações + voltar flutuante, header fixo e baixar flutuante",
       html_lobby.count("data-modo-tela") == 1
       and html_mesa.count("data-modo-tela") == 1
@@ -1029,7 +1029,7 @@ check("Versão para Computador em Configurações + voltar flutuante, header fix
       and ".instalar-flutuante{position:fixed" in css.replace(" ", ""))
 check("modo computador troca viewport p/ width=1280 e lembra no aparelho",
       'VIEWPORT_COMPUTADOR = "width=1280, user-scalable=yes"' in js_comum
-      and 'VIEWPORT_CELULAR = "width=device-width, initial-scale=1.0"' in js_comum
+      and 'VIEWPORT_CELULAR = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"' in js_comum
       and "poker-modo-tela" in js_comum
       and "Voltar para Versão Celular" in js_comum
       and "alternarModoComputador" in js_comum)
@@ -1052,10 +1052,10 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "restaurarTelaDepoisDaConfirmacao" in js_loja
       and "aplicarModoTela(\"celular\")" in js_loja
       and "aplicarModoTela(\"computador\")" in js_loja
-      and "maximum-scale=" not in js_loja + html_lobby)
+      and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v52-audio-timer-travado" in sw.get_data(as_text=True))
+      and "poker-v53-sem-zoom-mobile" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2330,9 +2330,13 @@ check("admin celular sem modo computador continua empilhado (1 coluna)",
       and ".adm-corpo{grid-template-columns:minmax(0,1fr)" in _admin_css)
 
 # computador por padrão + mesa inativa para de consultar/encerrar
-check("inicia em versão computador por padrão (celular só se escolheu)",
-      'localStorage.getItem("poker-modo-tela") !== "celular"' in _base_html
-      and 'localStorage.getItem(CHAVE_MODO_TELA) !== "celular"' in _comum_js)
+check("mobile sem zoom por padrão (computador só se escolheu)",
+      'localStorage.getItem("poker-modo-tela") === "computador"' in _base_html
+      and 'localStorage.getItem(CHAVE_MODO_TELA) === "computador"' in _comum_js
+      and "maximum-scale=1, user-scalable=no" in _base_html
+      and 'updateViaCache: "none"' in _comum_js
+      and "controllerchange" in _comum_js
+      and "poker-sem-zoom-mobile-v53" in _base_html)
 _mesa_js2 = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
 _admin_js2 = pathlib.Path("static/js/admin.js").read_text(encoding="utf-8")
 check("mesa inativa/fechada para polling (5s parada, escondida/fechada para)",
