@@ -174,3 +174,7 @@ main{max-width:none;margin:0;padding:0}
   .adm-sidebar{max-height:calc(100vh - 78px);overflow-y:auto;
     scrollbar-width:thin}
 }
+.admin-deposito-valores{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}
+.admin-deposito-valores label{display:flex;flex-direction:column;gap:4px;font-size:.85rem}
+.admin-deposito-valores input{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font-size:16px}
+@media (max-width:640px){.admin-deposito-valores{grid-template-columns:repeat(2,1fr)}}
