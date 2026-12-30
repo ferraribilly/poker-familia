@@ -37,7 +37,7 @@
       <form id="form-pagamento" novalidate>
         <label>Nome completo<input id="pag-nome" type="text" autocomplete="name" placeholder="Seu nome e sobrenome"></label>
         <div class="checkout-duas-colunas">
-          <label>CPF<input id="pag-cpf" type="text" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"></label>
+          <label>CPF<input id="pag-cpf" type="text" inputmode="numeric" pattern="[0-9.-]*" autocomplete="off" placeholder="Digite seu CPF inteiro" maxlength="14"></label>
           <label>Telefone com DDD<input id="pag-telefone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(16) 99999-9999" maxlength="15"></label>
         </div>
         <p id="dados-salvos-aviso" class="checkout-aviso oculto">✓ Dados salvos na sua conta — pode editar.</p>
@@ -67,6 +67,7 @@
       <button id="mp-pix-copiar" type="button" class="btn-acao cinza">Copiar código Pix</button>
       <p id="mp-pix-status" class="texto" role="status"></p>
     </div>
+    <p id="mp-expiracao" class="checkout-aviso oculto" role="timer" aria-live="polite"></p>
     {% endif %}
     <div class="modal-botoes checkout-botoes">
       <p id="modal-erro" class="erro" role="alert"></p>
