@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v54-limpar-banco-deposito" in sw.data
+      sw.status_code == 200 and b"poker-v55-audio-fixo-timer" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1055,7 +1055,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v54-limpar-banco-deposito" in sw.get_data(as_text=True))
+      and "poker-v55-audio-fixo-timer" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2258,14 +2258,19 @@ check("Áudio igual WhatsApp: segurar grava, soltar envia, máx. 10s",
       and "touch-action:none" in _css)
 
 _live_js = open("static/js/live.js", encoding="utf-8").read()
-check("Live arrastável; áudio travado gravando com timer 0:10",
+check("Live arrastável; áudio FIXO nunca move, timer sem pegar toque",
       "poker-live-posicao" in _live_js and "suprimirCliqueLive" in _live_js
       and "arrastouLive" in _live_js
-      and "poker-audio-posicao" in _mesa_js
+      and 'localStorage.removeItem("poker-audio-posicao")' in _mesa_js
+      and "colocarBotaoAudio" not in _mesa_js
       and "mostrarTimerAudio" in _mesa_js and "0:10" in _mesa_js
-      and "Travado gravando: mover o dedo não move o botão nem cancela" in _mesa_js
+      and "Fixo sempre: mover o dedo não move o botão nem cancela" in _mesa_js
       and ".live-flutuante.posicionado" in _css
-      and ".audio-flutuante.posicionado" in _css)
+      and ".audio-flutuante.posicionado" not in _css
+      and ".audio-flutuante.arrastando" not in _css
+      and ".audio-flutuante:active{transform:none}" in _css
+      and "pointer-events:none" in _css.split(
+          ".audio-status-flutuante{")[1].split("}")[0])
 
 check("Minhas cartas na frente do centro/pote em todas as ruas",
       "#assentos .assento.eu{z-index:10}" in _css
