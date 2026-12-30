@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v46-computador-padrao-mesa-inativa" in sw.data
+      sw.status_code == 200 and b"poker-v47-sem-botoes-modo-mesa" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1050,7 +1050,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v46-computador-padrao-mesa-inativa" in sw.get_data(as_text=True))
+      and "poker-v47-sem-botoes-modo-mesa" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2319,5 +2319,11 @@ jogo.limpar_mesas_inativas()
 check("mão rolando nunca é cortada pela limpeza de inativas",
       _room_ativa["code"] in jogo.ROOMS)
 jogo.ROOMS.pop(_room_ativa["code"], None)
+
+_mesa_html = pathlib.Path("telas/mesa.html").read_text(encoding="utf-8")
+check("mesa sem botões duplicados Com a casa/Só jogadores (só no início)",
+      "mesa-modo-casa" not in _mesa_html and "mesa-modo-jogadores" not in _mesa_html
+      and "mesa-modo-casa" not in _mesa_js2 and 'id="btn-iniciar"' in _mesa_html
+      and 'id="card-convite"' in _mesa_html)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
