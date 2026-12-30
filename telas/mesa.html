@@ -138,7 +138,7 @@
      Clicar num vídeo aumenta o rosto, clicar de novo volta. #}
   <div class="mesa-acoes-flutuantes">
     <button type="button" id="btn-chat-audio" class="audio-flutuante"
-            aria-label="Gravar áudio" aria-pressed="false" title="Gravar áudio">
+            aria-label="Segurar para gravar áudio" aria-pressed="false" title="Segurar para gravar, soltar para enviar (máx. 10s)">
       <svg class="icone" aria-hidden="true"><use href="#i-mic"></use></svg>
     </button>
     <button id="btn-live-flutuante" class="live-flutuante" type="button"
@@ -174,4 +174,4 @@
   </section>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/mesa.js?v=20261229-chat-teclado"></script><script src="/static/js/live.js?v=20261229-audio-lado-live"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/mesa.js?v=20261229-audio-segurar-10s"></script><script src="/static/js/live.js?v=20261229-audio-lado-live"></script>{% endblock %}
