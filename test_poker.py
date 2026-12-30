@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v47-sem-botoes-modo-mesa" in sw.data
+      sw.status_code == 200 and b"poker-v48-selecao-adversarios" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1050,7 +1050,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v47-sem-botoes-modo-mesa" in sw.get_data(as_text=True))
+      and "poker-v48-selecao-adversarios" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1689,6 +1689,13 @@ check("início: amarelo contra a casa e azul convidar, um debaixo do outro",
       and _lobby_html.index("btn-contra-casa")
           < _lobby_html.index("btn-convidar")
       and 'id="painel-adversarios"' in _lobby_html)
+_lobby_js = open("static/js/lobby.js", encoding="utf-8").read()
+check("adversários: toque marca/desmarca, nada pré-selecionado nem troca escondida",
+      "Nada pré-selecionado" in _lobby_js
+      and "selecionados = cards.slice" not in _lobby_js
+      and "selecionados.slice(0, -1)" not in _lobby_js
+      and "btnJogar.disabled = !selecionados.length" in _lobby_js
+      and "Desmarque um ou aumente a quantidade" in _lobby_js)
 
 print(f"\n{ok} verificações OK")
 
