@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v87-app-standalone" in sw.data
+      sw.status_code == 200 and b"poker-v88-painel-fechado" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1076,7 +1076,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v87-app-standalone" in sw.get_data(as_text=True))
+      and "poker-v88-painel-fechado" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1762,7 +1762,11 @@ check("adversários: pais altura natural inline, dica visível, sem espaço",
       "main,.hero,.botoes-jogar,#painel-adversarios" in _lobby_html
       and "min-height:0!important;max-height:none!important" in _lobby_html
       and "justify-content:flex-start!important" in _lobby_html
-      and "#painel-adversarios{display:block!important" in _lobby_html
+      and "#painel-adversarios:not(.oculto){display:block!important" in _lobby_html
+      and "#painel-adversarios.oculto{display:none!important}" in _lobby_html
+      and 'class="painel-adversarios oculto"' in _lobby_html
+      and "hidden style=" in _lobby_html
+      and "fecharAdversarios();" in _lobby_js
       and 'class="hero" style="display:block;height:auto;min-height:0' in _lobby_html
       and 'id="adv-dica" style="display:block;visibility:visible;opacity:1' in _lobby_html
       and "main,.hero,.botoes-jogar,#painel-adversarios{height:auto;min-height:0" in _base_css)

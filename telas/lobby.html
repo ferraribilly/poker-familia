@@ -19,15 +19,16 @@ align-content:flex-start!important;justify-content:flex-start!important}
 main,.hero{display:block!important}
 .botoes-jogar{display:flex!important;flex-direction:column!important;
 align-items:stretch!important}
-#painel-adversarios{display:block!important;align-self:auto!important;
+#painel-adversarios:not(.oculto){display:block!important;align-self:auto!important;
 flex:0 0 auto!important}
+#painel-adversarios.oculto{display:none!important}
 #painel-adversarios .adv-topo{display:flex!important;
 height:auto!important;min-height:0!important;margin:0!important}
 #painel-adversarios .adv-dica{display:block!important;visibility:visible!important;
 opacity:1!important;height:auto!important;min-height:0!important;
 margin:10px 0!important}
 #adv-grade{margin:0!important}
-#adv-grade>.adv-card{visibility:visible!important;opacity:1!important}
+#adv-grade,#adv-grade>.adv-card,#adv-grade>.adv-card>img,#adv-grade>.adv-card>span{visibility:visible!important;opacity:1!important;animation:none!important;transition:none!important;transform:none!important;filter:none!important;will-change:auto!important;content-visibility:visible!important;contain:none!important}
 /* Painel INTEIRO rola junto com a página (30/12/2026, prints
    rolando: cabeçalho selecionados parado sobre a grade e buraco).
    Nada de sticky/fixed/overlay dentro do painel. */
@@ -52,12 +53,11 @@ max-height:52px!important;flex:0 0 52px!important;object-fit:cover!important}
 #adv-grade>.adv-card>span{display:block!important;height:32px!important;
 min-height:32px!important;max-height:32px!important;line-height:16px!important;
 overflow:hidden!important}
-@media(display-mode:standalone){
-body::before,body::after,.hero::before,.hero::after{display:none!important}
+body::before,body::after,.hero::before,.hero::after{display:none!important;animation:none!important}
 .hero{overflow:visible!important;isolation:auto!important}
 #painel-adversarios,#adv-grade,#adv-grade>.adv-card{animation:none!important;
 transition:none!important;transform:none!important;will-change:auto!important;
-content-visibility:visible!important;contain:none!important}}
+content-visibility:visible!important;contain:none!important;opacity:1!important;visibility:visible!important}
 @media(min-width:760px){#adv-grade>.adv-card{
 flex-basis:calc(25% - 6px)!important;width:calc(25% - 6px)!important;
 max-width:calc(25% - 6px)!important}}
@@ -96,7 +96,7 @@ max-width:calc(25% - 6px)!important}}
       <svg class="icone" aria-hidden="true"><use href="#i-play"></use></svg>
       Jogar contra a casa<small>selecione seus adversários</small></button>
     <section id="painel-adversarios" class="painel-adversarios oculto"
-             aria-label="Selecionar adversários da casa" style="display:block;height:auto;min-height:0;max-height:none;flex:0 0 auto;align-self:auto;align-content:flex-start;justify-content:flex-start">
+             aria-label="Selecionar adversários da casa" hidden style="height:auto;min-height:0;max-height:none;flex:0 0 auto;align-self:auto;align-content:flex-start;justify-content:flex-start">
       <div class="adv-topo" style="height:auto;min-height:0;margin:0">
         <strong>Adversários selecionados</strong>
         <div class="adv-selecionados" id="adv-selecionados" role="group"
@@ -147,4 +147,4 @@ max-width:calc(25% - 6px)!important}}
   <button type="button" class="atalho atalho-unico" id="btn-bonus"><svg class="icone grande" aria-hidden="true"><use href="#i-gift"></use></svg><strong>Bônus do dia</strong><small>+R$ 2,00 de saldo</small></button>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/lobby.js?v=20261230-app-standalone"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/lobby.js?v=20261230-painel-fechado"></script>{% endblock %}

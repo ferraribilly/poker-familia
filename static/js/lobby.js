@@ -85,11 +85,22 @@ document.addEventListener("DOMContentLoaded", () => {
   }));
   pintarAdversarios();
 
+  const fecharAdversarios = () => {
+    painelAdv.classList.add("oculto");
+    painelAdv.hidden = true;
+    btnCasa?.setAttribute("aria-expanded", "false");
+  };
+  fecharAdversarios();
   btnCasa?.addEventListener("click", () => {
     const abrir = painelAdv.classList.contains("oculto");
     painelAdv.classList.toggle("oculto", !abrir);
+    painelAdv.hidden = !abrir;
     btnCasa.setAttribute("aria-expanded", String(abrir));
-    if (abrir) painelAdv.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (abrir) {
+      document.getElementById("painel-convite")?.classList.add("oculto");
+      document.getElementById("btn-convidar")?.setAttribute("aria-expanded", "false");
+      painelAdv.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   });
   document.getElementById("btn-jogar-casa")?.addEventListener("click",
     tentar(async () => {
@@ -104,6 +115,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnConvidar = document.getElementById("btn-convidar");
   let convite = null; // {code, player_id}
   btnConvidar?.addEventListener("click", tentar(async () => {
+    fecharAdversarios();
     if (!convite) {
       convite = await apiPost("/api/criar-sala", { com_casa: false });
       guardarMesa(convite);
