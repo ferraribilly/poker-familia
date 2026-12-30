@@ -5,7 +5,7 @@
    (/api/) sempre vem da rede, nunca do cache. */
 const CACHE = "poker-v66-cpf-banco-campo";
 const CASCA = ["/", "/login", "/registro", "/manifest.json",
-  "/static/css/base.css?v=20261230-botao-pagar-mp",
+  "/static/css/base.css?v=20261230-expiracao-15min",
   "/static/js/comum.js?v=20261230-admin-computador",
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
   "/static/icons/icon-maskable-192.png",
