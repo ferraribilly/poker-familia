@@ -934,13 +934,18 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v90-bordas-cartas" in sw.data
+      sw.status_code == 200 and b"poker-v91-cartas-adversario" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
 check("toque nas minhas cartas amplia e volta (classe preservada)",
       "minhasCartasAmpliadas" in _mesa_js and "ampliadas" in _mesa_js
       and "alternarMinhasCartas" in _mesa_js)
+check("toque nas cartas viradas do adversário amplia e volta",
+      "cartasAdversarioAmpliadasId" in _mesa_js
+      and "mini-cartas.viradas" in _mesa_js
+      and 'p.cards.some((c) => c !== "back")' in _mesa_js
+      and "cartas-adversario-ampliadas" in _mesa_js)
 check("rua abre na hora: polling 450ms só mão ativa + conferência após ação",
       "ativa ? 450 : 5000" in _mesa_js
       and "conferirRuaJa" in _mesa_js)
@@ -1076,7 +1081,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v90-bordas-cartas" in sw.get_data(as_text=True))
+      and "poker-v91-cartas-adversario" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]

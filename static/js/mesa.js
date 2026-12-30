@@ -22,6 +22,7 @@ let totalChatConhecido = null;
 let audiosConhecidos = null; // ids já vistos: push só de áudio NOVO
 let audioParaTocar = null; // veio do toque na notificação
 let minhasCartasAmpliadas = false;
+let cartasAdversarioAmpliadasId = null; // id do adversário ampliado
 let atualizandoEstado = false;
 let mesaFechada = false;       // sala acabou: para de consultar na hora
 let timerEstado = null;        // polling adaptativo (ver agendarAtualizacao)
@@ -184,6 +185,29 @@ const DENOMINACOES = [
   { valor: 100, rotulo: "R$ 1", cor: "#c0392b", borda: "#ffffff", texto: "#ffffff" },
   { valor: 50, rotulo: "R$ 0,50", cor: "#f8fafc", borda: "#c0392b", texto: "#1e293b" },
 ];
+/* Cartas viradas do adversário ampliadas: camada no centro da
+   tela (igual ao vídeo ampliado), toque em qualquer lugar volta. */
+function fecharCartasAdversario() {
+  document.getElementById("cartas-adversario-ampliadas")?.remove();
+}
+function abrirCartasAdversario(mini, nome) {
+  fecharCartasAdversario();
+  const camada = document.createElement("div");
+  camada.id = "cartas-adversario-ampliadas";
+  camada.setAttribute("role", "button");
+  camada.setAttribute("aria-label",
+    "Cartas de " + nome + " ampliadas, toque para voltar");
+  camada.innerHTML = `<div class="cartas-ampliadas-caixa">${mini.innerHTML}</div>`
+    + `<span>${escapar(nome)}</span><small>Toque para voltar</small>`;
+  camada.addEventListener("click", () => {
+    cartasAdversarioAmpliadasId = null;
+    fecharCartasAdversario();
+    document.querySelectorAll(".mini-cartas.viradas")
+      .forEach((el) => el.setAttribute("aria-pressed", "false"));
+  });
+  document.body.appendChild(camada);
+}
+
 function desenharDenominacoes(pilha) {
   const caixa = document.getElementById("pilha-denominacoes");
   if (!caixa) return;
@@ -352,6 +376,12 @@ function voar(classe, de, para, atrasoMs, duracaoMs = 620) {
 }
 function posicaoDoAssento(estado, indice) {
   const jogadores = estado.players;
+  if (cartasAdversarioAmpliadasId
+      && !jogadores.some((p) => p.id === cartasAdversarioAmpliadasId
+        && !p.mine && p.cards.some((c) => c !== "back"))) {
+    cartasAdversarioAmpliadasId = null;
+    fecharCartasAdversario();
+  }
   const meuIndice = Math.max(0, jogadores.findIndex((p) => p.mine));
   const slot = (indice - meuIndice + jogadores.length) % jogadores.length;
   return POSICOES[slot] || POSICOES[indice % POSICOES.length];
@@ -489,8 +519,12 @@ function desenhar(estado) {
     const losango = p.bet > 0
       ? `<span class="aposta-losango" title="Apostou ${fmtBRL(p.bet)} nesta rodada">
            <span>${fmtCurto(p.bet)}</span></span>` : "";
+    // Cartas do adversário VIRADAS pra cima (showdown): toque
+    // amplia igual às minhas pra conferir; toque de novo volta.
+    const viradas = !p.mine && p.cards.some((c) => c !== "back");
+    const advAmpliadas = viradas && cartasAdversarioAmpliadasId === p.id;
     const cartas = p.cards.length
-      ? `<div class="cartas ${p.mine ? "cartas-heroi" + (minhasCartasAmpliadas ? " ampliadas" : "") : "mini-cartas"}"${p.mine ? ' role="button" tabindex="0" aria-pressed="' + minhasCartasAmpliadas + '" aria-label="Toque para ampliar ou diminuir suas cartas" title="Toque para ampliar suas cartas"' : ""}>`
+      ? `<div class="cartas ${p.mine ? "cartas-heroi" + (minhasCartasAmpliadas ? " ampliadas" : "") : "mini-cartas" + (viradas ? " viradas" : "")}"${p.mine ? ' role="button" tabindex="0" aria-pressed="' + minhasCartasAmpliadas + '" aria-label="Toque para ampliar ou diminuir suas cartas" title="Toque para ampliar suas cartas"' : viradas ? ' role="button" tabindex="0" aria-pressed="' + advAmpliadas + '" aria-label="Toque para ampliar ou diminuir as cartas de ' + escapar(p.name) + '" title="Toque para ampliar as cartas de ' + escapar(p.name) + '"' : ""}>`
         + p.cards.map(cartaHtml).join("") + "</div>" : "";
     return `<div class="${classes}" data-player-id="${escapar(p.id)}" style="left:${pos[0]}%;top:${pos[1]}%">
       ${p.is_turn ? `<span class="selo-vez">${p.mine ? "SUA VEZ" : "VEZ"}</span>` : ""}
@@ -747,13 +781,30 @@ document.addEventListener("DOMContentLoaded", async () => {
      inativa/fechada entre mãos, 5s; escondida/fechada, para. */
   agendarAtualizacao();
   // Toque nas MINHAS cartas: amplia pra ler, toque de novo volta.
+  // Mesmo efeito nas cartas VIRADAS do adversário (showdown):
+  // amplia no centro pra conferir, toque de novo volta.
   const alternarMinhasCartas = (alvo) => {
-    if (!alvo.closest(".cartas-heroi")) return;
-    minhasCartasAmpliadas = !minhasCartasAmpliadas;
-    document.querySelector(".cartas-heroi")
-      ?.classList.toggle("ampliadas", minhasCartasAmpliadas);
-    document.querySelector(".cartas-heroi")
-      ?.setAttribute("aria-pressed", String(minhasCartasAmpliadas));
+    if (alvo.closest(".cartas-heroi")) {
+      minhasCartasAmpliadas = !minhasCartasAmpliadas;
+      document.querySelector(".cartas-heroi")
+        ?.classList.toggle("ampliadas", minhasCartasAmpliadas);
+      document.querySelector(".cartas-heroi")
+        ?.setAttribute("aria-pressed", String(minhasCartasAmpliadas));
+      return;
+    }
+    const mini = alvo.closest(".mini-cartas.viradas");
+    if (!mini) return;
+    const assento = mini.closest(".assento");
+    const id = assento?.dataset.playerId;
+    const abrir = cartasAdversarioAmpliadasId !== id;
+    cartasAdversarioAmpliadasId = abrir ? id : null;
+    document.querySelectorAll(".mini-cartas.viradas").forEach((el) => {
+      el.setAttribute("aria-pressed", String(abrir && el === mini));
+    });
+    if (abrir) {
+      abrirCartasAdversario(mini,
+        assento?.querySelector(".nome")?.textContent || "Adversário");
+    } else fecharCartasAdversario();
   };
   document.getElementById("assentos")
     ?.addEventListener("click", (e) => alternarMinhasCartas(e.target));
