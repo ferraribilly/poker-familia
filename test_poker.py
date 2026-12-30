@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v74-approved-uma-vez" in sw.data
+      sw.status_code == 200 and b"poker-v75-admin-compartilhar" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1070,7 +1070,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v74-approved-uma-vez" in sw.get_data(as_text=True))
+      and "poker-v75-admin-compartilhar" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2608,7 +2608,7 @@ check("admin celular sem corte: centro/tabela contidos, AO VIVO/Todas inteiros",
       and ".adm-live-selo{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-abas{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-tabela-wrap{max-width:100%;min-width:0}" in _admin_css
-      and "admin.css?v=20261230-admin-sem-corte" in
+      and "admin.css?v=20261230-admin-compartilhar" in
       pathlib.Path("telas/admin.html").read_text(encoding="utf-8"))
 
 # computador por padrão + mesa inativa para de consultar/encerrar
@@ -2675,4 +2675,16 @@ check("limpar banco mantém contas e saldo de cada um intacto",
           "valores_deposito_centavos") == [300, 1000, 2000, 3000, 5000, 10000])
 
 
+_admin_html_comp = pathlib.Path("telas/admin.html").read_text(encoding="utf-8")
+_admin_js_comp = pathlib.Path("static/js/admin.js").read_text(encoding="utf-8")
+_admin_css_comp = pathlib.Path("static/css/admin.css").read_text(encoding="utf-8")
+check("admin compartilhar flutuante WhatsApp copiar",
+       "btn-adm-compartilhar" in _admin_html_comp
+       and "adm-compartilhar-whatsapp" in _admin_html_comp
+       and "adm-compartilhar-copiar" in _admin_html_comp
+       and "https://wa.me/?text=" in _admin_js_comp
+       and "navigator.clipboard.writeText(linkJogo)" in _admin_js_comp
+       and ".adm-compartilhar{position:fixed" in _admin_css_comp)
+
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
+

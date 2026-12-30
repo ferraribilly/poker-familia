@@ -5,7 +5,7 @@
    saldo/carteira e busca no topo. Jogadores, configuração e
    auditoria continuam aqui, cada função num lugar só. #}
 {% block titulo %}Painel administrador — Poker{% endblock %}
-{% block css_extra %}<link rel="stylesheet" href="/static/css/admin.css?v=20261230-admin-sem-corte">{% endblock %}
+{% block css_extra %}<link rel="stylesheet" href="/static/css/admin.css?v=20261230-admin-compartilhar">{% endblock %}
 {% block conteudo %}
 <div class="adm-shell">
   <header class="adm-topbar">
@@ -114,6 +114,18 @@
   </div>
 </div>
 
+<div class="adm-compartilhar" id="adm-compartilhar">
+  <div class="adm-compartilhar-menu oculto" id="adm-compartilhar-menu" role="menu" aria-label="Compartilhar link do jogo">
+    <strong>Compartilhar o jogo</strong>
+    <a id="adm-compartilhar-whatsapp" class="adm-compartilhar-opcao whatsapp" href="#" target="_blank" rel="noopener" role="menuitem">Enviar pelo WhatsApp</a>
+    <button id="adm-compartilhar-copiar" class="adm-compartilhar-opcao copiar" type="button" role="menuitem">Copiar link</button>
+    <small id="adm-compartilhar-feedback" aria-live="polite"></small>
+  </div>
+  <button id="btn-adm-compartilhar" class="adm-compartilhar-botao" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="adm-compartilhar-menu" title="Compartilhar link do jogo">
+    <span aria-hidden="true">↗</span> Compartilhar
+  </button>
+</div>
+
 <div id="admin-confirmar" class="instalar-modal oculto" role="dialog"
      aria-modal="true" aria-labelledby="admin-confirmar-titulo">
   <div class="instalar-card admin-confirmar-card">
@@ -131,4 +143,4 @@
   </div>
 </div>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/admin.js?v=20261230-cpf-sem-mascara"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/admin.js?v=20261230-admin-compartilhar"></script>{% endblock %}

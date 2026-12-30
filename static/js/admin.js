@@ -622,5 +622,42 @@ if (document.getElementById("adm-mesa-oval")) {
     if (buscaTopo.value) document.getElementById("adm-jogadores-secao")
       .scrollIntoView({ behavior: "smooth", block: "start" });
   });
+
+  /* Compartilhar link do jogo: flutuante, WhatsApp ou copiar. */
+  const btnCompartilhar = $("#btn-adm-compartilhar");
+  const menuCompartilhar = $("#adm-compartilhar-menu");
+  if (btnCompartilhar && menuCompartilhar) {
+    const linkJogo = location.origin + "/";
+    const textoConvite = "Bora jogar Poker? Entra pelo link: " + linkJogo;
+    $("#adm-compartilhar-whatsapp").href =
+      "https://wa.me/?text=" + encodeURIComponent(textoConvite);
+    const fecharCompartilhar = () => {
+      menuCompartilhar.classList.add("oculto");
+      btnCompartilhar.setAttribute("aria-expanded", "false");
+    };
+    btnCompartilhar.addEventListener("click", () => {
+      const abrir = menuCompartilhar.classList.contains("oculto");
+      menuCompartilhar.classList.toggle("oculto", !abrir);
+      btnCompartilhar.setAttribute("aria-expanded", String(abrir));
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#adm-compartilhar")) fecharCompartilhar();
+    });
+    $("#adm-compartilhar-copiar").addEventListener("click", async () => {
+      const feedback = $("#adm-compartilhar-feedback");
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(linkJogo);
+        } else {
+          const campo = document.createElement("textarea");
+          campo.value = linkJogo;
+          campo.style.position = "fixed"; campo.style.opacity = "0";
+          document.body.appendChild(campo); campo.select();
+          document.execCommand("copy"); campo.remove();
+        }
+        feedback.textContent = "Link copiado ✓";
+      } catch (err) { feedback.textContent = linkJogo; }
+    });
+  }
   carregarVivo();  // reagenda sozinho conforme mesa ativa/inativa
 }
