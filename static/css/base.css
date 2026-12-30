@@ -2575,11 +2575,15 @@ body.teclado-aberto .painel-chat-flutuante .chat-form{
    (print 30/12/2026 18:15: espaço enorme no topo ao rolar
    dentro da grade). A página rola; cards logo abaixo do texto. */
 .painel-adversarios{scroll-margin-top:76px}
-.adv-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:8px;align-content:start;grid-auto-rows:min-content;
-  height:auto;max-height:none;overflow:visible;
+.adv-grade{display:flex;flex-wrap:wrap;gap:8px;
+  align-content:flex-start;align-items:flex-start;justify-content:flex-start;
+  height:auto;min-height:0;max-height:none;overflow:visible;
   padding:2px;visibility:visible;opacity:1}
-@media(min-width:760px){.adv-grade{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.adv-grade>.adv-card{flex:0 0 calc(50% - 4px);width:calc(50% - 4px);
+  max-width:calc(50% - 4px);height:auto;min-height:0;margin:0;
+  align-self:flex-start}
+@media(min-width:760px){.adv-grade>.adv-card{flex-basis:calc(25% - 6px);
+  width:calc(25% - 6px);max-width:calc(25% - 6px)}}
 .adv-card{visibility:visible;opacity:1}
 #btn-jogar-casa{position:sticky;bottom:78px;z-index:5;margin:12px 0 2px}
 .adv-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;

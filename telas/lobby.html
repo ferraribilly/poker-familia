@@ -10,15 +10,21 @@
    rolagem interna — a página rola e os cards ficam logo abaixo
    do texto, sem espaço enorme no topo da grade. #}
 {% raw %}<style id="css-grade-adversarios-inline">
-#painel-adversarios{height:auto!important;min-height:0!important}
-#adv-grade{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
-grid-template-rows:none!important;grid-auto-rows:auto!important;
-align-content:start!important;align-items:start!important;
-gap:8px!important;height:auto!important;max-height:none!important;
+.hero,.botoes-jogar,#painel-adversarios{height:auto!important;min-height:0!important}
+.botoes-jogar{align-items:stretch!important;justify-content:flex-start!important}
+#painel-adversarios{align-self:auto!important;flex:0 0 auto!important}
+#adv-grade{display:flex!important;flex-wrap:wrap!important;
+align-content:flex-start!important;align-items:flex-start!important;
+justify-content:flex-start!important;gap:8px!important;
+height:auto!important;min-height:0!important;max-height:none!important;
 overflow:visible!important}
-#adv-grade>.adv-card{align-self:start!important;height:auto!important;
+#adv-grade>.adv-card{flex:0 0 calc(50% - 4px)!important;
+width:calc(50% - 4px)!important;max-width:calc(50% - 4px)!important;
+align-self:flex-start!important;height:auto!important;
 min-height:0!important;margin:0!important}
-@media(min-width:760px){#adv-grade{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media(min-width:760px){#adv-grade>.adv-card{
+flex-basis:calc(25% - 6px)!important;width:calc(25% - 6px)!important;
+max-width:calc(25% - 6px)!important}}
 </style>{% endraw %}
 {% endblock %}
 {% block conteudo %}
@@ -48,13 +54,13 @@ min-height:0!important;margin:0!important}
   {# Dois botões um debaixo do outro (pedido dele): amarelo jogar
      contra a casa escolhendo os adversários; azul convidar jogador
      compartilhando link/código da mesa só de jogadores. #}
-  <div class="botoes-jogar">
+  <div class="botoes-jogar" style="height:auto;min-height:0;align-items:stretch;justify-content:flex-start">
     <button id="btn-contra-casa" class="btn-grande amarelo" type="button"
             aria-expanded="false" aria-controls="painel-adversarios">
       <svg class="icone" aria-hidden="true"><use href="#i-play"></use></svg>
       Jogar contra a casa<small>selecione seus adversários</small></button>
     <section id="painel-adversarios" class="painel-adversarios oculto"
-             aria-label="Selecionar adversários da casa">
+             aria-label="Selecionar adversários da casa" style="height:auto;min-height:0;flex:0 0 auto;align-self:auto">
       <div class="adv-topo">
         <strong>Adversários selecionados</strong>
         <div class="adv-selecionados" id="adv-selecionados" role="group"
@@ -65,10 +71,10 @@ min-height:0!important;margin:0!important}
         </div>
       </div>
       <p class="adv-dica" id="adv-dica">Toque em até 5 adversários pra escolher quem entra.</p>
-      <div class="adv-grade" id="adv-grade" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto;align-content:start;align-items:start;gap:8px;height:auto;max-height:none;overflow:visible">
+      <div class="adv-grade" id="adv-grade" style="display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;justify-content:flex-start;gap:8px;height:auto;min-height:0;max-height:none;overflow:visible">
         {% for a in adversarios %}
         <button type="button" class="adv-card" data-nome="{{ a.nome }}" data-img="{{ a.img }}"
-                aria-pressed="false">
+                aria-pressed="false" style="flex:0 0 calc(50% - 4px);width:calc(50% - 4px);max-width:calc(50% - 4px);height:auto;min-height:0;margin:0;align-self:flex-start">
           <img src="{{ a.img }}" alt="{{ a.nome }}">
           <span>{{ a.nome }}</span><i class="adv-check" aria-hidden="true">✓</i>
         </button>

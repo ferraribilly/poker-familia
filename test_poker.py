@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v83-grade-sem-rolagem" in sw.data
+      sw.status_code == 200 and b"poker-v84-grade-flex" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1070,7 +1070,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v83-grade-sem-rolagem" in sw.get_data(as_text=True))
+      and "poker-v84-grade-flex" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1729,20 +1729,22 @@ check("adversários: começa sem marcados, fotos no topo, máximo 5 marca/desmar
       and "btnJogar.disabled = !selecionados.length" in _lobby_js)
 
 _base_css = open("static/css/base.css", encoding="utf-8").read()
-check("adversários: grade sem rolagem interna abaixo dos selecionados, botão grudado",
-      ".adv-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))" in _base_css
+check("adversários: grade flex sem rolagem interna abaixo dos selecionados, botão grudado",
+      ".adv-grade{display:flex;flex-wrap:wrap" in _base_css
+      and ".adv-grade>.adv-card{flex:0 0 calc(50% - 4px)" in _base_css
       and "max-height:none;overflow:visible" in _base_css
       and "max-height:340px" not in _base_css
       and "#btn-jogar-casa{position:sticky" in _base_css
       and 'id="adv-grade"' in _lobby_html
       and "loading=\"lazy\"" not in _lobby_html)
-check("adversários: CSS crítico inline na página, linhas auto e gap 8 sem cache",
+check("adversários: CSS crítico inline flex na página, cards 50% e gap 8 sem cache",
       'id="css-grade-adversarios-inline"' in _lobby_html
-      and "#adv-grade{display:grid!important" in _lobby_html
-      and "grid-auto-rows:auto!important" in _lobby_html
-      and "align-content:start!important" in _lobby_html
+      and "#adv-grade{display:flex!important;flex-wrap:wrap!important" in _lobby_html
+      and "#adv-grade>.adv-card{flex:0 0 calc(50% - 4px)!important" in _lobby_html
+      and "align-content:flex-start!important" in _lobby_html
       and "gap:8px!important" in _lobby_html
-      and 'style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:auto;align-content:start;align-items:start;gap:8px;height:auto;max-height:none;overflow:visible"' in _lobby_html
+      and 'style="display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;justify-content:flex-start;gap:8px;height:auto;min-height:0;max-height:none;overflow:visible"' in _lobby_html
+      and 'style="flex:0 0 calc(50% - 4px);width:calc(50% - 4px)' in _lobby_html
       and 'id="css-grade-adversarios-inline"' in html_lobby
       and 'id="btn-contra-casa"' in html_lobby
       and 'id="painel-adversarios"' in html_lobby
