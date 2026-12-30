@@ -25,6 +25,9 @@ let metodoMP = "pix";
 let mpBrickPronto = false;
 let mpBrickTimer = null;
 let pagamentoGerado = false;
+let pagamentoExpirado = false;
+let mpExpiracaoTimer = null;
+let mpExpiraEm = 0;
 
 function saldoCarteiraCentavos() {
   return Number(window.CONTA?.carteira?.saldo_carteira_centavos || 0);
@@ -97,7 +100,6 @@ function preencherDadosCompraSalvos(forcar = false) {
   const dados = window.CONTA?.carteira?.dados_compra;
   if (!dados?.salvo) return;
   const campos = [["pag-nome", dados.nome],
-                  ["pag-cpf", dados.cpf_mascarado],
                   ["pag-telefone", dados.telefone]];
   campos.forEach(([id, valor]) => {
     const campo = document.getElementById(id);
@@ -105,6 +107,27 @@ function preencherDadosCompraSalvos(forcar = false) {
       campo.value = valor;
     }
   });
+  /* CPF: inteiro salvo no banco = tela mostra só a máscara e o
+     pagamento usa o banco, sem pedir. Só máscara antiga sem
+     inteiro em lugar nenhum = campo VAZIO editável p/ digitar o
+     inteiro uma vez (máscara ocupando o campo travava a digitação
+     no celular, maxlength cheio). */
+  const campoCpf = document.getElementById("pag-cpf");
+  if (campoCpf) {
+    campoCpf.inputMode = "numeric";
+    campoCpf.autocomplete = "off";
+    if (dados.cpf_salvo) {
+      if (forcar || !campoCpf.value.trim()
+          || campoCpf.value.includes("*")) {
+        campoCpf.value = dados.cpf_mascarado || "";
+      }
+      campoCpf.placeholder = "000.000.000-00";
+    } else if (dados.cpf_mascarado) {
+      if (campoCpf.value.includes("*")) campoCpf.value = "";
+      campoCpf.placeholder =
+        "Digite seu CPF inteiro (só desta vez)";
+    }
+  }
   const aviso = document.getElementById("dados-salvos-aviso");
   if (aviso) {
     aviso.textContent = dados.cpf_salvo
@@ -184,6 +207,7 @@ function restaurarTelaDepoisDaConfirmacao() {
 function fecharModal() {
   if (comprando) return;             // não fecha no meio da confirmação
   if (mpPolling) { clearInterval(mpPolling); mpPolling = null; }
+  pararContadorExpiracaoMP();
   if (mpBrickTimer) { clearTimeout(mpBrickTimer); mpBrickTimer = null; }
   mpBrickPronto = false;
   if (mpBrick) { try { mpBrick.unmount(); } catch {} mpBrick = null; }
@@ -208,9 +232,14 @@ function mostrarBotaoPagar() {
     confirmar.textContent = "Compra concluída";
     return;
   }
+  if (pagamentoExpirado && compraPendente && !comprando) {
+    confirmar.disabled = false;
+    confirmar.textContent = "Gerar novo pagamento";
+    return;
+  }
   if (pagamentoGerado) {
     confirmar.disabled = true;
-    confirmar.textContent = "Aguardando pagamento Pix…";
+    confirmar.textContent = "Aguardando pagamento…";
     return;
   }
   if (compraPendente && !comprando) {
@@ -225,6 +254,46 @@ function erroRealMP(erro) {
     .filter(Boolean).map(String);
   return [...new Set(partes)].join(" · ")
     || "erro desconhecido ao carregar o formulário do Mercado Pago";
+}
+function pararContadorExpiracaoMP() {
+  if (mpExpiracaoTimer) clearInterval(mpExpiracaoTimer);
+  mpExpiracaoTimer = null;
+  mpExpiraEm = 0;
+  document.getElementById("mp-expiracao")?.classList.add("oculto");
+}
+function expirarPagamentoMP(mensagem = "") {
+  pararContadorExpiracaoMP();
+  if (mpPolling) { clearInterval(mpPolling); mpPolling = null; }
+  pagamentoGerado = false;
+  pagamentoExpirado = true;
+  document.getElementById("mp-pix")?.classList.add("oculto");
+  const aviso = document.getElementById("mp-expiracao");
+  if (aviso) {
+    aviso.textContent = mensagem
+      || "Pagamento expirado após 15 minutos; nenhum saldo foi creditado. Gere um novo pagamento.";
+    aviso.classList.remove("oculto");
+  }
+  mostrarBotaoPagar();
+}
+function iniciarContadorExpiracaoMP(dados) {
+  pararContadorExpiracaoMP();
+  pagamentoExpirado = false;
+  mpExpiraEm = Number(dados?.expira_em || 0)
+    || Math.floor(Date.now() / 1000)
+      + Number(dados?.expiracao_segundos || 900);
+  const aviso = document.getElementById("mp-expiracao");
+  const pintar = () => {
+    const resta = Math.max(0, mpExpiraEm - Math.floor(Date.now() / 1000));
+    const mm = String(Math.floor(resta / 60)).padStart(2, "0");
+    const ss = String(resta % 60).padStart(2, "0");
+    if (aviso) {
+      aviso.textContent = `⏳ Este pagamento expira em ${mm}:${ss}`;
+      aviso.classList.remove("oculto");
+    }
+    if (resta <= 0) expirarPagamentoMP();
+  };
+  pintar();
+  if (!pagamentoExpirado) mpExpiracaoTimer = setInterval(pintar, 1000);
 }
 function selecionarMetodoMP(metodo) {
   metodoMP = metodo === "cartao" ? "cartao" : "pix";
@@ -269,6 +338,9 @@ function abrirConfirmacao(escolha) {
   document.getElementById("modal-erro").textContent = "";
   metodoMP = "pix";
   pagamentoGerado = false;
+  pagamentoExpirado = false;
+  pararContadorExpiracaoMP();
+  document.getElementById("mp-pix")?.classList.add("oculto");
   mostrarBotaoPagar();
   document.getElementById("mp-pix-copiar")
     ?.addEventListener("click", async () => {
@@ -372,6 +444,7 @@ async function montarBrickMP(escolha) {
 
 function mostrarPixMP(dados) {
   pagamentoGerado = true;
+  iniciarContadorExpiracaoMP(dados);
   mostrarBotaoPagar();
   const caixa = document.getElementById("mp-pix");
   if (!caixa || !dados.pix) return;
@@ -385,15 +458,15 @@ function mostrarPixMP(dados) {
     dados.pix.qr_code || "";
   const status = document.getElementById("mp-pix-status");
   status.textContent = dados.mensagem || "";
+  iniciarPollingMP(dados, status);
+}
+function iniciarPollingMP(dados, status) {
   /* Polling: consulta o servidor, que consulta o MP; saldo só
-     cai no approved. Para sozinho ao aprovar/fechar. */
+     cai no approved. Para sozinho ao aprovar/expirar/fechar. */
   if (mpPolling) clearInterval(mpPolling);
-  let tentativas = 0;
   mpPolling = setInterval(async () => {
-    if (++tentativas > 60) {
-      clearInterval(mpPolling); mpPolling = null;
-      status.textContent = "Ainda aguardando o Pix de teste. "
-        + "Se já pagou, feche e abra a Carteira.";
+    if (mpExpiraEm && Date.now() / 1000 > mpExpiraEm) {
+      expirarPagamentoMP();
       return;
     }
     try {
@@ -401,14 +474,21 @@ function mostrarPixMP(dados) {
                              + dados.pagamento_id);
       if (conf.ok) {
         clearInterval(mpPolling); mpPolling = null;
+        pararContadorExpiracaoMP();
         compraConcluida(conf);
+      } else if (conf.expirado
+                 || conf.status_pagamento === "expired") {
+        expirarPagamentoMP(conf.mensagem);
       } else if (conf.status_pagamento
                  && !["pending", "in_process"]
                    .includes(conf.status_pagamento)) {
         clearInterval(mpPolling); mpPolling = null;
+        pararContadorExpiracaoMP();
         pagamentoGerado = false;
         mostrarBotaoPagar();
-        status.textContent = conf.mensagem || "";
+        if (status) status.textContent = conf.mensagem || "";
+        else document.getElementById("modal-erro").textContent =
+          conf.mensagem || "";
       }
     } catch { /* rede piscou: tenta de novo no próximo giro */ }
   }, 4000);
@@ -453,6 +533,7 @@ function compraConcluida(dados) {
 
 async function confirmarCompra(formDataMP = null) {
   if (!compraPendente || comprando) return;   // clique duplo não compra 2x
+  pagamentoExpirado = false;
   comprando = true;
   const confirmar = document.getElementById("modal-confirmar");
   const cancelar = document.getElementById("modal-cancelar");
@@ -469,12 +550,20 @@ async function confirmarCompra(formDataMP = null) {
     const nome = document.getElementById("pag-nome")?.value.trim() || "";
     const cpf = document.getElementById("pag-cpf")?.value.trim() || "";
     const telefone = document.getElementById("pag-telefone")?.value.trim() || "";
-    const cpfSalvoMascarado = cpf.includes("*")
-      && window.CONTA?.carteira?.dados_compra?.cpf_mascarado;
+    const dadosSalvos = window.CONTA?.carteira?.dados_compra;
+    const cpfDoBanco = Boolean(dadosSalvos?.cpf_salvo)
+      && (!cpf || cpf.includes("*"));
     if (nome.split(/\s+/).filter(Boolean).length < 2
-        || (!cpfSalvoMascarado && cpf.replace(/\D/g, "").length !== 11)
+        || (!cpfDoBanco && cpf.replace(/\D/g, "").length !== 11)
         || telefone.replace(/\D/g, "").length < 10) {
-      throw new Error("Preencha nome completo, CPF e telefone com DDD pra gerar o pagamento.");
+      if (!cpfDoBanco && cpf.replace(/\D/g, "").length !== 11) {
+        const campoCpf = document.getElementById("pag-cpf");
+        if (campoCpf?.value.includes("*")) campoCpf.value = "";
+        campoCpf?.focus();
+      }
+      throw new Error(dadosSalvos?.cpf_mascarado && !dadosSalvos?.cpf_salvo
+        ? "Digite o CPF inteiro uma única vez para ficar salvo; nas próximas compras não precisa digitar de novo."
+        : "Preencha nome completo, CPF e telefone com DDD pra gerar o pagamento.");
     }
     const dados = await apiPost("/api/loja/comprar", {
       ...(compraPendente.valorCentavos
@@ -492,7 +581,15 @@ async function confirmarCompra(formDataMP = null) {
       /* Pix pendente ou recusado: nenhum saldo creditado. */
       if (dados.conta) window.CONTA = dados.conta;
       if (dados.pix) mostrarPixMP(dados);
-      else erroModal.textContent = dados.mensagem
+      else if (["pending", "in_process"]
+                 .includes(dados.status_pagamento)
+               && dados.pagamento_id) {
+        pagamentoGerado = true;
+        iniciarContadorExpiracaoMP(dados);
+        erroModal.textContent = dados.mensagem
+          || "Pagamento aguardando aprovação.";
+        iniciarPollingMP(dados, null);
+      } else erroModal.textContent = dados.mensagem
         || "Pagamento de teste não aprovado.";
       mostrarBotaoPagar();
       return dados;
@@ -515,9 +612,24 @@ async function confirmarCompra(formDataMP = null) {
 document.addEventListener("DOMContentLoaded", () => {
   atualizarPainelCompra();
   preencherDadosCompraSalvos();
-  // CPF mascarado: tocou p/ trocar, seleciona tudo e digita o novo.
-  document.getElementById("pag-cpf")?.addEventListener("focus", (e) => {
-    if (e.target.value.includes("*")) e.target.select();
+  // CPF: máscara antiga sem inteiro no banco limpa ao tocar e
+  // digita livre (teclado numérico, formata 000.000.000-00).
+  // Com inteiro salvo, tocar e digitar troca por um novo.
+  const campoCpf = document.getElementById("pag-cpf");
+  campoCpf?.addEventListener("focus", (e) => {
+    if (e.target.value.includes("*")
+        && !window.CONTA?.carteira?.dados_compra?.cpf_salvo) {
+      e.target.value = "";
+    } else if (e.target.value.includes("*")) {
+      e.target.select();
+    }
+  });
+  campoCpf?.addEventListener("input", (e) => {
+    const digitos = e.target.value.replace(/\D/g, "").slice(0, 11);
+    e.target.value = digitos
+      .replace(/(\d{3})(\d)/, "$1.$2")
+      .replace(/(\d{3})(\d)/, "$1.$2")
+      .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
   });
   document.querySelectorAll("[data-comprar-valor]").forEach((btn) =>
     btn.addEventListener("click", () => abrirConfirmacao(escolhaDoBotao(btn))));
