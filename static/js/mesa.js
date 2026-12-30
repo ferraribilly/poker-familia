@@ -25,6 +25,23 @@ let minhasCartasAmpliadas = false;
 let atualizandoEstado = false;
 let mesaFechada = false;       // sala acabou: para de consultar na hora
 let timerEstado = null;        // polling adaptativo (ver agendarAtualizacao)
+let linkMesaCurto = null;      // Bitly (servidor); null = link normal
+let linkMesaPedido = false;
+function linkMesa() {
+  const normal = location.origin + "/mesa/" + codigo;
+  if (!linkMesaPedido) {
+    linkMesaPedido = true;
+    apiPost("/api/encurtar-link", { url: normal }).then((d) => {
+      if (d && d.link && d.link !== normal) {
+        linkMesaCurto = d.link;
+        const zap = document.getElementById("btn-convite-whatsapp");
+        if (zap) zap.href = "https://wa.me/?text=" + encodeURIComponent(
+          `Bora jogar Poker comigo! Entra na minha mesa pelo link: ${linkMesaCurto} (código da mesa: ${codigo})`);
+      }
+    }).catch(() => {});
+  }
+  return linkMesaCurto || normal;
+}
 const htmlDesenhado = new Map();
 
 /* Posições dos 6 assentos ao redor da mesa oval DEITADA (x%, y%):
@@ -566,7 +583,7 @@ function desenhar(estado) {
   const cardConvite = document.getElementById("card-convite");
   cardConvite?.classList.toggle("oculto", !aguardandoJogadores);
   if (aguardandoJogadores) {
-    const link = location.origin + "/mesa/" + codigo;
+    const link = linkMesa();
     document.getElementById("convite-codigo").textContent = codigo;
     document.getElementById("btn-convite-whatsapp").href =
       "https://wa.me/?text=" + encodeURIComponent(
@@ -770,7 +787,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
   const copiarLinkMesa = async () => {
-    const link = location.origin + "/mesa/" + codigo;
+    const link = linkMesa();
     try { await navigator.clipboard.writeText(link); toast("Link da sala copiado: " + link); }
     catch { toast("Link da sala: " + link); }
   };

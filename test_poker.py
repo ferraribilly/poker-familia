@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v75-admin-compartilhar" in sw.data
+      sw.status_code == 200 and b"poker-v76-bitly" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1070,7 +1070,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v75-admin-compartilhar" in sw.get_data(as_text=True))
+      and "poker-v76-bitly" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2685,6 +2685,84 @@ check("admin compartilhar flutuante WhatsApp copiar",
        and "https://wa.me/?text=" in _admin_js_comp
        and "navigator.clipboard.writeText(linkJogo)" in _admin_js_comp
        and ".adm-compartilhar{position:fixed" in _admin_css_comp)
+
+# Bitly: token só do ambiente BITLY, mock da API, fallback normal.
+from servidor import bitly as bitly_mod
+import urllib.request as _urlreq
+
+_bitly_cli = app.test_client()
+_bitly_cli.post("/api/conta/registrar", json={
+    "nome": "Bitly Teste", "usuario": "bitly@teste.local",
+    "senha": "senha123", "avatar": "avatar-01"})
+_link_longo = "http://localhost/mesa/ABC123"
+os.environ.pop("BITLY", None)
+_r = _bitly_cli.post("/api/encurtar-link", json={"url": _link_longo})
+check("bitly sem variável BITLY devolve link normal (fallback)",
+      _r.status_code == 200 and _r.get_json() == {
+          "link": _link_longo, "encurtado": False})
+os.environ["BITLY"] = "token-falso-teste"
+_cabecalhos = {}
+
+
+class _RespBitly:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return json.dumps(
+            {"link": "https://bit.ly/poker-teste"}).encode()
+
+
+def _urlopen_bitly(req, timeout=None):
+    _cabecalhos["auth"] = req.headers.get("Authorization")
+    _cabecalhos["corpo"] = json.loads(req.data.decode())
+    return _RespBitly()
+
+
+_urlopen_original = _urlreq.urlopen
+_urlreq.urlopen = _urlopen_bitly
+try:
+    _r = _bitly_cli.post("/api/encurtar-link", json={"url": _link_longo})
+finally:
+    _urlreq.urlopen = _urlopen_original
+check("bitly encurta pelo servidor e token não volta na resposta",
+      _r.status_code == 200
+      and _r.get_json() == {"link": "https://bit.ly/poker-teste",
+                            "encurtado": True}
+      and _cabecalhos["auth"] == "Bearer token-falso-teste"
+      and _cabecalhos["corpo"] == {"long_url": _link_longo}
+      and b"token-falso-teste" not in _r.data)
+_urlreq.urlopen = lambda req, timeout=None: (_ for _ in ()).throw(
+    OSError("rede fora"))
+try:
+    _r = _bitly_cli.post(
+        "/api/encurtar-link",
+        json={"url": "http://localhost/mesa/XYZ789"})
+finally:
+    _urlreq.urlopen = _urlopen_original
+check("bitly com erro da API cai pro link normal",
+      _r.get_json() == {"link": "http://localhost/mesa/XYZ789",
+                        "encurtado": False})
+check("bitly recusa link de outro site e deslogado",
+      _bitly_cli.post("/api/encurtar-link",
+                      json={"url": "https://exemplo.com/x"}
+                      ).status_code == 400
+      and anon.post("/api/encurtar-link",
+                    json={"url": _link_longo}).status_code == 401)
+os.environ.pop("BITLY", None)
+_lobby_js_bitly = pathlib.Path("static/js/lobby.js").read_text(
+    encoding="utf-8")
+_mesa_js_bitly = pathlib.Path("static/js/mesa.js").read_text(
+    encoding="utf-8")
+check("compartilhar admin/lobby/mesa usa encurtador do servidor",
+      "/api/encurtar-link" in _admin_js_comp
+      and "/api/encurtar-link" in _lobby_js_bitly
+      and "/api/encurtar-link" in _mesa_js_bitly
+      and "BITLY" in pathlib.Path("README.md").read_text(
+          encoding="utf-8"))
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 

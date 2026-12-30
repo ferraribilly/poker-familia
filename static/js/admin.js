@@ -627,10 +627,21 @@ if (document.getElementById("adm-mesa-oval")) {
   const btnCompartilhar = $("#btn-adm-compartilhar");
   const menuCompartilhar = $("#adm-compartilhar-menu");
   if (btnCompartilhar && menuCompartilhar) {
-    const linkJogo = location.origin + "/";
-    const textoConvite = "Bora jogar Poker? Entra pelo link: " + linkJogo;
-    $("#adm-compartilhar-whatsapp").href =
-      "https://wa.me/?text=" + encodeURIComponent(textoConvite);
+    let linkJogo = location.origin + "/";
+    const aplicarLink = () => {
+      $("#adm-compartilhar-whatsapp").href =
+        "https://wa.me/?text=" + encodeURIComponent(
+          "Bora jogar Poker? Entra pelo link: " + linkJogo);
+    };
+    aplicarLink();
+    // Bitly no servidor (variável BITLY): troca pelo curto quando
+    // voltar; sem encurtador/erro, fica o link normal.
+    fetch("/api/encurtar-link", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: linkJogo }),
+    }).then((r) => r.json()).then((d) => {
+      if (d && d.link) { linkJogo = d.link; aplicarLink(); }
+    }).catch(() => {});
     const fecharCompartilhar = () => {
       menuCompartilhar.classList.add("oculto");
       btnCompartilhar.setAttribute("aria-expanded", "false");

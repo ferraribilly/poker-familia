@@ -108,12 +108,20 @@ document.addEventListener("DOMContentLoaded", () => {
       convite = await apiPost("/api/criar-sala", { com_casa: false });
       guardarMesa(convite);
     }
-    const link = location.origin + "/mesa/" + convite.code;
+    let link = location.origin + "/mesa/" + convite.code;
+    convite.link = link;
     document.getElementById("convite-codigo-lobby").textContent = convite.code;
-    document.getElementById("convite-whatsapp").href =
-      "https://wa.me/?text=" + encodeURIComponent(
-        `Vem jogar Poker comigo! Entra na minha mesa: ${link} ` +
-        `(código ${convite.code})`);
+    const aplicarConvite = () => {
+      document.getElementById("convite-whatsapp").href =
+        "https://wa.me/?text=" + encodeURIComponent(
+          `Vem jogar Poker comigo! Entra na minha mesa: ${link} ` +
+          `(código ${convite.code})`);
+    };
+    aplicarConvite();
+    // Bitly no servidor: troca pelo curto; erro/sem BITLY = normal.
+    apiPost("/api/encurtar-link", { url: link }).then((d) => {
+      if (d && d.link) { link = d.link; convite.link = link; aplicarConvite(); }
+    }).catch(() => {});
     painelConvite.classList.remove("oculto");
     btnConvidar.setAttribute("aria-expanded", "true");
     painelConvite.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -121,7 +129,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("convite-copiar")?.addEventListener("click",
     tentar(async () => {
       if (!convite) return;
-      const link = location.origin + "/mesa/" + convite.code;
+      const link = convite.link || location.origin + "/mesa/" + convite.code;
       try { await navigator.clipboard.writeText(link); }
       catch { prompt("Copie o link da mesa:", link); return; }
       toast("Link copiado! Mande pra quem você quer convidar.");

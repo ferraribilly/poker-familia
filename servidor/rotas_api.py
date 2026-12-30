@@ -19,8 +19,8 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, jsonify, make_response, request
 
-from . import (banco, carteira, cloudinary_audio, configuracao, contas,
-               jogo, mercadopago)
+from . import (banco, bitly, carteira, cloudinary_audio, configuracao,
+               contas, jogo, mercadopago)
 from .configuracao import (BONUS_DIA_CENTAVOS, BOT_NAMES, COMPRA_MAXIMA_CENTAVOS,
                            COMPRA_MINIMA_CENTAVOS, FICHA_POR_ID,
                            FICHAS_LOJA, MAX_PLAYERS, SESSION_DAYS,
@@ -1651,6 +1651,29 @@ def api_live_sinais():
             "live": sorted(presenca),
             "sinais": [{"de": s["de"], "tipo": s["tipo"],
                         "dados": s["dados"]} for s in meus]})
+
+
+@api.route("/api/encurtar-link", methods=["POST"])
+def api_encurtar_link():
+    """Encurta link de compartilhar pelo Bitly (variável BITLY).
+
+    Só link deste próprio site e só pra jogador logado ou admin.
+    Sem BITLY ou com erro da API, devolve o link normal: o
+    compartilhar nunca quebra. Token nunca vai na resposta.
+    """
+    from urllib.parse import urlparse
+
+    from .admin import admin_logado
+    if not _exigir_login() and not admin_logado():
+        return _erro("Entre para compartilhar.", 401)
+    dados = request.get_json(silent=True) or {}
+    link = str(dados.get("url") or "").strip()
+    partes = urlparse(link)
+    if (partes.scheme not in ("http", "https")
+            or partes.netloc != request.host):
+        return _erro("Link inválido.", 400)
+    curto, encurtado = bitly.encurtar(link)
+    return jsonify({"link": curto, "encurtado": encurtado})
 
 
 @api.route("/api/saude")
