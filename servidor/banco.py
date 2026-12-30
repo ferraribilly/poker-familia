@@ -212,6 +212,35 @@ class BancoDemonstracao:
         with _LOCK:
             return list(self._ler().get("salas_poker", {}).values())
 
+    def limpar_dados(self):
+        """Limpa salas/chat, históricos e auditoria.
+
+        Contas, saldos (perfil.saldo/guardado e carteira), sessões e
+        configuracao_poker (credenciais MP/Cloudinary cifradas) ficam
+        intactos — só o histórico dentro da conta/carteira sai.
+        Devolve contagens do que foi apagado."""
+        with _LOCK:
+            dados = self._ler()
+            salas = len(dados.get("salas_poker", {}))
+            auditoria = len(dados.get("auditoria_admin", []))
+            historicos = 0
+            for conta in dados.get("contas", {}).values():
+                perfil = conta.get("perfil", {}) if isinstance(conta, dict) else {}
+                if perfil.get("saques"):
+                    historicos += len(perfil["saques"])
+                    perfil["saques"] = []
+            for cart in dados.get("carteira_poker", {}).values():
+                if isinstance(cart, dict):
+                    historicos += len(cart.get("historico", []) or [])
+                    historicos += len(cart.get("pagamentos_mp", []) or [])
+                    cart["historico"] = []
+                    cart["pagamentos_mp"] = []
+            dados["salas_poker"] = {}
+            dados["auditoria_admin"] = []
+            self._gravar(dados)
+            return {"salas": salas, "auditoria": auditoria,
+                    "historicos": historicos}
+
     @staticmethod
     def _limpar_vencidas(dados):
         agora = time.time()
@@ -334,6 +363,30 @@ class BancoMongo:
 
     def listar_salas(self):
         return list(self.salas_poker.find({}, {"_id": 0}))
+
+    def limpar_dados(self):
+        """Igual ao modo local: salas/chat, históricos e auditoria
+        fora; contas, saldos, sessões e credenciais salvas intactos."""
+        salas = self.salas_poker.delete_many({}).deleted_count
+        auditoria = self.auditoria_admin.delete_many({}).deleted_count
+        historicos = 0
+        for conta in self.contas.find({}, {"_id": 0}):
+            perfil = conta.get("perfil", {}) or {}
+            if perfil.get("saques"):
+                historicos += len(perfil["saques"])
+                perfil["saques"] = []
+                self.contas.replace_one(
+                    {"usuario": conta["usuario"]}, conta)
+        for cart in self.carteira_poker.find({}, {"_id": 0}):
+            if cart.get("historico") or cart.get("pagamentos_mp"):
+                historicos += len(cart.get("historico", []) or [])
+                historicos += len(cart.get("pagamentos_mp", []) or [])
+                cart["historico"] = []
+                cart["pagamentos_mp"] = []
+                self.carteira_poker.replace_one(
+                    {"usuario": cart["usuario"]}, cart)
+        return {"salas": salas, "auditoria": auditoria,
+                "historicos": historicos}
 
 
 def get_banco():
