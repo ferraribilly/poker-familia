@@ -2334,7 +2334,7 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
 #mesa-wrap .fichas-grade .fichas-total{grid-column:auto}
 #mesa-wrap .fichas-grade small{font-size:.72rem;line-height:1.2;min-height:0;white-space:nowrap}
 #mesa-wrap .fichas-grade strong{font-size:1.08rem;line-height:1.25;white-space:nowrap}
-#mesa-wrap #mesa-wrap @media(max-width:760px) and (orientation:portrait),
+@media(max-width:760px) and (orientation:portrait),
        (orientation:landscape) and (max-height:520px) and (max-width:1024px){
   html:not(.modo-computador) #mesa-wrap .painel-fichas,
   html:not(.modo-computador) #mesa-wrap .controles{
@@ -2604,3 +2604,18 @@ html.modo-computador .btn-voltar-celular-flutuante{
 html.modo-computador,html.modo-computador body{
   overflow:visible;overscroll-behavior:auto;touch-action:auto}
 html.modo-computador body *{touch-action:auto}
+
+/* Mesa largura total sem sobra (print 29/12/2026 23:16): painel
+   Meu saldo, controles e botão azul Iniciar mão ocupam a largura
+   inteira — sem margem reservada de 50px pro chat deixando
+   espaço vazio na direita. Chat/Live flutuam por cima. */
+#mesa-wrap .painel-fichas,#mesa-wrap .controles,
+#mesa-wrap #btn-iniciar,#mesa-wrap .card-convite{
+  width:100%;max-width:100%;margin-left:0;margin-right:0;
+  box-sizing:border-box}
+@media(max-width:760px) and (orientation:portrait){
+  html:not(.modo-computador) #mesa-wrap .painel-fichas,
+  html:not(.modo-computador) #mesa-wrap .controles,
+  html:not(.modo-computador) #mesa-wrap #btn-iniciar{
+    width:100%;margin-left:0;margin-right:0;box-sizing:border-box}
+}
