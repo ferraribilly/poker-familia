@@ -4,9 +4,11 @@
 Opcional de verdade: sem Cloudinary configurado, o chat continua
 só texto e o botão de áudio avisa discretamente. Configuração,
 nesta ordem (ambiente manda, salvo no admin completa):
-  CLOUDINARY_CLOUD_NAME + CLOUDINARY_UPLOAD_PRESET (unsigned)
-  ou CLOUDINARY_CLOUD_NAME + CLOUDINARY_API_KEY +
-     CLOUDINARY_API_SECRET (upload assinado no servidor)
+  CLOUDINARY_CLOUD_NAME + CLOUDINARY_API_KEY +
+     CLOUDINARY_API_SECRET (upload assinado no servidor; caminho
+     principal, SEM preset)
+  ou, opcional, CLOUDINARY_CLOUD_NAME +
+     CLOUDINARY_UPLOAD_PRESET (nome de preset unsigned)
 Credenciais salvas pelo admin ficam CIFRADAS no banco e nunca
 voltam pra tela — só Configurada/Faltando.
 """
@@ -54,11 +56,25 @@ def configuracao():
             for c in CAMPOS}
 
 
-def ativo():
+def caminho():
+    """Como o upload vai sair: assinado manda quando há key+secret.
+
+    Assim, mesmo se CLOUDINARY_UPLOAD_PRESET estiver preenchido
+    (por engano com API key/secret), o áudio usa o caminho certo.
+    Preset é só alternativa opcional quando não há key+secret.
+    """
     cfg = configuracao()
-    return bool(cfg["cloud_name"] and (cfg["upload_preset"] or
-                                        (cfg["api_key"] and
-                                         cfg["api_secret"])))
+    if not cfg["cloud_name"]:
+        return ""
+    if cfg["api_key"] and cfg["api_secret"]:
+        return "assinado"
+    if cfg["upload_preset"]:
+        return "preset"
+    return ""
+
+
+def ativo():
+    return bool(caminho())
 
 
 def status_configuracao():
@@ -69,6 +85,7 @@ def status_configuracao():
         no_env = bool(os.environ.get(ENV[campo], "").strip())
         variaveis.append({
             "nome": ENV[campo], "configurada": bool(cfg[campo]),
+            "opcional": campo == "upload_preset",
             "fonte": ("ambiente" if no_env else
                       "salva no banco" if salvas.get(campo) else "")})
     ligado = ativo()
@@ -76,6 +93,14 @@ def status_configuracao():
         "ativo": ligado,
         "modo_rotulo": ("Áudio ligado (Cloudinary)" if ligado
                         else "Sem áudio (Cloudinary não configurado)"),
+        "caminho": caminho(),
+        "caminho_rotulo": (
+            "Upload assinado com API Key + API Secret (sem preset)"
+            if caminho() == "assinado" else
+            "Upload pelo preset unsigned (opcional)"
+            if caminho() == "preset" else
+            "Falta CLOUDINARY_CLOUD_NAME + API Key + API Secret "
+            "(preset é opcional)"),
         "variaveis": variaveis,
         "salvas_no_banco": any(salvas.values()),
         "salvas_em_br": str(doc.get("cloudinary_salvas_em_br", ""))[:40],
@@ -103,14 +128,13 @@ def extrair_credenciais(texto):
         dados[campo] = achado.group(1).strip(".,;") if achado else ""
     if not dados["cloud_name"]:
         raise ErroCloudinary(
-            "Não achei cloud_name no texto. Cole as credenciais do "
-            "Cloudinary (cloud_name e upload_preset, ou api_key e "
-            "api_secret).")
+            "Não achei cloud_name no texto. Cole cloud_name + "
+            "api_key + api_secret do Cloudinary (preset é opcional).")
     if not dados["upload_preset"] and not (
             dados["api_key"] and dados["api_secret"]):
         raise ErroCloudinary(
-            "Falta upload_preset (unsigned) ou api_key + api_secret "
-            "do Cloudinary.")
+            "Falta api_key + api_secret do Cloudinary "
+            "(upload_preset unsigned é só alternativa opcional).")
     return dados
 
 
@@ -154,7 +178,7 @@ def upload_audio(dados, nome_arquivo="audio.webm", mime="audio/webm"):
     if not dados or len(dados) > AUDIO_MAX_BYTES:
         raise ErroCloudinary("Áudio vazio ou grande demais (máx. 5 MB).")
     campos = {"folder": "poker-audios"}
-    if cfg["upload_preset"]:
+    if caminho() == "preset":
         campos["upload_preset"] = cfg["upload_preset"]
     else:
         timestamp = str(int(time.time()))
