@@ -138,7 +138,7 @@ check("compra 6 botões compactos R$3/10/20/30/50/100 + valor digitado",
       "Carregando pacotes" not in html_loja
       and all(f'data-comprar-valor="{c}"' in html_loja for c in
               ("saldo-3", "saldo-10", "saldo-20", "saldo-30", "saldo-50", "saldo-100"))
-      and 'id="valor-livre"' in html_loja and "mínimo R$ 3,00" in html_loja
+      and 'id="valor-livre"' in html_loja and "mínimo R$ 0,50" in html_loja
       and "saldo-250" not in html_loja and "saldo-500" not in html_loja
       and "ficha-card" not in html_loja
       and "saldo cai" in html_loja and "Abastecer" not in html_loja
@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v55-audio-fixo-timer" in sw.data
+      sw.status_code == 200 and b"poker-v56-deposito-050" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1055,7 +1055,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v55-audio-fixo-timer" in sw.get_data(as_text=True))
+      and "poker-v56-deposito-050" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1642,10 +1642,10 @@ check("valor digitado R$ 35,50 credita saldo",
       and resp_livre.get_json()["saldo"] == 7550
       and resp_livre.get_json()["itens"][0]["id"] == "saldo-livre")
 resp_abaixo = livre_cli.post("/api/loja/comprar",
-                             json={**DADOS_COMPRA, "valor_centavos": 299})
-check("valor digitado abaixo de R$ 3,00 recusado com aviso",
+                             json={**DADOS_COMPRA, "valor_centavos": 49})
+check("valor digitado abaixo de R$ 0,50 recusado com aviso",
       resp_abaixo.status_code == 400
-      and "R$ 3,00" in resp_abaixo.get_json()["error"]
+      and "R$ 0,50" in resp_abaixo.get_json()["error"]
       and livre_cli.get("/api/conta/eu").get_json()["conta"]["perfil"]["saldo"] == 7550)
 
 
@@ -1721,10 +1721,13 @@ check("admin tem valores de depósito e limpar banco com confirmação",
       and 'confirmacao: "LIMPAR"' in _admin_js3)
 from servidor import configuracao as _cfg
 _db_t = banco.get_banco()
-_cfg.salvar_valores_deposito([500, 1500, 2500, 4000, 6000, 20000])
-check("valores de depósito salvos refletem nos pacotes do jogador",
+_cfg.salvar_valores_deposito([50, 1500, 2500, 4000, 6000, 20000])
+check("depósito R$ 0,50 salva e reflete nos pacotes do jogador",
       [f["preco_centavos"] for f in _cfg.pacotes_saldo()]
-      == [500, 1500, 2500, 4000, 6000, 20000])
+      == [50, 1500, 2500, 4000, 6000, 20000]
+      and _cfg.pacotes_saldo()[0]["nome"] == "Saldo R$ 0,50"
+      and "v < 50" in _admin_js3
+      and r"/^\d+\.\d{3}(\.\d{3})*$/" in _admin_js3)
 _cfg.salvar_valores_deposito([300, 1000, 2000, 3000, 5000, 10000])
 _contas_antes = {c["usuario"]: (c["perfil"].get("saldo"),
                                  c["perfil"].get("guardado"))
@@ -2403,10 +2406,13 @@ check("admin tem valores de depósito e limpar banco com confirmação",
       and 'confirmacao: "LIMPAR"' in _admin_js3)
 from servidor import configuracao as _cfg
 _db_t = banco.get_banco()
-_cfg.salvar_valores_deposito([500, 1500, 2500, 4000, 6000, 20000])
-check("valores de depósito salvos refletem nos pacotes do jogador",
+_cfg.salvar_valores_deposito([50, 1500, 2500, 4000, 6000, 20000])
+check("depósito R$ 0,50 salva e reflete nos pacotes do jogador",
       [f["preco_centavos"] for f in _cfg.pacotes_saldo()]
-      == [500, 1500, 2500, 4000, 6000, 20000])
+      == [50, 1500, 2500, 4000, 6000, 20000]
+      and _cfg.pacotes_saldo()[0]["nome"] == "Saldo R$ 0,50"
+      and "v < 50" in _admin_js3
+      and r"/^\d+\.\d{3}(\.\d{3})*$/" in _admin_js3)
 _cfg.salvar_valores_deposito([300, 1000, 2000, 3000, 5000, 10000])
 _contas_antes = {c["usuario"]: (c["perfil"].get("saldo"),
                                  c["perfil"].get("guardado"))
