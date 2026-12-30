@@ -146,7 +146,7 @@ function prepararTelaParaConfirmacao() {
       aplicarModoTela("celular");   // só a viewport/classe, sem guardar
     } else {
       document.getElementById("viewport-meta")?.setAttribute("content",
-        "width=device-width, initial-scale=1.01");
+        "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover");
     }
   } catch { telaAntesDoModal = null; }
 }
