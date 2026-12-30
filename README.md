@@ -162,7 +162,7 @@ de ambiente.
 | `CLOUDINARY_UPLOAD_PRESET` | OPCIONAL: nome de preset unsigned do Cloudinary (não é API Key nem Secret; só alternativa sem key+secret) |
 | `CLOUDINARY_API_KEY` | API key do Cloudinary (com cloud name + secret, liga o áudio assinado, sem preset) |
 | `CLOUDINARY_API_SECRET` | API secret do Cloudinary (só no Render; com cloud name + key, liga o áudio assinado, sem preset) |
-| `BITLY` | Token do Bitly (só no Render; encurta o link de compartilhar do admin/convite; sem ela ou com erro, vai o link normal) |
+| `BITLY` | Token do Bitly (Render ou salvo cifrado no admin → Configuração → Bitly, colar/.txt; ambiente manda; encurta o link de compartilhar do admin/convite; sem token ou com erro, vai o link normal) |
 
 **Mercado Pago em modo teste:** com `MP_ACCESS_TOKEN_TESTE` e
 `MP_PUBLIC_KEY_TESTE` definidas no Render, a compra de saldo usa o

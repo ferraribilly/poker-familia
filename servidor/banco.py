@@ -216,7 +216,7 @@ class BancoDemonstracao:
         """Limpa salas/chat, históricos e auditoria.
 
         Contas, saldos (perfil.saldo/guardado e carteira), sessões e
-        configuracao_poker (credenciais MP/Cloudinary cifradas) ficam
+        configuracao_poker (credenciais MP/Cloudinary/Bitly cifradas) ficam
         intactos — só o histórico dentro da conta/carteira sai.
         Devolve contagens do que foi apagado."""
         with _LOCK:

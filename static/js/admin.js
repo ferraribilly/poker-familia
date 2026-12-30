@@ -150,6 +150,31 @@ if (caixaJogadores) {
           <p class="texto">Fica salvo cifrado no banco (Mongo) e só é usado se as variáveis do Render faltarem.${cl.salvas_em_br ? " Salvas em " + escapar(cl.salvas_em_br) + "." : ""}</p>
           <p id="erro-admin-cloud" class="erro" role="alert"></p>
         </div>`; })()}
+      ${(() => { const bt = configuracao?.bitly; if (!bt) return "";
+        const vars = (bt.variaveis || []).map((v) => `
+          <div class="admin-config-linha"><code>${escapar(v.nome)}</code>
+            <span class="admin-estado ${v.configurada ? "verde" : "vermelho"}">
+              ${v.configurada ? "Configurada" : "Faltando"}${v.fonte ? " · " + escapar(v.fonte) : ""}</span></div>`).join("");
+        return `<div class="admin-config-mp">
+          <div class="admin-config-linha"><strong>Bitly (link curto de compartilhar)</strong>
+            <span class="admin-estado ${bt.ativo ? "verde" : "vermelho"}">${escapar(bt.modo_rotulo || "")}</span></div>
+          ${vars}
+          <p class="texto">${bt.ativo
+            ? "Compartilhar do admin e convite da mesa saem com link curto do Bitly."
+            : "Sem Bitly, compartilhar sai com o link normal."}
+            Os valores nunca aparecem aqui.</p>
+          <label>Colar token do Bitly
+            <textarea id="admin-bitly-texto" rows="3" autocomplete="off" spellcheck="false"
+              placeholder="BITLY=seu-token (ou só o token)"></textarea></label>
+          <div class="admin-config-mp-acoes">
+            <button class="btn-mini dourado" type="button" id="btn-admin-bitly-salvar">Salvar token</button>
+            <label class="btn-mini admin-mp-upload">Enviar .txt
+              <input id="admin-bitly-arquivo" type="file" accept=".txt,text/plain" hidden></label>
+            ${bt.salvas_no_banco ? `<button class="btn-mini" type="button" id="btn-admin-bitly-apagar">Apagar salvo no banco</button>` : ""}
+          </div>
+          <p class="texto">Fica salvo cifrado no banco (Mongo) e só é usado se a variável BITLY do Render faltar.${bt.salvas_em_br ? " Salvo em " + escapar(bt.salvas_em_br) + "." : ""}</p>
+          <p id="erro-admin-bitly" class="erro" role="alert"></p>
+        </div>`; })()}
       <div class="admin-config-mp">
         <div class="admin-config-linha"><strong>Valores de depósito (botões da Carteira)</strong></div>
         <p class="texto">Altere os valores dos botões de compra de saldo. Salvou, o jogador já vê os botões novos na Carteira.</p>
@@ -167,7 +192,7 @@ if (caixaJogadores) {
       <div class="admin-config-mp">
         <div class="admin-config-linha"><strong>Limpar banco de dados</strong></div>
         <p class="texto">Apaga salas/mesas, chat, históricos de compra/saque e auditoria.
-          <strong>Contas, saldo de cada jogador e credenciais salvas (Mercado Pago/Cloudinary) ficam intactos.</strong></p>
+          <strong>Contas, saldo de cada jogador e credenciais salvas (Mercado Pago/Cloudinary/Bitly) ficam intactos.</strong></p>
         <div class="admin-config-mp-acoes">
           <button class="btn-mini" type="button" id="btn-admin-limpar-banco">Limpar banco (mantém saldos)</button>
         </div>
@@ -465,6 +490,17 @@ if (caixaJogadores) {
         } else if (e.target.closest("#btn-admin-cloud-apagar")) {
           const dados = await apiAdmin("/api/admin/configuracao/cloudinary/apagar", {});
           toast(dados.mensagem); await carregar();
+        } else if (e.target.closest("#btn-admin-bitly-salvar")) {
+          const texto = $("#admin-bitly-texto").value;
+          const erroBitly = $("#erro-admin-bitly");
+          if (!texto.trim()) { if (erroBitly) erroBitly.textContent = "Cole o token do Bitly primeiro."; return; }
+          try {
+            const dados = await apiAdmin("/api/admin/configuracao/bitly", { texto });
+            toast(dados.mensagem); await carregar();
+          } catch (err) { if (erroBitly) erroBitly.textContent = err.message; }
+        } else if (e.target.closest("#btn-admin-bitly-apagar")) {
+          const dados = await apiAdmin("/api/admin/configuracao/bitly/apagar", {});
+          toast(dados.mensagem); await carregar();
         } else if (e.target.closest("#btn-admin-mp-apagar")) {
           const dados = await apiAdmin(
             "/api/admin/configuracao/mercadopago/apagar", {});
@@ -474,18 +510,19 @@ if (caixaJogadores) {
       } catch (err) { mostrarErro(err.message); }
     });
     caixaConfig.addEventListener("change", async (e) => {
-      if (e.target.id !== "admin-mp-arquivo" && e.target.id !== "admin-cloud-arquivo") return;
+      if (!["admin-mp-arquivo", "admin-cloud-arquivo", "admin-bitly-arquivo"].includes(e.target.id)) return;
       const ehCloud = e.target.id === "admin-cloud-arquivo";
+      const ehBitly = e.target.id === "admin-bitly-arquivo";
       const arquivo = e.target.files && e.target.files[0];
       if (!arquivo) return;
-      const erro = $(ehCloud ? "#erro-admin-cloud" : "#erro-admin-mp");
+      const erro = $(ehBitly ? "#erro-admin-bitly" : ehCloud ? "#erro-admin-cloud" : "#erro-admin-mp");
       try {
         if (arquivo.size > 64 * 1024) {
           throw new Error("Arquivo grande demais (máximo 64 KB).");
         }
         const form = new FormData();
         form.append("arquivo", arquivo);
-        const resp = await fetch(ehCloud ? "/api/admin/configuracao/cloudinary" : "/api/admin/configuracao/mercadopago",
+        const resp = await fetch(ehBitly ? "/api/admin/configuracao/bitly" : ehCloud ? "/api/admin/configuracao/cloudinary" : "/api/admin/configuracao/mercadopago",
                                  { method: "POST", body: form });
         const dados = await resp.json().catch(() => ({}));
         if (!resp.ok) throw new Error(dados.error || "Algo deu errado.");

@@ -31,8 +31,8 @@ import time
 
 from flask import Blueprint, jsonify, make_response, request
 
-from . import (banco, carteira, cloudinary_audio, configuracao, contas,
-               jogo, mercadopago)
+from . import (banco, bitly, carteira, cloudinary_audio,
+               configuracao, contas, jogo, mercadopago)
 
 admin_api = Blueprint("admin_api", __name__)
 
@@ -286,6 +286,7 @@ def configuracao_admin():
     """Configuração p/ o painel: MP teste/simulação, sem valores."""
     return {"mercadopago": mercadopago.status_configuracao(),
             "cloudinary": cloudinary_audio.status_configuracao(),
+            "bitly": bitly.status_configuracao(),
             "valores_deposito_centavos":
                 configuracao.valores_deposito()}
 
@@ -327,7 +328,7 @@ def api_admin_limpar_banco():
     """Limpa salas/chat, históricos e auditoria do banco.
 
     Contas, saldo de cada jogador, sessões e credenciais salvas
-    (MP/Cloudinary) ficam intactos. Exige confirmação expressa
+    (MP/Cloudinary/Bitly) ficam intactos. Exige confirmação expressa
     no corpo: {confirmacao: "LIMPAR"}."""
     if not _exigir_admin():
         return _erro("Entre no painel administrador.", 401)
@@ -482,6 +483,67 @@ def api_admin_apagar_cloudinary():
         "ok": True,
         "mensagem": "Credenciais do Cloudinary salvas apagadas. "
                     "Variáveis do ambiente, se existirem, continuam.",
+        "configuracao": configuracao_admin(),
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
+@admin_api.route("/api/admin/configuracao/bitly", methods=["POST"])
+def api_admin_salvar_bitly():
+    """Colar texto ou enviar .txt com o token do Bitly.
+
+    Salva CIFRADO no banco (Mongo), igual MP/Cloudinary; a
+    resposta nunca traz o valor, só Configurada/Faltando.
+    Ambiente (BITLY) manda se tiver.
+    """
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    texto, origem = "", "texto colado"
+    arquivo = request.files.get("arquivo")
+    if arquivo and arquivo.filename:
+        if not arquivo.filename.lower().endswith(".txt"):
+            return _erro("Envie um arquivo .txt com o token "
+                         "do Bitly.", 400)
+        bruto = arquivo.read(bitly.TXT_MAX_BYTES + 1)
+        if len(bruto) > bitly.TXT_MAX_BYTES:
+            return _erro("Arquivo grande demais (máximo 64 KB).", 400)
+        try:
+            texto = bruto.decode("utf-8")
+        except UnicodeDecodeError:
+            return _erro("Não consegui ler o .txt (UTF-8).", 400)
+        origem = "upload de txt"
+    else:
+        dados = request.get_json(force=True, silent=True) or {}
+        texto = str(dados.get("texto") or "")
+    if not texto.strip():
+        return _erro("Cole o token do Bitly ou envie o .txt.", 400)
+    try:
+        bitly.salvar_token(texto, origem)
+    except bitly.ErroBitly as exc:
+        return _erro(str(exc), 400)
+    auditar("configuracao_bitly", None,
+            "Token do Bitly salvo pelo administrador "
+            f"({origem}), cifrado no banco.")
+    return jsonify({
+        "ok": True,
+        "mensagem": "Token do Bitly salvo cifrado no banco. "
+                    "Link de compartilhar encurtado.",
+        "configuracao": configuracao_admin(),
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
+@admin_api.route("/api/admin/configuracao/bitly/apagar",
+                 methods=["POST"])
+def api_admin_apagar_bitly():
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    bitly.apagar_token_salvo()
+    auditar("configuracao_bitly", None,
+            "Token do Bitly salvo no banco apagado "
+            "pelo administrador.")
+    return jsonify({
+        "ok": True,
+        "mensagem": "Token do Bitly salvo apagado. Variável "
+                    "BITLY do ambiente, se existir, continua.",
         "configuracao": configuracao_admin(),
         "auditoria": banco.get_banco().listar_auditoria(50)})
 

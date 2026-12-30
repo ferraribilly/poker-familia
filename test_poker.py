@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v76-bitly" in sw.data
+      sw.status_code == 200 and b"poker-v77-bitly-config-admin" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1070,7 +1070,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v76-bitly" in sw.get_data(as_text=True))
+      and "poker-v77-bitly-config-admin" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2763,6 +2763,56 @@ check("compartilhar admin/lobby/mesa usa encurtador do servidor",
       and "/api/encurtar-link" in _mesa_js_bitly
       and "BITLY" in pathlib.Path("README.md").read_text(
           encoding="utf-8"))
+
+# Bitly no admin Configuração: colar/.txt salvo cifrado no banco,
+# ambiente manda, apagar, valor nunca volta pra tela.
+os.environ.pop("BITLY", None)
+bitly_mod.apagar_token_salvo()
+_r = adm_cfg.post("/api/admin/configuracao/bitly", json={
+    "texto": "BITLY=token-salvo-teste"})
+_cfg_bitly = _r.get_json()["configuracao"]["bitly"]
+check("bitly admin: salvar colado liga sem vazar valor",
+      _r.status_code == 200 and _cfg_bitly["ativo"]
+      and _cfg_bitly["salvas_no_banco"]
+      and _cfg_bitly["variaveis"][0]["fonte"] == "salva no banco"
+      and b"token-salvo-teste" not in _r.data
+      and bitly_mod.configurado())
+_cabecalhos.clear()
+_urlreq.urlopen = _urlopen_bitly
+try:
+    _r = _bitly_cli.post(
+        "/api/encurtar-link",
+        json={"url": "http://localhost/mesa/SALVO1"})
+finally:
+    _urlreq.urlopen = _urlopen_original
+check("bitly salvo no banco encurta o compartilhar",
+      _r.get_json()["encurtado"]
+      and _cabecalhos["auth"] == "Bearer token-salvo-teste")
+os.environ["BITLY"] = "token-ambiente-teste"
+check("bitly ambiente manda sobre o salvo",
+      bitly_mod.status_configuracao()["variaveis"][0]["fonte"]
+      == "ambiente" and bitly_mod._token() == "token-ambiente-teste")
+os.environ.pop("BITLY", None)
+_r = adm_cfg.post(
+    "/api/admin/configuracao/bitly",
+    data={"arquivo": (_io.BytesIO(b"token-upload-teste\n"),
+                      "bitly.txt")},
+    content_type="multipart/form-data")
+check("bitly admin: upload .txt salva sem vazar valor",
+      _r.status_code == 200
+      and b"token-upload-teste" not in _r.data
+      and bitly_mod._token() == "token-upload-teste")
+_r = adm_cfg.post("/api/admin/configuracao/bitly/apagar", json={})
+check("bitly admin: apagar salvo desliga sem quebrar",
+      _r.status_code == 200
+      and not _r.get_json()["configuracao"]["bitly"]["ativo"]
+      and not bitly_mod.configurado())
+check("bitly admin: tela Configuração tem colar/.txt/apagar",
+      "admin-bitly-texto" in _admin_js_comp
+      and "admin-bitly-arquivo" in _admin_js_comp
+      and "btn-admin-bitly-apagar" in _admin_js_comp
+      and "/api/admin/configuracao/bitly" in _admin_js_comp)
+
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 

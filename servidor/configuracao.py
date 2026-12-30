@@ -86,7 +86,7 @@ def valores_deposito():
 
     O admin pode alterar no painel; fica salvo na configuração do
     banco (configuracao_poker.valores_deposito_centavos), sem mexer
-    nas credenciais MP/Cloudinary que moram no mesmo documento.
+    nas credenciais MP/Cloudinary/Bitly que moram no mesmo documento.
     Sem nada salvo (ou valor inválido), valem os padrões acima."""
     padrao = [f["preco_centavos"] for f in PACOTES_SALDO]
     try:
