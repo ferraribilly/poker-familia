@@ -1,27 +1,27 @@
 {% extends "base.html" %}
-{# carteira.html — Carteira do Poker: UM saldo em R$.
-   Comprar saldo, sacar via Pix e histórico numa tela só,
-   sem abas e sem botão repetido. Simulação: sem dinheiro real. #}
+{# carteira.html — Carteira do Poker: UM saldo em R$ no header.
+   Depósito visível; saque oculto atrás do botão Solicitação
+   de saque. Simulação: sem dinheiro real. #}
 {% block titulo %}Minha carteira — Poker{% endblock %}
 {% block conteudo %}
-<section id="saldo" class="carteira-hero carteira-secao">
-  <h1><svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg> Minha carteira</h1>
-  <p>Seu saldo em reais, um saldo só: compre saldo e o saldo cai pra jogar; saque via Pix quando quiser — sacou, saiu do saldo.</p>
-
-  <div class="carteira-saldos">
-    <div class="carteira-saldo principal">
-      <small>Seu saldo</small>
-      <strong id="carteira-saldo">{{ conta.carteira.saldo_carteira_formatado }}</strong>
-      <span>saldo total em reais</span>
-    </div>
-  </div>
-
+<section class="carteira-cabecalho" aria-labelledby="titulo-carteira">
+  <h1 id="titulo-carteira"><svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg> Minha carteira</h1>
+  <p>Deposite para jogar. Para sacar, toque em Solicitação de saque.</p>
   <p id="erro-carteira" class="erro" role="alert"></p>
 </section>
 
 {% include "_comprar_fichas.html" %}
 
+<button id="btn-solicitacao-saque" class="btn-solicitacao-saque" type="button"
+        aria-expanded="false" aria-controls="area-saque">
+  <svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg>
+  Solicitação de saque
+  <span aria-hidden="true">⌄</span>
+</button>
+
+<div id="area-saque" class="area-saque oculto">
 {% include "_saque_moedas.html" %}
+</div>
 
 <section class="painel pequeno carteira-historico-painel">
   <h2><svg class="icone" aria-hidden="true"><use href="#i-clock"></use></svg> Histórico da carteira</h2>
@@ -51,7 +51,7 @@
   window.MP_PUBLIC_KEY_TESTE = {{ mp_public_key | tojson }};
 </script>
 {% if mp_ativo %}<script src="https://sdk.mercadopago.com/js/v2"></script>{% endif %}
-<script src="/static/js/carteira.js?v=20261229-sem-zoom-mobile"></script>
-<script src="/static/js/saque.js?v=20261229-sem-zoom-mobile"></script>
+<script src="/static/js/carteira.js?v=20261230-carteira-saque-oculto"></script>
+<script src="/static/js/saque.js?v=20261230-carteira-saque-oculto"></script>
 <script src="/static/js/loja.js?v=20261229-sem-zoom-mobile"></script>
 {% endblock %}
