@@ -25,40 +25,49 @@
   <p id="sucesso-loja" class="saque-sucesso oculto" role="status"></p>
 </section>
 <div id="modal-compra" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
-  <div class="modal-caixa modal-compra-caixa">
-    <h2 id="modal-titulo">Comprar saldo</h2>
-    <div id="modal-resumo" class="modal-resumo"></div>
+  <div class="modal-caixa modal-compra-caixa checkout-caixa">
+    <header class="checkout-topo">
+      <div><small>CHECKOUT SEGURO</small><h2 id="modal-titulo">Finalizar compra</h2></div>
+      <span class="checkout-selo">🔒</span>
+    </header>
+    <div id="modal-resumo" class="modal-resumo checkout-resumo"></div>
     <div id="modal-sucesso" class="modal-sucesso oculto"></div>
-    <form id="form-pagamento" novalidate>
-      <label>Nome completo<input id="pag-nome" type="text" autocomplete="name" placeholder="Seu nome e sobrenome"></label>
-      <label>CPF<input id="pag-cpf" type="text" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"></label>
-      <label>Telefone com DDD<input id="pag-telefone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(16) 99999-9999" maxlength="15"></label>
-      <p id="dados-salvos-aviso" class="texto oculto">Dados salvos na sua conta — pode editar. Pra trocar o CPF, apague a máscara e digite o novo.</p>
+    <section class="checkout-secao" aria-labelledby="checkout-dados">
+      <h3 id="checkout-dados">Dados do pagador</h3>
+      <form id="form-pagamento" novalidate>
+        <label>Nome completo<input id="pag-nome" type="text" autocomplete="name" placeholder="Seu nome e sobrenome"></label>
+        <div class="checkout-duas-colunas">
+          <label>CPF<input id="pag-cpf" type="text" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"></label>
+          <label>Telefone com DDD<input id="pag-telefone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(16) 99999-9999" maxlength="15"></label>
+        </div>
+        <p id="dados-salvos-aviso" class="checkout-aviso oculto">✓ Dados salvos na sua conta — pode editar.</p>
+      </form>
+    </section>
+    <section class="checkout-secao" aria-labelledby="checkout-metodo">
+      <h3 id="checkout-metodo">Forma de pagamento</h3>
       {% if mp_ativo %}
-      <p class="texto"><strong>Mercado Pago em modo teste:</strong>
-        Pix ou cartão de teste, sem dinheiro real. O saldo só cai
-        quando o pagamento for aprovado.</p>
+      <p class="checkout-aviso"><strong>Mercado Pago em modo teste</strong><br>Escolha Pix ou cartão de teste abaixo. Sem dinheiro real; saldo só após aprovação.</p>
       {% else %}
-      <p class="texto">Pagamento simulado, sem dinheiro real.
-        Mercado Pago de teste não configurado no servidor
-        (variáveis MP_ACCESS_TOKEN_TESTE e MP_PUBLIC_KEY_TESTE
-        no Render); por enquanto a compra é simulada.</p>
+      <div class="checkout-metodos" role="radiogroup" aria-label="Forma de pagamento simulada">
+        <button type="button" class="checkout-metodo ativo" data-metodo-simulado="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Simulado · aprovação imediata</span></button>
+        <button type="button" class="checkout-metodo" data-metodo-simulado="cartao" role="radio" aria-checked="false"><strong>▭ Cartão</strong><span>Simulado · sem dados do cartão</span></button>
+      </div>
+      <p class="checkout-aviso">Pagamento simulado, sem dinheiro real. Mercado Pago de teste não configurado no servidor (MP_ACCESS_TOKEN_TESTE e MP_PUBLIC_KEY_TESTE no Render).</p>
       {% endif %}
-    </form>
+    </section>
     {% if mp_ativo %}
     <div id="mp-brick"></div>
     <div id="mp-pix" class="oculto">
       <img id="mp-pix-qr" alt="QR Code Pix de teste" width="220" height="220">
-      <label>Pix copia e cola de teste
-        <textarea id="mp-pix-copia" readonly rows="3"></textarea></label>
+      <label>Pix copia e cola de teste<textarea id="mp-pix-copia" readonly rows="3"></textarea></label>
       <button id="mp-pix-copiar" type="button" class="btn-acao cinza">Copiar código Pix</button>
       <p id="mp-pix-status" class="texto" role="status"></p>
     </div>
     {% endif %}
     <p id="modal-erro" class="erro" role="alert"></p>
-    <div class="modal-botoes">
-      <button id="modal-cancelar" type="button" class="btn-acao cinza">Cancelar</button>
-      <button id="modal-confirmar" type="button" class="btn-acao verde">Gerar pagamento e comprar</button>
+    <div class="modal-botoes checkout-botoes">
+      <button id="modal-cancelar" type="button" class="btn-acao cinza">Voltar</button>
+      <button id="modal-confirmar" type="button" class="btn-acao verde">Pagar</button>
     </div>
   </div>
 </div>
