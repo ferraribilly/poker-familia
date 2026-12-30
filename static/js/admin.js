@@ -523,7 +523,9 @@ if (document.getElementById("adm-mesa-oval")) {
     if (noFim) caixa.scrollTop = caixa.scrollHeight;
   }
 
+  let timerVivo = null;
   async function carregarVivo() {
+    clearTimeout(timerVivo);
     try {
       const dados = await apiAdmin("/api/admin/ao-vivo");
       mesasVivas = dados.mesas || [];
@@ -537,7 +539,19 @@ if (document.getElementById("adm-mesa-oval")) {
             <td>${horaCurta(a.hora)}</td></tr>`).join("")
         : `<tr><td colspan="4" class="adm-vazio">Nenhuma aposta ainda.</td></tr>`;
     } catch (e) { /* painel segue; próxima rodada tenta de novo */ }
+    /* Sem mesa ativa (nenhuma, ou todas aguardando/showdown),
+       não fica consultando de 2 em 2s: só a cada 10s. Mão
+       rolando continua ao vivo a cada 2s. Aba escondida para. */
+    if (!document.hidden) {
+      const ativa = mesasVivas.some((m) =>
+        !["aguardando", "showdown"].includes(m.rua));
+      timerVivo = setTimeout(carregarVivo, ativa ? 2000 : 10000);
+    }
   }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearTimeout(timerVivo);
+    else carregarVivo();
+  });
   $("#adm-mesas-chips").addEventListener("click", (e) => {
     const chip = e.target.closest("[data-codigo]");
     if (chip) { mesaSel = chip.dataset.codigo; pintarMesa(); }
@@ -560,6 +574,5 @@ if (document.getElementById("adm-mesa-oval")) {
     if (buscaTopo.value) document.getElementById("adm-jogadores-secao")
       .scrollIntoView({ behavior: "smooth", block: "start" });
   });
-  carregarVivo();
-  setInterval(carregarVivo, 2000);
+  carregarVivo();  // reagenda sozinho conforme mesa ativa/inativa
 }

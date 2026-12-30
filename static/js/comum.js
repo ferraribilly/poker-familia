@@ -464,7 +464,8 @@ const VIEWPORT_CELULAR = "width=device-width, initial-scale=1.0";
 const VIEWPORT_COMPUTADOR = "width=1280, user-scalable=yes";
 
 function modoComputadorAtivo() {
-  try { return localStorage.getItem(CHAVE_MODO_TELA) === "computador"; }
+  /* Padrão é computador; celular só se foi escolhido no botão. */
+  try { return localStorage.getItem(CHAVE_MODO_TELA) !== "celular"; }
   catch { return document.documentElement.classList.contains("modo-computador"); }
 }
 

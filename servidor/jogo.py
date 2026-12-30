@@ -183,6 +183,7 @@ def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True,
         "chat": [],  # sem mensagem genérica/modelo; só o que a família escrever
         "eventos": [],
         "history": [], "turn_since": 0, "created_at": time.time(),
+        "ultima_atividade": time.time(),
     }
     ROOMS[code] = room
     return room, host
@@ -195,9 +196,43 @@ def find_player(room, player_id):
     return None
 
 
+def tocar_atividade(room):
+    """Marca uso de verdade da mesa (ação/chat/iniciar/entrar).
+    Consulta de estado (polling) NÃO marca: mesa só olhada e
+    parada continua inativa e pode ser encerrada na limpeza."""
+    room["ultima_atividade"] = time.time()
+
+
+# Mesa parada entre mãos por mais que isto é encerrada e sai da
+# memória/banco: não fica mesa fechada pesando nem demorando.
+MESA_INATIVA_SEGUNDOS = 30 * 60
+
+
+def limpar_mesas_inativas(agora=None, limite=MESA_INATIVA_SEGUNDOS):
+    """Encerra mesas inativas entre mãos; devolve as encerradas.
+
+    Só aguardando/showdown (mão rolando nunca é cortada) e sem
+    atividade de verdade há `limite` segundos. Quem chama salva
+    o saldo antes (showdown) — aqui só sai da memória; a foto
+    no banco é apagada pela sincronização de salas_salvas.
+    """
+    agora = time.time() if agora is None else agora
+    encerradas = []
+    for code, room in list(ROOMS.items()):
+        if room.get("street") not in ("aguardando", "showdown"):
+            continue
+        ultima = room.get("ultima_atividade") or room.get("created_at") or 0
+        if agora - ultima >= limite:
+            room["bot_due"] = 0
+            ROOMS.pop(code, None)
+            encerradas.append(room)
+    return encerradas
+
+
 def log(room, text, player=None, tipo="sistema"):
     """Registra no histórico: texto simples (compatível) + evento rico
     com hora, tipo e foto/avatar para o terminal colorido da tela."""
+    tocar_atividade(room)
     room["log"] = ([text] + room["log"])[:30]
     evento = {"hora": time.time(), "tipo": tipo, "texto": text,
               "nome": player["name"] if player else "Mesa",
@@ -387,7 +422,9 @@ def start_hand(room):
     return None
 
 def schedule_bot(room):
-    if room["street"] not in ("aguardando", "showdown") and 0 <= room["turn"] < len(room["players"]):
+    if room["street"] in ("aguardando", "showdown"):
+        room["bot_due"] = 0  # mesa inativa: robô parado, sem demora
+    elif 0 <= room["turn"] < len(room["players"]):
         if room["players"][room["turn"]]["is_bot"]:
             room["bot_due"] = time.time() + 0.6  # rua abre sem demora
 
@@ -947,6 +984,7 @@ def bot_act(room):
 
 def process_bot(room):
     if room["street"] in ("aguardando", "showdown"):
+        room["bot_due"] = 0
         return
     if 0 <= room["turn"] < len(room["players"]) and room["players"][room["turn"]]["is_bot"]:
         if time.time() >= room["bot_due"]:

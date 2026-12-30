@@ -928,15 +928,15 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v45-admin-largura-total" in sw.data
+      sw.status_code == 200 and b"poker-v46-computador-padrao-mesa-inativa" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
 check("toque nas minhas cartas amplia e volta (classe preservada)",
       "minhasCartasAmpliadas" in _mesa_js and "ampliadas" in _mesa_js
       and "alternarMinhasCartas" in _mesa_js)
-check("rua abre na hora: polling 450ms + conferência após ação",
-      "setInterval(atualizar, 450)" in _mesa_js
+check("rua abre na hora: polling 450ms só mão ativa + conferência após ação",
+      "ativa ? 450 : 5000" in _mesa_js
       and "conferirRuaJa" in _mesa_js)
 check("ícones do PWA respondem",
       anon.get("/static/icons/icon-192.png").status_code == 200
@@ -1050,7 +1050,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v45-admin-largura-total" in sw.get_data(as_text=True))
+      and "poker-v46-computador-padrao-mesa-inativa" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2295,5 +2295,29 @@ check("admin desktop usa largura toda, sem teto de 1600px",
 check("admin celular sem modo computador continua empilhado (1 coluna)",
       "@media (max-width:720px)" in _admin_css
       and ".adm-corpo{grid-template-columns:minmax(0,1fr)" in _admin_css)
+
+# computador por padrão + mesa inativa para de consultar/encerrar
+check("inicia em versão computador por padrão (celular só se escolheu)",
+      'localStorage.getItem("poker-modo-tela") !== "celular"' in _base_html
+      and 'localStorage.getItem(CHAVE_MODO_TELA) !== "celular"' in _comum_js)
+_mesa_js2 = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
+_admin_js2 = pathlib.Path("static/js/admin.js").read_text(encoding="utf-8")
+check("mesa inativa/fechada para polling (5s parada, escondida/fechada para)",
+      "ativa ? 450 : 5000" in _mesa_js2 and "mesaFechada = true" in _mesa_js2
+      and "document.hidden" in _mesa_js2
+      and "ativa ? 2000 : 10000" in _admin_js2)
+_room_inat, _host_inat = jogo.make_room("Parado", 1000, usuario="parado@x.com")
+_room_inat["ultima_atividade"] -= jogo.MESA_INATIVA_SEGUNDOS + 1
+_enc = jogo.limpar_mesas_inativas()
+check("mesa inativa entre mãos é encerrada e sai da memória",
+      _room_inat in _enc and _room_inat["code"] not in jogo.ROOMS
+      and _room_inat["bot_due"] == 0)
+_room_ativa, _ = jogo.make_room("Jogando", 1000, usuario="jogando@x.com")
+_room_ativa["street"] = "flop"
+_room_ativa["ultima_atividade"] -= jogo.MESA_INATIVA_SEGUNDOS + 1
+jogo.limpar_mesas_inativas()
+check("mão rolando nunca é cortada pela limpeza de inativas",
+      _room_ativa["code"] in jogo.ROOMS)
+jogo.ROOMS.pop(_room_ativa["code"], None)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")

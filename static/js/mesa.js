@@ -23,6 +23,8 @@ let audiosConhecidos = null; // ids já vistos: push só de áudio NOVO
 let audioParaTocar = null; // veio do toque na notificação
 let minhasCartasAmpliadas = false;
 let atualizandoEstado = false;
+let mesaFechada = false;       // sala acabou: para de consultar na hora
+let timerEstado = null;        // polling adaptativo (ver agendarAtualizacao)
 const htmlDesenhado = new Map();
 
 /* Posições dos 6 assentos ao redor da mesa oval DEITADA (x%, y%):
@@ -649,17 +651,41 @@ function desenhar(estado) {
 
   // Rolagem automática só na virada da vez (ver comentário acima).
   animarMudancas(anterior, estado);
+  agendarAtualizacao();
   if (comecouMinhaVez) rolarParaCardDeJogar();
   else if (terminouMinhaVez) rolarParaMesa();
 }
 
+/* Mesa inativa não fica martelando o servidor (demora relatada
+   29/12/2026): mão rolando consulta a cada 450ms; aguardando/
+   showdown (mesa parada/fechada entre mãos) só a cada 5s, só
+   p/ ver quem entrou/iniciou; aba escondida para de vez e
+   volta consultando na hora ao reaparecer; sala encerrada
+   (404) para o polling de vez, sem ficar tentando. */
+function agendarAtualizacao() {
+  clearTimeout(timerEstado);
+  if (mesaFechada || document.hidden || !meuId) return;
+  const ativa = estadoAtual
+    && !["aguardando", "showdown"].includes(estadoAtual.street);
+  timerEstado = setTimeout(atualizar, ativa ? 450 : 5000);
+}
 async function atualizar() {
-  if (!meuId || atualizandoEstado) return;
+  if (!meuId || atualizandoEstado || mesaFechada) return;
+  if (document.hidden) return;  // volta no visibilitychange
   atualizandoEstado = true;
   try {
     desenhar(await api(`/api/estado?code=${codigo}&player_id=${meuId}`));
   } catch (err) {
-    document.getElementById("erro-mesa").textContent = err.message;
+    if (/não encontrada|nao encontrada/i.test(err.message || "")) {
+      mesaFechada = true;
+      clearTimeout(timerEstado);
+      localStorage.removeItem("poker-mesa");
+      document.getElementById("erro-mesa").textContent =
+        "Esta mesa foi encerrada. Volte ao início para jogar em outra.";
+    } else {
+      document.getElementById("erro-mesa").textContent = err.message;
+      agendarAtualizacao();
+    }
   } finally { atualizandoEstado = false; }
 }
 /* Rua nova na hora: depois de qualquer ação, confere de novo em
@@ -697,9 +723,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     erro.textContent = err.message + " Volte ao lobby e confira o código.";
     return;
   }
-  /* Polling rápido (450ms) durante a mão: ação de cada jogador e
-     abertura de rua aparecem quase na hora, um de cada vez. */
-  setInterval(atualizar, 450);
+  /* Polling adaptativo: 450ms só com mão rolando; mesa
+     inativa/fechada entre mãos, 5s; escondida/fechada, para. */
+  agendarAtualizacao();
   // Toque nas MINHAS cartas: amplia pra ler, toque de novo volta.
   const alternarMinhasCartas = (alvo) => {
     if (!alvo.closest(".cartas-heroi")) return;
@@ -721,6 +747,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Se a minha vez começou com a aba escondida, a rolagem para o
   // card de jogar acontece uma vez quando eu volto para a tela.
   document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { clearTimeout(timerEstado); return; }
+    atualizar();  // voltou pra tela: confere na hora e reagenda
     if (!document.hidden && rolagemDaVezPendente
         && estadoAtual && estadoAtual.my_turn) {
       rolarParaCardDeJogar();

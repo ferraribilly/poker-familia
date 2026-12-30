@@ -738,6 +738,7 @@ def api_admin_chat():
         room = jogo.get_room(str(dados.get("codigo") or ""))
         if not room:
             return _erro("Mesa não encontrada.", 404)
+        jogo.tocar_atividade(room)
         room.setdefault("chat", []).append({
             "name": "Administrador", "text": texto,
             "hora": time.time(), "avatar": "", "foto": ""})

@@ -174,6 +174,12 @@ def _minhas_fichas(room, player):
     }
 
 
+def _limpar_inativas():
+    """Encerra mesa parada entre mãos salvando o saldo antes."""
+    for room in jogo.limpar_mesas_inativas():
+        _persistir_fim_da_mao(room)
+
+
 def _estado(room, player_id):
     """Estado público da mesa + persistência se a mão acabou agora.
 
@@ -1155,6 +1161,7 @@ def api_jogar():
     if adversarios is not None and not adversarios:
         return _erro("Selecione de 1 a 5 adversários da casa para jogar.", 400)
     with jogo.LOCK:
+        _limpar_inativas()
         if adversarios:
             # mesa própria contra os adversários escolhidos
             erro = _liberar_outras_mesas(conta)
@@ -1332,6 +1339,7 @@ def api_mesas():
     if not conta:
         return _erro("Entre na sua conta para ver as mesas.", 401)
     with jogo.LOCK:
+        _limpar_inativas()
         mesas = []
         for room in sorted(jogo.ROOMS.values(),
                            key=lambda r: r.get("numero", 999)):
@@ -1376,6 +1384,7 @@ def api_chat():
         player = jogo.find_player(room, dados.get("player_id")) if room else None
         if not room or not player or player.get("usuario") != conta["usuario"]:
             return _erro("Sala ou jogador não encontrado.", 404)
+        jogo.tocar_atividade(room)
         room.setdefault("chat", []).append({
             "name": player["name"], "text": texto, "hora": time.time(),
             "avatar": player.get("avatar", ""), "foto": player.get("foto", "")})
@@ -1426,6 +1435,7 @@ def api_chat_audio():
                   if room else None)
         if not room or not player or player.get("usuario") != conta["usuario"]:
             return _erro("Sala ou jogador não encontrado.", 404)
+        jogo.tocar_atividade(room)
         room.setdefault("chat", []).append({
             "id": secrets.token_hex(8), "player_id": player["id"],
             "name": player["name"], "text": "", "audio_url": url,

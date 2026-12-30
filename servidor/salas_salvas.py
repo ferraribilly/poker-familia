@@ -99,6 +99,8 @@ def _normalizar(sala):
         "hand_no": 0, "persistido_hand": 0, "message": "",
         "winners": [], "log": [], "chat": [], "eventos": [],
         "history": [], "created_at": time.time(),
+        "ultima_atividade": sala.get("ultima_atividade")
+        or sala.get("created_at") or time.time(),
     }
     for chave, valor in padroes.items():
         sala.setdefault(chave, valor)
@@ -137,6 +139,15 @@ def restaurar(forcar=False):
             sala = _normalizar(doc)
             if not sala or sala["code"] in jogo.ROOMS:
                 continue
+            # mesa fechada/inativa há muito tempo não ressuscita
+            if sala["street"] in ("aguardando", "showdown") and \
+                    time.time() - (sala.get("ultima_atividade") or 0) \
+                    >= jogo.MESA_INATIVA_SEGUNDOS:
+                try:
+                    banco.get_banco().apagar_sala(sala["code"])
+                except Exception:
+                    pass
+                continue
             jogo.ROOMS[sala["code"]] = sala
             _hashes[sala["code"]] = _hash(_foto(sala))
             voltaram += 1
@@ -151,6 +162,12 @@ def registrar(app):
 
     @app.after_request
     def _salvar_salas_depois(resposta):
-        if request.path.startswith("/api/"):
+        # Leitura pura (saldo/mesas/admin ao vivo) não salva nem
+        # hasheia todas as salas: era peso a cada polling e
+        # demorava com mesa fechada/inativa na lista. Estado da
+        # mesa entra porque robô pode ter jogado nessa consulta.
+        if request.path.startswith("/api/") and (
+                request.method != "GET"
+                or request.path == "/api/estado"):
             salvar_todas()
         return resposta
