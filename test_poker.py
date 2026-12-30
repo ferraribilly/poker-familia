@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v40-audio-segurar" in sw.data
+      sw.status_code == 200 and b"poker-v41-push-audio" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1039,7 +1039,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v40-audio-segurar" in sw.get_data(as_text=True))
+      and "poker-v41-push-audio" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2037,7 +2037,20 @@ check("Cloudinary: áudio enviado entra no chat pra tocar",
       _resp_audio.status_code == 200 and _chat_audio
       and _chat_audio[-1].get("audio_url", "").startswith(
           "https://res.cloudinary.com/")
-      and _chat_audio[-1].get("duracao") == 4)
+      and _chat_audio[-1].get("duracao") == 4
+      and _chat_audio[-1].get("id")
+      and _chat_audio[-1].get("player_id") == _id_a)
+_mesa_js_push = open("static/js/mesa.js", encoding="utf-8").read()
+check("push áudio: novo de outro jogador notifica nome+foto, toque toca",
+      "notificarAudioMesa" in _comum_js
+      and "enviou um áudio" in _comum_js
+      and "mensagem.foto" in _comum_js
+      and "ouvir_audio=" in _comum_js
+      and "audiosConhecidos" in _mesa_js_push
+      and "m.player_id !== meuId" in _mesa_js_push
+      and "audioParaTocar" in _mesa_js_push
+      and "tocarAudioBotao" in _mesa_js_push
+      and "dados.image" in _sw_js)
 check("Cloudinary: arquivo que não é áudio é recusado",
       live_a.post("/api/chat/audio", data={
           "code": _code_live, "player_id": _id_a,
