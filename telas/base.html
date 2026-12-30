@@ -31,7 +31,16 @@
       localStorage.removeItem("poker-modo-tela");
       localStorage.setItem("poker-sem-zoom-mobile-v53", "1");
     }
-    if (localStorage.getItem("poker-modo-tela") === "computador") {
+    /* Admin abre JÁ em modo computador ativado (ordem 30/12/2026):
+       escolha própria do admin, padrão computador; só fica celular
+       se ele tocar em Voltar no próprio admin. As outras telas
+       continuam celular sem zoom, salvo escolha no botão. */
+    var ehAdmin = location.pathname === "/admin"
+      || location.pathname.indexOf("/admin/") === 0;
+    var computador = ehAdmin
+      ? localStorage.getItem("poker-admin-modo-tela") !== "celular"
+      : localStorage.getItem("poker-modo-tela") === "computador";
+    if (computador) {
       document.getElementById("viewport-meta")
         .setAttribute("content", "width=1280, user-scalable=yes");
       document.documentElement.classList.add("modo-computador");
@@ -170,7 +179,7 @@
   window.CONTA = {{ conta | tojson if conta else 'null' }};
   window.AVATARES = {{ avatares | tojson }};
 </script>
-<script src="/static/js/comum.js?v=20261230-instalar-visivel"></script>
+<script src="/static/js/comum.js?v=20261230-admin-computador"></script>
 {% block js_extra %}{% endblock %}
 </body>
 </html>
