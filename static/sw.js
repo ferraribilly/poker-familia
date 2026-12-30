@@ -3,10 +3,10 @@
    da Família como aplicativo instalável. Guarda só a "casca" pública
    (abertura, login, registro, CSS, JS e ícones); o jogo em tempo real
    (/api/) sempre vem da rede, nunca do cache. */
-const CACHE = "poker-v40-audio-segurar";
+const CACHE = "poker-v41-push-audio";
 const CASCA = ["/", "/login", "/registro", "/manifest.json",
   "/static/css/base.css?v=20261228-loading-simples",
-  "/static/js/comum.js?v=20261229-push-confiavel",
+  "/static/js/comum.js?v=20261229-push-audio",
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
   "/static/icons/icon-maskable-192.png",
   "/static/icons/icon-maskable-512.png",
@@ -40,13 +40,17 @@ self.addEventListener("push", (e) => {
   let dados = {};
   try { dados = e.data ? e.data.json() : {}; } catch { dados = {}; }
   const titulo = dados.titulo || "Poker";
-  e.waitUntil(self.registration.showNotification(titulo, {
+  const opcoes = {
     body: dados.texto || "",
-    icon: "/static/icons/pix-192.png",
+    icon: dados.icon || "/static/icons/pix-192.png",
     badge: "/static/icons/pix-192.png",
     tag: dados.tag || "poker",
-    data: { url: dados.url || "/carteira" },
-  }));
+    renotify: true,
+    vibrate: [120, 60, 120],
+    data: { url: dados.url || "/carteira", audio_url: dados.audio_url || "" },
+  };
+  if (dados.image) opcoes.image = dados.image;
+  e.waitUntil(self.registration.showNotification(titulo, opcoes));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
