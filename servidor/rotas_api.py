@@ -14,6 +14,8 @@ import os
 import secrets
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from flask import Blueprint, jsonify, make_response, request
 
@@ -545,6 +547,26 @@ def _base_url():
         else request.host_url.rstrip("/")
 
 
+EXPIRACAO_PAGAMENTO_SEGUNDOS = 15 * 60
+
+
+def _expiracao_pagamento():
+    """(epoch, ISO) da expiração de 15 minutos do pagamento MP."""
+    instante = datetime.now(timezone.utc) + timedelta(
+        seconds=EXPIRACAO_PAGAMENTO_SEGUNDOS)
+    iso = instante.astimezone(
+        ZoneInfo("America/Sao_Paulo")).isoformat(timespec="milliseconds")
+    return int(instante.timestamp()), iso
+
+
+def _epoch_iso(valor):
+    try:
+        return int(datetime.fromisoformat(
+            str(valor).replace("Z", "+00:00")).timestamp())
+    except (TypeError, ValueError):
+        return 0
+
+
 def _back_urls():
     base = _base_url()
     return {"success": base + "/carteira?pagamento=sucesso#comprar",
@@ -618,10 +640,32 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
             "error": "Pagamento não confere com esta compra; "
                      "nenhum saldo foi creditado.",
             "status_pagamento": status}), 409, False
+    expira_em = int(pedido.get("expira_em") or 0)
+    aprovado_em = _epoch_iso(pagamento.get("date_approved"))
+    expirado = bool(expira_em and time.time() > expira_em and (
+        status != "approved"
+        or (aprovado_em and aprovado_em > expira_em)))
+    if expirado:
+        carteira.atualizar_pedido_mp(
+            conta, pedido["referencia"], status="expired")
+        return jsonify({
+            "ok": False, "status_pagamento": "expired",
+            "status_mercadopago": status, "expirado": True,
+            "pagamento_id": pedido["pagamento_id"],
+            "expira_em": expira_em,
+            "expiracao_segundos": EXPIRACAO_PAGAMENTO_SEGUNDOS,
+            "mensagem": ("Pagamento expirado após 15 minutos; "
+                         "nenhum saldo foi creditado. Gere um novo "
+                         "pagamento para tentar de novo."),
+            "saldo": conta["perfil"].get("saldo", 0),
+            "conta": contas.conta_publica(conta),
+            "back_urls": _back_urls()}), 200, False
     if status != "approved":
         return jsonify({
             "ok": False, "status_pagamento": status,
             "pagamento_id": pedido["pagamento_id"],
+            "expira_em": expira_em,
+            "expiracao_segundos": EXPIRACAO_PAGAMENTO_SEGUNDOS,
             "mensagem": ("Pagamento Pix de teste aguardando: pague "
                          "o QR Code/copia e cola que o saldo cai "
                          "assim que aprovar."
@@ -672,9 +716,10 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
         return _erro("Cartão de teste não foi tokenizado pelo "
                      "Mercado Pago; confira os dados do cartão.", 400)
     referencia = "poker-" + uuid.uuid4().hex
+    expira_em, date_of_expiration = _expiracao_pagamento()
     pedido = carteira.registrar_pedido_mp(
         conta, referencia, itens, preco, total, comprador,
-        device_id=dados.get("device_id", ""))
+        device_id=dados.get("device_id", ""), expira_em=expira_em)
     nome_partes = comprador["nome"].split()
     payer_form = form.get("payer") if isinstance(
         form.get("payer"), dict) else {}
@@ -687,6 +732,8 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
         "description": f"Cartão Passaporte {carteira.fmt_brl(total)}",
         "payment_method_id": metodo,
         "external_reference": referencia,
+        # Pix e cartão expiram em 15 minutos.
+        "date_of_expiration": date_of_expiration,
         # Webhook do servidor do William, URL exata que ele passou.
         "notification_url": mercadopago.NOTIFICATION_URL,
         "payer": {
@@ -739,9 +786,13 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
         return _erro(str(exc), 502)
     pagamento_id = str(pagamento.get("id") or "")
     status = str(pagamento.get("status") or "")
+    expira_mp = _epoch_iso(pagamento.get("date_of_expiration"))
+    if expira_mp:
+        expira_em = expira_mp
+        date_of_expiration = str(pagamento["date_of_expiration"])
     pedido = carteira.atualizar_pedido_mp(
-        conta, referencia, pagamento_id=pagamento_id, status=status) \
-        or pedido
+        conta, referencia, pagamento_id=pagamento_id, status=status,
+        expira_em=expira_em) or pedido
     if status == "approved":
         # Mesmo aprovado na criação, confirma CONSULTANDO o MP.
         try:
@@ -754,15 +805,18 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
     return jsonify({
         "ok": False, "status_pagamento": status,
         "pagamento_id": pagamento_id, "referencia": referencia,
-        "metodo": metodo,
+        "metodo": metodo, "expira_em": expira_em,
+        "date_of_expiration": date_of_expiration,
+        "expiracao_segundos": EXPIRACAO_PAGAMENTO_SEGUNDOS,
         "pix": {
             "qr_code": transacao.get("qr_code", ""),
             "qr_code_base64": transacao.get("qr_code_base64", ""),
             "ticket_url": transacao.get("ticket_url", ""),
         } if metodo == "pix" else None,
         "mensagem": (
-            "Pix de teste gerado: pague o QR Code/copia e cola. "
-            "O saldo só cai quando o Mercado Pago aprovar."
+            "Pix de teste gerado: pague o QR Code/copia e cola "
+            "em até 15 minutos. O saldo só cai quando o Mercado "
+            "Pago aprovar."
             if metodo == "pix" and status in ("pending", "in_process")
             else f"Pagamento de teste {status or 'não aprovado'}; "
                  "nenhum saldo foi creditado."),
