@@ -31,7 +31,8 @@ import time
 
 from flask import Blueprint, jsonify, make_response, request
 
-from . import banco, carteira, cloudinary_audio, contas, jogo, mercadopago
+from . import (banco, carteira, cloudinary_audio, configuracao, contas,
+               jogo, mercadopago)
 
 admin_api = Blueprint("admin_api", __name__)
 
@@ -278,7 +279,70 @@ def api_admin_sair():
 def configuracao_admin():
     """Configuração p/ o painel: MP teste/simulação, sem valores."""
     return {"mercadopago": mercadopago.status_configuracao(),
-            "cloudinary": cloudinary_audio.status_configuracao()}
+            "cloudinary": cloudinary_audio.status_configuracao(),
+            "valores_deposito_centavos":
+                configuracao.valores_deposito()}
+
+
+@admin_api.route("/api/admin/configuracao/valores-deposito",
+                 methods=["POST"])
+def api_admin_valores_deposito():
+    """Altera os valores dos botões de depósito/compra da Carteira.
+
+    Corpo: {valores_centavos: [6 valores]}. Salva na configuração
+    do banco e o jogador já vê os botões novos na Carteira."""
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    valores = dados.get("valores_centavos")
+    esperado = len(configuracao.PACOTES_SALDO)
+    if not isinstance(valores, list) or len(valores) != esperado:
+        return _erro(f"Informe os {esperado} valores dos botões.", 400)
+    for valor in valores:
+        if isinstance(valor, bool) or not isinstance(valor, int) \
+                or valor < configuracao.COMPRA_MINIMA_CENTAVOS \
+                or valor > configuracao.COMPRA_MAXIMA_CENTAVOS:
+            return _erro("Cada valor precisa ser de R$ 3,00 a "
+                         "R$ 100.000,00.", 400)
+    salvos = configuracao.salvar_valores_deposito(valores)
+    auditar("valores_deposito", None,
+            "Valores dos botões de depósito alterados para "
+            + ", ".join(carteira.fmt_brl(v) for v in salvos) + ".")
+    return jsonify({
+        "ok": True,
+        "mensagem": "Valores de depósito salvos. O jogador já vê "
+                    "os botões novos na Carteira.",
+        "configuracao": configuracao_admin(),
+        "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
+@admin_api.route("/api/admin/limpar-banco", methods=["POST"])
+def api_admin_limpar_banco():
+    """Limpa salas/chat, históricos e auditoria do banco.
+
+    Contas, saldo de cada jogador, sessões e credenciais salvas
+    (MP/Cloudinary) ficam intactos. Exige confirmação expressa
+    no corpo: {confirmacao: "LIMPAR"}."""
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    if str(dados.get("confirmacao") or "") != "LIMPAR":
+        return _erro("Confirmação necessária para limpar o banco.", 400)
+    with jogo.LOCK:
+        jogo.ROOMS.clear()  # mesas/chat da memória também saem
+        resultado = banco.get_banco().limpar_dados()
+    # Registro novo da limpeza (a auditoria antiga foi apagada).
+    auditar("limpar_banco", None,
+            "Banco limpo pelo administrador: salas/chat, históricos "
+            "e auditoria apagados; contas, saldos e credenciais "
+            "salvas mantidos.")
+    return jsonify({
+        "ok": True,
+        "mensagem": "Banco limpo: salas, chat, históricos e "
+                    "auditoria apagados. Contas, saldo de cada "
+                    "jogador e credenciais salvas ficaram intactos.",
+        "apagados": resultado,
+        "auditoria": banco.get_banco().listar_auditoria(50)})
 
 
 @admin_api.route("/api/admin/configuracao")
