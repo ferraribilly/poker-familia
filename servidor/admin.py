@@ -335,22 +335,23 @@ def api_admin_valores_deposito():
 
 @admin_api.route("/api/admin/configuracao/baralho", methods=["POST"])
 def api_admin_baralho():
-    """Escolhe o baralho do jogo: {baralho: "atual"|"cardmeister"}."""
+    """Escolhe o baralho do jogo: {baralho: "atual"|"cardmeister"|"webisso"}."""
     if not _exigir_admin():
         return _erro("Entre no painel administrador.", 401)
     dados = request.get_json(force=True, silent=True) or {}
     escolhido = dados.get("baralho")
     if escolhido not in configuracao.BARALHOS:
-        return _erro("Escolha o baralho atual ou o CardMeister.", 400)
+        return _erro("Escolha o baralho atual, o CardMeister ou o Webisso.", 400)
     salvo = configuracao.salvar_baralho(escolhido)
     auditar("baralho", None,
             "Baralho do jogo alterado para "
-            + ("CardMeister." if salvo == "cardmeister" else "o atual."))
+            + ({"cardmeister": "CardMeister.", "webisso": "Webisso."}
+               .get(salvo, "o atual.")))
     return jsonify({
         "ok": True,
         "mensagem": "Baralho salvo: "
-                    + ("CardMeister" if salvo == "cardmeister"
-                       else "atual")
+                    + ({"cardmeister": "CardMeister",
+                        "webisso": "Webisso"}.get(salvo, "atual"))
                     + ". O jogo já usa o escolhido.",
         "configuracao": configuracao_admin(),
         "auditoria": banco.get_banco().listar_auditoria(50)})

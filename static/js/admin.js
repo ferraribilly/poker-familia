@@ -239,11 +239,11 @@ if (caixaJogadores) {
       </div>
       <div class="admin-config-mp">
         <div class="admin-config-linha"><strong>Baralho do jogo</strong>
-          <span class="admin-estado verde">${configuracao.baralho === "cardmeister" ? "CardMeister" : "Atual"}</span></div>
+          <span class="admin-estado verde">${({ cardmeister: "CardMeister", webisso: "Webisso" })[configuracao.baralho] || "Atual"}</span></div>
         <p class="texto">Baralho padrão de mesa nova. No convidar jogador, quem cria a mesa pode escolher o baralho dela — vale pra todos daquela mesa e não muda depois.</p>
         <div class="admin-baralho-opcoes">
           <label class="admin-baralho-opcao">
-            <input type="radio" name="admin-baralho" value="atual" ${configuracao.baralho === "cardmeister" ? "" : "checked"}>
+            <input type="radio" name="admin-baralho" value="atual" ${["cardmeister", "webisso"].includes(configuracao.baralho) ? "" : "checked"}>
             <span><strong>Atual</strong><small>Desenho próprio do Poker</small></span>
             <span class="admin-baralho-preview">
               <span class="carta"><span class="canto">A<i>♠</i></span><span class="naipe">♠</span><span class="canto baixo">A<i>♠</i></span></span>
@@ -258,6 +258,15 @@ if (caixaJogadores) {
               <playing-card cid="As"></playing-card>
               <playing-card cid="Kh"></playing-card>
               <playing-card cid="00"></playing-card>
+            </span>
+          </label>
+          <label class="admin-baralho-opcao">
+            <input type="radio" name="admin-baralho" value="webisso" ${configuracao.baralho === "webisso" ? "checked" : ""}>
+            <span><strong>Webisso</strong><small>Baralho SVG clássico (MIT)</small></span>
+            <span class="admin-baralho-preview">
+              <img src="/static/cartas-webisso/ace_of_spades.svg" alt="">
+              <img src="/static/cartas-webisso/king_of_hearts.svg" alt="">
+              <span class="carta verso"><span class="verso-arte">♠</span></span>
             </span>
           </label>
         </div>

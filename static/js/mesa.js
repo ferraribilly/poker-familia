@@ -151,7 +151,16 @@ function rolarParaMesa() {
 /* Carta bonita estilo profissional: valor+ naipe nos cantos e naipe
    grande no meio. Nas cartinhas dos outros o CSS esconde os cantos. */
 let baralhoAtual = "atual"; // baralho da mesa (convite) ou padrão do admin
+const WEBISSO_VALORES = { A: "ace", K: "king", Q: "queen", J: "jack", T: "10" };
+const WEBISSO_NAIPES = { s: "spades", h: "hearts", d: "diamonds", c: "clubs" };
 function cartaHtml(carta) {
+  if (baralhoAtual === "webisso" && carta !== "back") {
+    const nome = (WEBISSO_VALORES[carta[0]] || carta[0]) + "_of_"
+      + (WEBISSO_NAIPES[carta[1]] || "spades");
+    const valor = (carta[0] === "T" ? "10" : carta[0]) + " de "
+      + (NAIPES[carta[1]] || "");
+    return `<div class="carta carta-webisso" aria-label="Carta ${valor}"><img src="/static/cartas-webisso/${nome}.svg" alt="" loading="eager"></div>`;
+  }
   if (baralhoAtual === "cardmeister") {
     const cid = carta === "back" ? "00" : carta;
     const valor = carta === "back" ? "virada"

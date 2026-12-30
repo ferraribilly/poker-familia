@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v96-live-assento" in sw.data
+      sw.status_code == 200 and b"poker-v98-baralho-webisso-local" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1091,7 +1091,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v96-live-assento" in sw.get_data(as_text=True))
+      and "poker-v98-baralho-webisso-local" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1907,10 +1907,33 @@ check("convite: baralho inválido recusado",
           "/api/criar-sala", json={"com_casa": False, "baralho": "x"}
       ).status_code == 400)
 _lobby_bar = _c1.get("/lobby").get_data(as_text=True)
-check("convite: lobby tem escolha Atual/CardMeister",
+check("convite: lobby tem escolha Atual/CardMeister/Webisso",
       'name="convite-baralho" value="atual"' in _lobby_bar
       and 'name="convite-baralho" value="cardmeister"' in _lobby_bar
+      and 'name="convite-baralho" value="webisso"' in _lobby_bar
       and 'id="convite-criar"' in _lobby_bar)
+# Terceiro baralho Webisso (MIT): admin salva, convite cria mesa
+# com ele e quem entra vê o mesmo (escolha única).
+_r = _adm_bar.post("/api/admin/configuracao/baralho",
+                   json={"baralho": "webisso"})
+check("baralho: admin escolhe Webisso e salva",
+      _r.status_code == 200
+      and _r.get_json()["configuracao"]["baralho"] == "webisso"
+      and configuracao.baralho() == "webisso")
+_cw1, _cw2 = _cliente_bar("conviteweb1"), _cliente_bar("conviteweb2")
+_r = _cw1.post("/api/criar-sala", json={"com_casa": False, "baralho": "webisso"})
+_dw = _r.get_json()
+check("convite: cria mesa com baralho Webisso",
+      _r.status_code == 200 and _dw["baralho"] == "webisso"
+      and _dw["state"]["baralho"] == "webisso")
+_r2 = _cw2.post("/api/entrar", json={"code": _dw["code"]})
+check("convite: quem entra vê o Webisso da mesa",
+      _r2.status_code == 200
+      and _r2.get_json()["state"]["baralho"] == "webisso")
+check("baralho: mesa monta URL SVG do Webisso",
+      "/static/cartas-webisso/" in _mesa_js_bar
+      and 'baralhoAtual === "webisso"' in _mesa_js_bar)
+_adm_bar.post("/api/admin/configuracao/baralho", json={"baralho": "atual"})
 
 
 print(f"\n{ok} verificações OK")
@@ -2184,6 +2207,32 @@ check("MP expiração: approved depois do prazo não credita",
       not _resp_tarde["ok"] and _resp_tarde.get("expirado")
       and _resp_tarde["saldo"] == 5000)
 _mp_estado.pop("date_approved", None)
+_mp_estado["status"] = "pending"
+# Cartão de crédito só acima de R$ 10,00: R$ 10,00 exato barra
+# no servidor (sem criar pagamento), R$ 10,01 passa.
+_mp_estado["status"] = "approved"
+_criados_antes = len(_mp_criados)
+_resp_min = mp_cli.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "valor_centavos": 1000,
+    "pagamento_mp": {"payment_method_id": "visa",
+                     "token": "token-cartao-teste",
+                     "installments": 1, "issuer_id": "25",
+                     "payer": {"email": "mp@familia.com"}}})
+check("cartão: R$ 10,00 exato é barrado, só Pix",
+      _resp_min.status_code == 400
+      and "só acima de R$ 10,00" in _resp_min.get_json()["error"]
+      and len(_mp_criados) == _criados_antes
+      and 'id="checkout-cartao-minimo"' in html_mp
+      and "Cartão de crédito só acima de R$ 10,00" in html_mp
+      and "aplicarMinimoCartao" in _loja_js)
+_resp_acima = mp_cli.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "valor_centavos": 1001,
+    "pagamento_mp": {"payment_method_id": "visa",
+                     "token": "token-cartao-teste",
+                     "installments": 1, "issuer_id": "25",
+                     "payer": {"email": "mp@familia.com"}}}).get_json()
+check("cartão: acima de R$ 10,00 (R$ 10,01) passa",
+      _resp_acima["ok"] and _resp_acima["saldo"] == 6001)
 _mp_estado["status"] = "pending"
 # Registro antigo só com máscara: nunca pede editar.
 mig_cli = app.test_client()

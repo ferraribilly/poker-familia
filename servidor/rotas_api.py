@@ -1232,7 +1232,7 @@ def _adversarios_dos_dados(dados):
 
 
 def _baralho_dos_dados(dados):
-    """Baralho escolhido no convite: atual|cardmeister.
+    """Baralho escolhido no convite: atual|cardmeister|webisso.
     None = não escolheu (vale padrão do admin); inválido = erro."""
     if not isinstance(dados, dict) or "baralho" not in dados:
         return None
@@ -1357,7 +1357,7 @@ def api_criar_sala():
             return _erro("Selecione de 1 a 5 adversários da casa.", 400)
         baralho = _baralho_dos_dados(dados)
         if baralho == "":
-            return _erro("Escolha o baralho atual ou o CardMeister.", 400)
+            return _erro("Escolha o baralho atual, o CardMeister ou o Webisso.", 400)
         room, host = _criar_mesa_numerada(
             conta, com_casa=_com_casa_dos_dados(dados),
             adversarios=adversarios, baralho=baralho)

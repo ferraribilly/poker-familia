@@ -117,12 +117,13 @@ def salvar_valores_deposito(valores):
     return valores_deposito()
 
 
-BARALHOS = ("atual", "cardmeister")
+BARALHOS = ("atual", "cardmeister", "webisso")
 
 
 def baralho():
-    """Baralho escolhido no admin: "atual" (desenho próprio) ou
-    "cardmeister" (SVG do CardMeister, Unlicense). Padrão: atual."""
+    """Baralho escolhido no admin: "atual" (desenho próprio),
+    "cardmeister" (SVG do CardMeister, Unlicense) ou "webisso"
+    (SVG do Webisso playing-cards, MIT). Padrão: atual."""
     try:
         from . import banco
         doc = banco.get_banco().buscar_configuracao() or {}

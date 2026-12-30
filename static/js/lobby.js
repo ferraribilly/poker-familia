@@ -118,7 +118,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("convite-escolha-baralho").classList.add("oculto");
     document.getElementById("convite-pronto").classList.remove("oculto");
     document.getElementById("convite-baralho-nome").textContent =
-      convite.baralho === "cardmeister" ? "CardMeister" : "Atual";
+      ({ cardmeister: "CardMeister", webisso: "Webisso" })[convite.baralho] || "Atual";
     let link = location.origin + "/mesa/" + convite.code;
     convite.link = link;
     document.getElementById("convite-codigo-lobby").textContent = convite.code;
