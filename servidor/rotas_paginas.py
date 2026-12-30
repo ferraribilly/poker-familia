@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from flask import Blueprint, redirect, render_template, request, send_from_directory
 
-from . import admin, banco, carteira, contas, mercadopago
+from . import admin, banco, carteira, configuracao, contas, mercadopago
 from .configuracao import AVATARES, BOT_NAMES, FICHAS_LOJA
 
 paginas = Blueprint("paginas", __name__)
@@ -111,7 +111,7 @@ def _fichas_para_comprar(conta):
         **ficha,
         "preco_formatado": carteira.fmt_brl(int(ficha["preco_centavos"])),
         "pode_comprar": True,
-    } for ficha in FICHAS_LOJA]
+    } for ficha in configuracao.pacotes_saldo()]
 
 
 def _ir_para_secao_carteira(secao):
