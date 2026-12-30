@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v61-checkout-profissional" in sw.data
+      sw.status_code == 200 and b"poker-v62-admin-computador" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1064,7 +1064,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v61-checkout-profissional" in sw.get_data(as_text=True))
+      and "poker-v62-admin-computador" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2376,6 +2376,19 @@ check("admin desktop usa largura toda, sem teto de 1600px",
 check("admin celular sem modo computador continua empilhado (1 coluna)",
       "@media (max-width:720px)" in _admin_css
       and ".adm-corpo{grid-template-columns:minmax(0,1fr)" in _admin_css)
+check("admin abre em modo computador ativado, outras telas sem zoom",
+      'localStorage.getItem("poker-admin-modo-tela") !== "celular"' in _base_html
+      and 'location.pathname === "/admin"' in _base_html
+      and "CHAVE_MODO_TELA_ADMIN" in _comum_js
+      and "ehTelaAdmin()" in _comum_js)
+check("admin celular sem corte: centro/tabela contidos, AO VIVO/Todas inteiros",
+      ".adm-corpo>*,.adm-centro>*,.adm-sidebar>*{min-width:0;max-width:100%}"
+      in _admin_css
+      and ".adm-live-selo{flex:none;white-space:nowrap}" in _admin_css
+      and ".adm-abas{flex:none;white-space:nowrap}" in _admin_css
+      and ".adm-tabela-wrap{max-width:100%;min-width:0}" in _admin_css
+      and "admin.css?v=20261230-admin-sem-corte" in
+      pathlib.Path("telas/admin.html").read_text(encoding="utf-8"))
 
 # computador por padrão + mesa inativa para de consultar/encerrar
 check("mobile sem zoom por padrão (computador só se escolheu)",
