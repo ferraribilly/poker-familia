@@ -752,6 +752,10 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
     if metodo != "pix" and not ligados["cartao"]:
         return _erro("Cartão desligado pelo administrador. "
                      "Pague no Pix.", 400)
+    if metodo != "pix" and preco <= 1000:
+        # Cartão de crédito só acima de R$ 10,00; até R$ 10,00, Pix.
+        return _erro("Cartão de crédito só acima de R$ 10,00. "
+                     "Até R$ 10,00, pague no Pix.", 400)
     token = str(form.get("token") or "")[:200]
     if metodo != "pix" and not token:
         return _erro("Cartão não foi tokenizado pelo "
@@ -937,6 +941,9 @@ def api_comprar_saldo():
     if metodo_sim != "pix" and not ligados["cartao"]:
         return _erro("Cartão desligado pelo administrador. "
                      "Pague no Pix.", 400)
+    if metodo_sim != "pix" and preco <= 1000:
+        return _erro("Cartão de crédito só acima de R$ 10,00. "
+                     "Até R$ 10,00, pague no Pix.", 400)
     with jogo.LOCK:
         atual, erro, status, campo, repetida = carteira.comprar_saldo_direto(
             conta, itens, preco, total, dados.get("nome"),

@@ -62,14 +62,15 @@
       {% if mp_ativo %}
       <div class="checkout-metodos" role="radiogroup" aria-label="Forma de pagamento Mercado Pago">
         {% if mp_metodos.pix %}<button type="button" class="checkout-metodo ativo" data-metodo-mp="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Botão Pagar gera o QR Code</span></button>{% endif %}
-        {% if mp_metodos.cartao %}<button type="button" class="checkout-metodo{% if not mp_metodos.pix %} ativo{% endif %}" data-metodo-mp="cartao" role="radio" aria-checked="{{ 'false' if mp_metodos.pix else 'true' }}"><strong>▭ Cartão</strong><span>Formulário seguro do Mercado Pago</span></button>{% endif %}
+        {% if mp_metodos.cartao %}<button type="button" class="checkout-metodo{% if not mp_metodos.pix %} ativo{% endif %}" data-metodo-mp="cartao" role="radio" aria-checked="{{ 'false' if mp_metodos.pix else 'true' }}"><strong>▭ Cartão</strong><span>Acima de R$ 10,00 · formulário seguro do Mercado Pago</span></button>{% endif %}
       </div>
       {% else %}
       <div class="checkout-metodos" role="radiogroup" aria-label="Forma de pagamento simulada">
         {% if mp_metodos.pix %}<button type="button" class="checkout-metodo ativo" data-metodo-simulado="pix" role="radio" aria-checked="true"><strong>◆ Pix</strong><span>Simulado · aprovação imediata</span></button>{% endif %}
-        {% if mp_metodos.cartao %}<button type="button" class="checkout-metodo{% if not mp_metodos.pix %} ativo{% endif %}" data-metodo-simulado="cartao" role="radio" aria-checked="{{ 'false' if mp_metodos.pix else 'true' }}"><strong>▭ Cartão</strong><span>Simulado · sem dados do cartão</span></button>{% endif %}
+        {% if mp_metodos.cartao %}<button type="button" class="checkout-metodo{% if not mp_metodos.pix %} ativo{% endif %}" data-metodo-simulado="cartao" role="radio" aria-checked="{{ 'false' if mp_metodos.pix else 'true' }}"><strong>▭ Cartão</strong><span>Acima de R$ 10,00 · simulado, sem dados do cartão</span></button>{% endif %}
       </div>
       {% endif %}
+      <p id="checkout-cartao-minimo" class="checkout-aviso oculto" role="status">Cartão de crédito só acima de R$ 10,00 — até R$ 10,00, pague no Pix.</p>
     </section>
     {% if mp_ativo %}
     <div id="mp-brick" class="oculto" aria-live="polite"></div>

@@ -360,7 +360,33 @@ function selecionarContaMP(btn) {
     montarBrickMP(compraPendente);
   }
 }
+/* Cartão de crédito só acima de R$ 10,00: até R$ 10,00 o
+   botão Cartão fica desabilitado, o Pix fica escolhido e o
+   aviso aparece. O servidor barra igual. */
+const CARTAO_MINIMO_CENTAVOS = 1000;
+function cartaoLiberado() {
+  return (compraPendente?.totalCentavos || 0) > CARTAO_MINIMO_CENTAVOS;
+}
+function aplicarMinimoCartao() {
+  const liberado = cartaoLiberado();
+  document.querySelectorAll(
+    '[data-metodo-mp="cartao"], [data-metodo-simulado="cartao"]'
+  ).forEach((btn) => {
+    btn.disabled = !liberado;
+    btn.style.opacity = liberado ? "" : ".45";
+    btn.style.cursor = liberado ? "" : "not-allowed";
+    btn.setAttribute("aria-disabled", liberado ? "false" : "true");
+  });
+  document.getElementById("checkout-cartao-minimo")
+    ?.classList.toggle("oculto", liberado);
+  if (!liberado && metodoMP === "cartao") metodoMP = "pix";
+}
 function selecionarMetodoMP(metodo) {
+  if (metodo === "cartao" && !cartaoLiberado()) {
+    metodo = "pix";
+    document.getElementById("modal-erro").textContent =
+      "Cartão de crédito só acima de R$ 10,00. Até R$ 10,00, pague no Pix.";
+  }
   metodoMP = metodo === "cartao" ? "cartao" : "pix";
   document.querySelectorAll("[data-metodo-mp]").forEach((btn) => {
     const ativo = btn.dataset.metodoMp === metodoMP;
@@ -408,6 +434,7 @@ function abrirConfirmacao(escolha) {
   document.getElementById("modal-sucesso").classList.add("oculto");
   document.getElementById("modal-erro").textContent = "";
   metodoMP = window.MP_METODOS?.pix === false ? "cartao" : "pix";
+  aplicarMinimoCartao();
   selecionarContaMP(document.querySelector("[data-conta-mp]"));
   pagamentoGerado = false;
   pagamentoExpirado = false;
@@ -431,6 +458,12 @@ function abrirConfirmacao(escolha) {
     });
   document.querySelectorAll("[data-metodo-simulado]").forEach((btn) =>
     btn.addEventListener("click", () => {
+      if (btn.dataset.metodoSimulado === "cartao" && !cartaoLiberado()) {
+        document.getElementById("modal-erro").textContent =
+          "Cartão de crédito só acima de R$ 10,00. Até R$ 10,00, pague no Pix.";
+        return;
+      }
+      metodoMP = btn.dataset.metodoSimulado === "cartao" ? "cartao" : "pix";
       document.querySelectorAll("[data-metodo-simulado]").forEach((b) => {
         b.classList.toggle("ativo", b === btn);
         b.setAttribute("aria-checked", b === btn ? "true" : "false");
