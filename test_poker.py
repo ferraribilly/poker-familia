@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v92-vencedor-overlay" in sw.data
+      sw.status_code == 200 and b"poker-v93-compartilhar-vitoria" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -951,6 +951,11 @@ check("vencedor showdown: overlay troféu foto valor, 10s, toque fecha",
       and "vencedor-overlay" in _mesa_js and "🏆" in _mesa_js
       and "setTimeout(fecharVencedorOverlay, 10000)" in _mesa_js
       and "vencedorOverlayChave" in _mesa_js)
+check("compartilhar vitória: botão só quando eu ganho, imagem foto/valor/mão, Web Share/baixar",
+      "vencedor-compartilhar" in _mesa_js and "compartilharVitoria" in _mesa_js
+      and "gerarImagemVitoria" in _mesa_js and "navigator.share" in _mesa_js
+      and "vencedores.some((p) => p.mine)" in _mesa_js
+      and "stopPropagation" in _mesa_js)
 check("rua abre na hora: polling 450ms só mão ativa + conferência após ação",
       "ativa ? 450 : 5000" in _mesa_js
       and "conferirRuaJa" in _mesa_js)
@@ -1086,7 +1091,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v92-vencedor-overlay" in sw.get_data(as_text=True))
+      and "poker-v93-compartilhar-vitoria" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]

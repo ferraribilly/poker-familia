@@ -219,6 +219,144 @@ function fecharVencedorOverlay() {
   vencedorOverlayTimer = null;
   document.getElementById("vencedor-overlay")?.remove();
 }
+/* Compartilhar a vitória (30/12/2026): botãozinho no overlay
+   quando EU ganho gera a imagem (print) com foto, valor e mão
+   e abre o compartilhar do celular (WhatsApp etc.); sem Web
+   Share, baixa a imagem. */
+function fotoVencedorSrc(p) {
+  if (p.foto) return p.foto;
+  const av = (window.AVATARES || []).find((a) => a.id === p.avatar)
+    || (window.AVATARES || [])[0];
+  return av ? av.img : null;
+}
+function desenharCartaCanvas(ctx, carta, x, y, w, h) {
+  const valor = carta[0] === "T" ? "10" : carta[0];
+  const naipe = NAIPES[carta[1]] || "";
+  const vermelha = carta[1] === "h" || carta[1] === "d";
+  ctx.save();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, w * 0.12);
+  ctx.fill();
+  ctx.fillStyle = vermelha ? "#c0392b" : "#111827";
+  ctx.textAlign = "center";
+  ctx.font = `900 ${w * 0.34}px system-ui, sans-serif`;
+  ctx.fillText(valor, x + w / 2, y + h * 0.42);
+  ctx.font = `${w * 0.42}px system-ui, sans-serif`;
+  ctx.fillText(naipe, x + w / 2, y + h * 0.82);
+  ctx.restore();
+}
+async function gerarImagemVitoria(p, estado) {
+  const W = 1080, H = 1580;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const fundo = ctx.createLinearGradient(0, 0, 0, H);
+  fundo.addColorStop(0, "#0b1530");
+  fundo.addColorStop(1, "#06281a");
+  ctx.fillStyle = fundo;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#f2c14e";
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.roundRect(28, 28, W - 56, H - 56, 48);
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.font = "190px system-ui, sans-serif";
+  ctx.fillText("🏆", W / 2, 250);
+  // Foto/avatar em círculo com aro dourado (falha = iniciais)
+  const cx = W / 2, cy = 520, raio = 185;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, raio, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = "#0b1530";
+  ctx.fillRect(cx - raio, cy - raio, raio * 2, raio * 2);
+  const src = fotoVencedorSrc(p);
+  let desenhouFoto = false;
+  if (src) {
+    try {
+      const img = new Image();
+      if (!src.startsWith("data:")) img.crossOrigin = "anonymous";
+      await new Promise((ok, erro) => {
+        img.onload = ok; img.onerror = erro; img.src = src;
+      });
+      const escala = Math.max((raio * 2) / img.width, (raio * 2) / img.height);
+      const iw = img.width * escala, ih = img.height * escala;
+      ctx.drawImage(img, cx - iw / 2, cy - ih / 2, iw, ih);
+      desenhouFoto = true;
+    } catch (e) { /* sem foto: iniciais abaixo */ }
+  }
+  if (!desenhouFoto) {
+    ctx.fillStyle = "#f2c14e";
+    ctx.font = "900 150px system-ui, sans-serif";
+    ctx.fillText((p.name || "?").trim().slice(0, 1).toUpperCase(), cx, cy + 55);
+  }
+  ctx.restore();
+  ctx.strokeStyle = "#f2c14e";
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.arc(cx, cy, raio, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 72px system-ui, sans-serif";
+  ctx.fillText(p.name || "", W / 2, 810, W - 140);
+  ctx.fillStyle = "#f2c14e";
+  ctx.font = "900 104px system-ui, sans-serif";
+  ctx.fillText("+" + fmtBRL(p.won), W / 2, 935);
+  if (p.hand_name) {
+    ctx.fillStyle = "#ffffffd9";
+    ctx.font = "800 54px system-ui, sans-serif";
+    ctx.fillText(p.hand_name, W / 2, 1015, W - 140);
+  }
+  const minhas = (p.cards || []).filter((c) => c !== "back");
+  const comunitarias = (estado.community || []).filter((c) => c !== "back");
+  if (minhas.length) {
+    const w = 150, h = 210, gap = 24;
+    const total = minhas.length * w + (minhas.length - 1) * gap;
+    minhas.forEach((c, i) =>
+      desenharCartaCanvas(ctx, c, (W - total) / 2 + i * (w + gap), 1060, w, h));
+  }
+  if (comunitarias.length) {
+    const w = 86, h = 120, gap = 14;
+    const total = comunitarias.length * w + (comunitarias.length - 1) * gap;
+    comunitarias.forEach((c, i) =>
+      desenharCartaCanvas(ctx, c, (W - total) / 2 + i * (w + gap), 1300, w, h));
+  }
+  ctx.fillStyle = "#ffffffb3";
+  ctx.font = "700 40px system-ui, sans-serif";
+  ctx.fillText("Poker", W / 2, H - 62);
+  return new Promise((ok) => canvas.toBlob(ok, "image/png"));
+}
+async function compartilharVitoria(p, estado, botao) {
+  clearTimeout(vencedorOverlayTimer); // não fecha no meio do compartilhar
+  botao.disabled = true;
+  botao.textContent = "Gerando imagem…";
+  try {
+    const blob = await gerarImagemVitoria(p, estado);
+    const arquivo = new File([blob], "vitoria-poker.png", { type: "image/png" });
+    const texto = `🏆 Ganhei ${fmtBRL(p.won)} no Poker`
+      + (p.hand_name ? ` com ${p.hand_name}` : "") + "!";
+    if (navigator.canShare && navigator.canShare({ files: [arquivo] })) {
+      await navigator.share({ files: [arquivo], text: texto, title: "Vitória no Poker" });
+    } else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "vitoria-poker.png";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      if (typeof toast === "function") toast("Imagem da vitória baixada 🏆");
+    }
+  } catch (e) {
+    if (e && e.name !== "AbortError" && typeof toast === "function") {
+      toast("Não consegui gerar a imagem agora.");
+    }
+  } finally {
+    botao.disabled = false;
+    botao.textContent = "📤 Compartilhar";
+    vencedorOverlayTimer = setTimeout(fecharVencedorOverlay, 10000);
+  }
+}
 function mostrarVencedorOverlay(estado) {
   if (estado.street !== "showdown") { fecharVencedorOverlay(); return; }
   const vencedores = estado.players.filter((p) => p.won > 0);
@@ -240,8 +378,18 @@ function mostrarVencedorOverlay(estado) {
         <strong class="vencedor-valor">+${fmtBRL(p.won)}</strong>
         ${p.hand_name ? `<span class="vencedor-mao">${escapar(p.hand_name)}</span>` : ""}
       </div>`).join("")
+    + (vencedores.some((p) => p.mine)
+      ? `<button type="button" class="vencedor-compartilhar">📤 Compartilhar</button>`
+      : "")
     + `<small>Toque para voltar</small>`
     + `<div class="vencedor-barra" aria-hidden="true"><i></i></div>`;
+  const btnCompartilhar = camada.querySelector(".vencedor-compartilhar");
+  if (btnCompartilhar) {
+    btnCompartilhar.addEventListener("click", (ev) => {
+      ev.stopPropagation(); // compartilhar não fecha o overlay
+      compartilharVitoria(vencedores.find((p) => p.mine), estado, btnCompartilhar);
+    });
+  }
   camada.addEventListener("click", fecharVencedorOverlay);
   document.body.appendChild(camada);
   vencedorOverlayTimer = setTimeout(fecharVencedorOverlay, 10000);

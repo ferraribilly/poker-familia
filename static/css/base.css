@@ -2921,3 +2921,8 @@ html,body{height:auto;min-height:0;max-height:none}
   background:#f2c14e;border-radius:99px;transform-origin:left;
   animation:vencedorBarra 10s linear both}
 @keyframes vencedorBarra{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+#vencedor-overlay .vencedor-compartilhar{background:#1d6fd1;color:#fff;
+  border:0;border-radius:99px;padding:13px 30px;font-weight:900;
+  font-size:1.05rem;cursor:pointer;box-shadow:0 10px 26px #000a;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#vencedor-overlay .vencedor-compartilhar:disabled{opacity:.65}
