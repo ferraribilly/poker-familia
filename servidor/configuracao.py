@@ -80,6 +80,53 @@ COMPRA_MAXIMA_CENTAVOS = 10000000  # teto de sanidade: R$ 100.000,00
 FICHAS_LOJA = PACOTES_SALDO
 FICHA_POR_ID = {f["id"]: f for f in PACOTES_SALDO}
 
+
+def valores_deposito():
+    """Valores (centavos) dos botões de depósito/compra da Carteira.
+
+    O admin pode alterar no painel; fica salvo na configuração do
+    banco (configuracao_poker.valores_deposito_centavos), sem mexer
+    nas credenciais MP/Cloudinary que moram no mesmo documento.
+    Sem nada salvo (ou valor inválido), valem os padrões acima."""
+    padrao = [f["preco_centavos"] for f in PACOTES_SALDO]
+    try:
+        from . import banco
+        doc = banco.get_banco().buscar_configuracao() or {}
+        valores = doc.get("valores_deposito_centavos")
+    except Exception:
+        return padrao
+    if not isinstance(valores, list) or len(valores) != len(padrao):
+        return padrao
+    limpos = []
+    for v in valores:
+        if isinstance(v, bool) or not isinstance(v, int) \
+                or v < COMPRA_MINIMA_CENTAVOS or v > COMPRA_MAXIMA_CENTAVOS:
+            return padrao
+        limpos.append(v)
+    return limpos
+
+
+def salvar_valores_deposito(valores):
+    """Salva os valores dos botões (centavos), preservando o resto
+    da configuração (credenciais cifradas ficam intactas)."""
+    from . import banco
+    db = banco.get_banco()
+    doc = dict(db.buscar_configuracao() or {})
+    doc["valores_deposito_centavos"] = list(valores)
+    db.salvar_configuracao(doc)
+    return valores_deposito()
+
+
+def pacotes_saldo():
+    """Pacotes com os valores atuais (admin pode ter alterado)."""
+    pacotes = []
+    for base, valor in zip(PACOTES_SALDO, valores_deposito()):
+        reais = f"R$ {valor // 100},{valor % 100:02d}"
+        pacotes.append({**base, "nome": f"Saldo {reais}",
+                        "cor_nome": reais, "preco_centavos": valor,
+                        "fichas": valor})
+    return pacotes
+
 # ------------------------------------------------------------------ avatares
 # Avatares prontos para quem não quer mandar foto: os 60 personagens sem
 # fundo em static/img/avatares/ (avatar-01.png ... avatar-60.png).
