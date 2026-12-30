@@ -125,12 +125,41 @@ max-width:calc(25% - 6px)!important}}
       <svg class="icone" aria-hidden="true"><use href="#i-cards"></use></svg>
       Convidar jogador<small>compartilhe o link ou o código</small></button>
     <section id="painel-convite" class="painel-convite oculto" aria-label="Convidar jogador">
-      <p>Sua mesa só de jogadores está pronta. Mande o convite:</p>
-      <p class="convite-codigo-linha">Código <strong id="convite-codigo-lobby">------</strong></p>
-      <div class="convite-acoes">
-        <a id="convite-whatsapp" class="btn-convite-whatsapp" href="#" target="_blank" rel="noopener">Compartilhar no WhatsApp</a>
-        <button id="convite-copiar" class="btn-convite-copiar" type="button">Copiar link</button>
-        <button id="convite-entrar" class="btn-grande azul" type="button">Entrar na mesa</button>
+      {# Baralho da mesa: escolha ÚNICA de quem convida, vale pra
+         todos da mesa; pra trocar, só mesa nova (30/12/2026).
+         Pré-marcado = padrão do admin. #}
+      <div id="convite-escolha-baralho">
+        <p><strong>Escolha o baralho da mesa</strong><br>
+        <small>Vale pra todos os jogadores desta mesa.</small></p>
+        <div class="convite-baralhos" role="radiogroup" aria-label="Baralho da mesa">
+          <label class="convite-baralho-opcao">
+            <input type="radio" name="convite-baralho" value="atual"{{ ' checked' if baralho_padrao != 'cardmeister' }}>
+            <span class="convite-baralho-preview">
+              <span class="carta"><span class="canto">A<i>♠</i></span><span class="naipe">♠</span><span class="canto baixo">A<i>♠</i></span></span>
+              <span class="carta vermelha"><span class="canto">K<i>♥</i></span><span class="naipe">♥</span><span class="canto baixo">K<i>♥</i></span></span>
+            </span>
+            <strong>Atual</strong>
+          </label>
+          <label class="convite-baralho-opcao">
+            <input type="radio" name="convite-baralho" value="cardmeister"{{ ' checked' if baralho_padrao == 'cardmeister' }}>
+            <span class="convite-baralho-preview">
+              <playing-card cid="As"></playing-card>
+              <playing-card cid="Kh"></playing-card>
+            </span>
+            <strong>CardMeister</strong>
+          </label>
+        </div>
+        <button id="convite-criar" class="btn-grande azul" type="button">Criar mesa e convidar</button>
+      </div>
+      <div id="convite-pronto" class="oculto">
+        <p>Sua mesa só de jogadores está pronta. Mande o convite:</p>
+        <p class="convite-baralho-escolhido">Baralho da mesa: <strong id="convite-baralho-nome">Atual</strong></p>
+        <p class="convite-codigo-linha">Código <strong id="convite-codigo-lobby">------</strong></p>
+        <div class="convite-acoes">
+          <a id="convite-whatsapp" class="btn-convite-whatsapp" href="#" target="_blank" rel="noopener">Compartilhar no WhatsApp</a>
+          <button id="convite-copiar" class="btn-convite-copiar" type="button">Copiar link</button>
+          <button id="convite-entrar" class="btn-grande azul" type="button">Entrar na mesa</button>
+        </div>
       </div>
     </section>
   </div>
@@ -147,4 +176,4 @@ max-width:calc(25% - 6px)!important}}
   <button type="button" class="atalho atalho-unico" id="btn-bonus"><svg class="icone grande" aria-hidden="true"><use href="#i-gift"></use></svg><strong>Bônus do dia</strong><small>+R$ 2,00 de saldo</small></button>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/lobby.js?v=20261230-painel-fechado"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/lobby.js?v=20261230-baralho-convite"></script>{% endblock %}

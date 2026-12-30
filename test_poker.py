@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v93-compartilhar-vitoria" in sw.data
+      sw.status_code == 200 and b"poker-v94-baralho-convite" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1091,7 +1091,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v93-compartilhar-vitoria" in sw.get_data(as_text=True))
+      and "poker-v94-baralho-convite" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1879,6 +1879,38 @@ check("baralho: arquivo CardMeister no projeto",
       pathlib.Path("static/js/cardmeister.min.js").stat().st_size > 10000)
 _adm_bar.post("/api/admin/configuracao/baralho", json={"baralho": "atual"})
 check("baralho: volta pro atual", configuracao.baralho() == "atual")
+# Baralho no convite: escolha única da mesa, vale pra todos;
+# admin é só padrão de mesa nova (30/12/2026).
+_adm_bar.post("/api/admin/configuracao/baralho", json={"baralho": "atual"})
+def _cliente_bar(nome):
+    _cli = app.test_client()
+    _cli.post("/api/conta/registrar", json={
+        "nome": nome, "usuario": nome + "@familia.com",
+        "senha": "segredo123", "avatar": "avatar-05"})
+    return _cli
+_c1, _c2 = _cliente_bar("convitebar1"), _cliente_bar("convitebar2")
+_r = _c1.post("/api/criar-sala", json={"com_casa": False, "baralho": "cardmeister"})
+_d = _r.get_json()
+check("convite: cria mesa com baralho escolhido",
+      _r.status_code == 200 and _d["baralho"] == "cardmeister"
+      and _d["state"]["baralho"] == "cardmeister")
+_r2 = _c2.post("/api/entrar", json={"code": _d["code"]})
+check("convite: quem entra vê o mesmo baralho da mesa",
+      _r2.status_code == 200
+      and _r2.get_json()["state"]["baralho"] == "cardmeister")
+_adm_bar.post("/api/admin/configuracao/baralho", json={"baralho": "atual"})
+_est = _c2.get(f"/api/estado?code={_d['code']}&player_id={_r2.get_json()['player_id']}")
+check("convite: admin mudar padrão não troca mesa já criada",
+      _est.get_json()["baralho"] == "cardmeister")
+check("convite: baralho inválido recusado",
+      _cliente_bar("convitebar3").post(
+          "/api/criar-sala", json={"com_casa": False, "baralho": "x"}
+      ).status_code == 400)
+_lobby_bar = _c1.get("/lobby").get_data(as_text=True)
+check("convite: lobby tem escolha Atual/CardMeister",
+      'name="convite-baralho" value="atual"' in _lobby_bar
+      and 'name="convite-baralho" value="cardmeister"' in _lobby_bar
+      and 'id="convite-criar"' in _lobby_bar)
 
 
 print(f"\n{ok} verificações OK")

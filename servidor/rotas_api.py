@@ -197,7 +197,11 @@ def _estado(room, player_id):
         conta = banco.get_banco().buscar_conta(player.get("usuario"))
         _juntar_saldo_na_mesa(conta, player)
         estado = jogo.public_state(room, player_id)
-    estado["baralho"] = configuracao.baralho()
+    # Baralho da MESA manda (escolha única do convite, pra todos);
+    # admin é só o padrão de mesa nova / mesa antiga sem escolha.
+    estado["baralho"] = (room.get("baralho")
+                         if room.get("baralho") in configuracao.BARALHOS
+                         else configuracao.baralho())
     fichas = _minhas_fichas(room, player)
     if fichas:
         estado["minhas_fichas"] = fichas
@@ -1186,6 +1190,7 @@ def _resposta_mesa(room, player):
     return jsonify({"code": room["code"], "numero": room.get("numero", 1),
                     "nome_mesa": room.get("nome", "Mesa 1"),
                     "player_id": player["id"],
+                    "baralho": room.get("baralho") or configuracao.baralho(),
                     "state": _estado(room, player["id"])})
 
 
@@ -1217,7 +1222,16 @@ def _adversarios_dos_dados(dados):
     return nomes[:MAX_PLAYERS - 1]
 
 
-def _criar_mesa_numerada(conta, com_casa=True, adversarios=None):
+def _baralho_dos_dados(dados):
+    """Baralho escolhido no convite: atual|cardmeister.
+    None = não escolheu (vale padrão do admin); inválido = erro."""
+    if not isinstance(dados, dict) or "baralho" not in dados:
+        return None
+    valor = str(dados.get("baralho") or "").strip().lower()
+    return valor if valor in configuracao.BARALHOS else ""
+
+
+def _criar_mesa_numerada(conta, com_casa=True, adversarios=None, baralho=None):
     """Cria a próxima Mesa numerada com a conta de anfitriã."""
     perfil = conta["perfil"]
     # Um saldo só: saldo inteiro vai pra mesa, nada fica fora.
@@ -1229,7 +1243,8 @@ def _criar_mesa_numerada(conta, com_casa=True, adversarios=None):
     return jogo.make_room(
         conta["nome"], na_mesa, usuario=conta["usuario"],
         avatar=perfil["avatar"], foto=perfil["foto"],
-        com_casa=com_casa, adversarios=adversarios)
+        com_casa=com_casa, adversarios=adversarios,
+        baralho=baralho or configuracao.baralho())
 
 
 def _sentar(conta, room):
@@ -1331,9 +1346,12 @@ def api_criar_sala():
         adversarios = _adversarios_dos_dados(dados)
         if adversarios is not None and not adversarios:
             return _erro("Selecione de 1 a 5 adversários da casa.", 400)
+        baralho = _baralho_dos_dados(dados)
+        if baralho == "":
+            return _erro("Escolha o baralho atual ou o CardMeister.", 400)
         room, host = _criar_mesa_numerada(
             conta, com_casa=_com_casa_dos_dados(dados),
-            adversarios=adversarios)
+            adversarios=adversarios, baralho=baralho)
         return _resposta_mesa(room, host)
 
 

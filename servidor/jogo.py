@@ -155,7 +155,7 @@ def mesa_aguardando_com_vaga(room):
 
 
 def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True,
-              adversarios=None):
+              adversarios=None, baralho="atual"):
     """Cria a próxima mesa numerada, com código p/ convidar."""
     code = "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
     while code in ROOMS:
@@ -166,6 +166,10 @@ def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True,
     room = {
         "code": code, "numero": numero, "nome": f"Mesa {numero}",
         "com_casa": bool(com_casa),  # True: robôs completam; False: só jogadores
+        # Baralho ÚNICO desta mesa, escolhido na criação (convite)
+        # ou padrão do admin; vale pra todos e não muda depois —
+        # pra trocar, só mesa nova (30/12/2026).
+        "baralho": baralho if baralho in ("atual", "cardmeister") else "atual",
         # adversários da casa escolhidos pelo anfitrião (nomes); vazio = sorteia
         "adversarios": [n for n in (adversarios or []) if n in BOT_NAMES][:MAX_PLAYERS-1],
         "host_id": host["id"], "players": [host],
@@ -1030,6 +1034,7 @@ def public_state(room, viewer_id):
         "nome_mesa": room.get("nome", f"Mesa {room.get('numero', 1)}"),
         "humanos": len(humanos(room)),
         "com_casa": bool(room.get("com_casa", True)),
+        "baralho": room.get("baralho") if room.get("baralho") in ("atual", "cardmeister") else None,
         "vagas": max(0, MAX_PLAYERS - len(room["players"])),
         "host_id": room["host_id"], "players": players,
         "community": room["community"], "pot": pot(room), "street": room["street"],

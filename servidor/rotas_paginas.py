@@ -84,7 +84,8 @@ def lobby():
     adversarios = [{"nome": n,
                     "img": f"/static/img/avatares/avatar-{i % 60 + 1:02d}.png"}
                    for i, n in enumerate(BOT_NAMES)]
-    return _protegida("lobby", adversarios=adversarios)
+    return _protegida("lobby", adversarios=adversarios,
+                      baralho_padrao=configuracao.baralho())
 
 
 @paginas.route("/mesas")

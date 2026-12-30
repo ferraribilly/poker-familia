@@ -240,7 +240,7 @@ if (caixaJogadores) {
       <div class="admin-config-mp">
         <div class="admin-config-linha"><strong>Baralho do jogo</strong>
           <span class="admin-estado verde">${configuracao.baralho === "cardmeister" ? "CardMeister" : "Atual"}</span></div>
-        <p class="texto">Escolha o baralho que aparece na mesa pra todo mundo. Salvou, o jogo já usa o escolhido.</p>
+        <p class="texto">Baralho padrão de mesa nova. No convidar jogador, quem cria a mesa pode escolher o baralho dela — vale pra todos daquela mesa e não muda depois.</p>
         <div class="admin-baralho-opcoes">
           <label class="admin-baralho-opcao">
             <input type="radio" name="admin-baralho" value="atual" ${configuracao.baralho === "cardmeister" ? "" : "checked"}>

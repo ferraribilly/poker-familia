@@ -150,7 +150,7 @@ function rolarParaMesa() {
 
 /* Carta bonita estilo profissional: valor+ naipe nos cantos e naipe
    grande no meio. Nas cartinhas dos outros o CSS esconde os cantos. */
-let baralhoAtual = "atual"; // admin escolhe: atual | cardmeister
+let baralhoAtual = "atual"; // baralho da mesa (convite) ou padrão do admin
 function cartaHtml(carta) {
   if (baralhoAtual === "cardmeister") {
     const cid = carta === "back" ? "00" : carta;

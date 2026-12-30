@@ -110,16 +110,15 @@ document.addEventListener("DOMContentLoaded", () => {
       location.href = "/mesa/" + dados.code;
     }));
 
-  /* ---------- convidar jogador: link/código ---------- */
+  /* ---------- convidar jogador: baralho + link/código ---------- */
   const painelConvite = document.getElementById("painel-convite");
   const btnConvidar = document.getElementById("btn-convidar");
-  let convite = null; // {code, player_id}
-  btnConvidar?.addEventListener("click", tentar(async () => {
-    fecharAdversarios();
-    if (!convite) {
-      convite = await apiPost("/api/criar-sala", { com_casa: false });
-      guardarMesa(convite);
-    }
+  let convite = null; // {code, player_id, baralho, link}
+  const mostrarConvitePronto = () => {
+    document.getElementById("convite-escolha-baralho").classList.add("oculto");
+    document.getElementById("convite-pronto").classList.remove("oculto");
+    document.getElementById("convite-baralho-nome").textContent =
+      convite.baralho === "cardmeister" ? "CardMeister" : "Atual";
     let link = location.origin + "/mesa/" + convite.code;
     convite.link = link;
     document.getElementById("convite-codigo-lobby").textContent = convite.code;
@@ -134,10 +133,27 @@ document.addEventListener("DOMContentLoaded", () => {
     apiPost("/api/encurtar-link", { url: link }).then((d) => {
       if (d && d.link) { link = d.link; convite.link = link; aplicarConvite(); }
     }).catch(() => {});
-    painelConvite.classList.remove("oculto");
-    btnConvidar.setAttribute("aria-expanded", "true");
-    painelConvite.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }));
+  };
+  btnConvidar?.addEventListener("click", () => {
+    fecharAdversarios();
+    const abrir = painelConvite.classList.contains("oculto");
+    painelConvite.classList.toggle("oculto", !abrir);
+    btnConvidar.setAttribute("aria-expanded", String(abrir));
+    if (abrir) painelConvite.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  // Escolha ÚNICA do baralho: cria a mesa já com ele, vale pra
+  // todos; depois de criada não troca aqui — só mesa nova.
+  document.getElementById("convite-criar")?.addEventListener("click",
+    tentar(async () => {
+      if (!convite) {
+        const baralho = document.querySelector(
+          'input[name="convite-baralho"]:checked')?.value || "atual";
+        convite = await apiPost("/api/criar-sala",
+          { com_casa: false, baralho });
+        guardarMesa(convite);
+      }
+      mostrarConvitePronto();
+    }));
   document.getElementById("convite-copiar")?.addEventListener("click",
     tentar(async () => {
       if (!convite) return;
