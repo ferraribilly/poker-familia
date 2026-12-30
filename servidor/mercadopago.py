@@ -273,10 +273,13 @@ def _chamar(metodo, caminho, corpo=None, idempotencia="",
             if causas and isinstance(causas[0], dict):
                 detalhe = str(causas[0].get("description")
                               or detalhe)
+                codigo = str(causas[0].get("code") or "")
+                if codigo:
+                    detalhe = f"{detalhe} (código {codigo})"
         except Exception:
             pass
         raise ErroMercadoPago(
-            "Mercado Pago recusou o pagamento de teste"
+            f"Mercado Pago recusou o pagamento de teste (HTTP {exc.code})"
             + (f": {detalhe}" if detalhe else ".")
             + " Confira os dados/cartão de teste e tente de novo.")
     except Exception:
