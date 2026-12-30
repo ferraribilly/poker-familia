@@ -928,7 +928,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v41-push-audio" in sw.data
+      sw.status_code == 200 and b"poker-v42-casa-convidar" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1039,7 +1039,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=" not in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v41-push-audio" in sw.get_data(as_text=True))
+      and "poker-v42-casa-convidar" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1101,8 +1101,11 @@ check("chat em botão flutuante redondo, sem mensagens genéricas",
       and "chat-rapido" not in html_mesa + js_mesa + css
       and "quick_chat" not in js_mesa
       and ".chat-flutuante{" in css and "border-radius:50%" in css)
-check("sem botão repetido: criar sala só no início, copiar link só na mesa",
-      'id="btn-solo"' in html_lobby and 'id="btn-criar"' not in html_lobby
+check("sem botão repetido: jogar/convidar só no início, copiar link da mesa só na mesa",
+      'id="btn-contra-casa"' in html_lobby
+      and 'id="btn-convidar"' in html_lobby
+      and 'id="btn-solo"' not in html_lobby
+      and 'id="btn-criar"' not in html_lobby
       and "btn-criar-2" not in html_mesas
       and html_mesa.count('id="btn-copiar"') == 1
       and "btn-copiar" not in html_lobby)
@@ -1628,6 +1631,53 @@ check("valor digitado abaixo de R$ 3,00 recusado com aviso",
       resp_abaixo.status_code == 400
       and "R$ 3,00" in resp_abaixo.get_json()["error"]
       and livre_cli.get("/api/conta/eu").get_json()["conta"]["perfil"]["saldo"] == 7550)
+
+
+# ------------------------------------------------- contra a casa / convidar
+sala_adv, _ = jogo.make_room("Escolha", 1000, usuario="esc@teste",
+                             com_casa=True,
+                             adversarios=["Ana Flush", "Carlos Blefe"])
+check("contra a casa: só os adversários selecionados entram",
+      jogo.start_hand(sala_adv) is None
+      and sorted(x["name"] for x in sala_adv["players"] if x["is_bot"])
+          == ["Ana Flush", "Carlos Blefe"]
+      and len(sala_adv["players"]) == 3)
+jogo.ROOMS.pop(sala_adv["code"], None)
+adv_cli = app.test_client()
+adv_cli.post("/api/conta/registrar", json={
+    "nome": "Contra Casa", "usuario": "casa2@familia.com",
+    "senha": "segredo123", "avatar": "avatar-04"})
+resp_adv = adv_cli.post("/api/jogar", json={
+    "com_casa": True, "adversarios": ["Zé do All-In", "Maria do Pote",
+                                      "Tio Beto"]})
+cod_adv = resp_adv.get_json()["code"]
+resp_ini = adv_cli.post("/api/iniciar", json={
+    "code": cod_adv, "player_id": resp_adv.get_json()["player_id"]})
+check("contra a casa: mesa nasce com os 3 escolhidos e joga",
+      resp_adv.status_code == 200 and resp_ini.status_code == 200
+      and sorted(x["name"] for x in jogo.ROOMS[cod_adv]["players"]
+                 if x["is_bot"]) == ["Maria do Pote", "Tio Beto",
+                                     "Zé do All-In"])
+resp_vazio = adv_cli.post("/api/jogar", json={
+    "com_casa": True, "adversarios": []})
+check("contra a casa: seleção vazia recusada com aviso",
+      resp_vazio.status_code == 400)
+conv_cli = app.test_client()
+conv_cli.post("/api/conta/registrar", json={
+    "nome": "Convida", "usuario": "convida@familia.com",
+    "senha": "segredo123", "avatar": "avatar-05"})
+resp_conv = conv_cli.post("/api/criar-sala", json={"com_casa": False})
+check("convidar jogador: mesa só de jogadores com código p/ compartilhar",
+      resp_conv.status_code == 200
+      and len(resp_conv.get_json()["code"]) == 6
+      and jogo.ROOMS[resp_conv.get_json()["code"]]["com_casa"] is False)
+_lobby_html = open("telas/lobby.html", encoding="utf-8").read()
+check("início: amarelo contra a casa e azul convidar, um debaixo do outro",
+      'id="btn-contra-casa" class="btn-grande amarelo"' in _lobby_html
+      and 'id="btn-convidar" class="btn-grande azul"' in _lobby_html
+      and _lobby_html.index("btn-contra-casa")
+          < _lobby_html.index("btn-convidar")
+      and 'id="painel-adversarios"' in _lobby_html)
 
 print(f"\n{ok} verificações OK")
 
