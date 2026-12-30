@@ -2178,8 +2178,7 @@ body.sem-animacao #animacoes-mesa{display:none}
 .compra-livre{margin-bottom:12px}
 .compra-livre label{display:block;font-weight:800;margin-bottom:6px}
 .compra-livre label small{font-weight:600;opacity:.8}
-.compra-livre-linha{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px}
-.compra-livre-linha>span{font-weight:900;color:#f2c14e}
+.compra-livre-linha{display:block}
 .compra-livre-linha input{min-width:0;width:100%;box-sizing:border-box;padding:14px 12px;border-radius:12px;border:2px solid rgba(242,193,78,.55);background:rgba(0,0,0,.35);color:#fff;font-size:1.05rem;font-weight:800}
 .compra-livre-linha input:focus{outline:2px solid #f2c14e;outline-offset:1px}
 .compra-compacta .compra-confirmar{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:none;box-sizing:border-box;margin:12px 0 0;background:linear-gradient(180deg,#1e9be0,#0f7cc4);color:#fff;border:2px solid #7fd0ff;border-radius:12px;padding:16px 4px;font-size:1.1rem;font-weight:900;cursor:pointer;text-align:center}
@@ -2274,7 +2273,7 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
 /* Baixar app = card flutuante (29/12/2026, pedido Ferrari):
    ícone do app + nome + botão AZUL Baixar, X discreto no canto.
    Fixed, fora do fluxo: não empurra conteúdo nenhum. */
-.instalar-flutuante.baixar-card{position:fixed;right:14px;bottom:92px;z-index:65;
+.instalar-flutuante.baixar-card{position:fixed;right:14px;bottom:92px;z-index:80;
   display:flex;align-items:center;gap:12px;width:min(340px,calc(100vw - 28px));
   padding:14px 14px 14px 12px;border-radius:18px;color:#fff;
   background:linear-gradient(160deg,#17233d,#05070d 78%);
@@ -2286,16 +2285,18 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
 .baixar-card-texto{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .baixar-card-texto strong{font-size:1.08rem;line-height:1.1}
 .baixar-card-texto small{font-size:.82rem;line-height:1.3;opacity:.82}
-.baixar-card .baixar-card-botao{flex:none;min-height:46px;padding:12px 20px;
+.baixar-card .baixar-card-botao{display:inline-flex;align-items:center;justify-content:center;
+  visibility:visible;opacity:1;flex:none;min-height:46px;padding:12px 20px;
   border:0;border-radius:12px;cursor:pointer;color:#fff;
   background:linear-gradient(180deg,#2f8cff,#1266e8);
   font-size:1rem;font-weight:900;box-shadow:0 8px 22px rgba(18,102,232,.45)}
 .baixar-card .baixar-card-botao:hover{filter:brightness(1.1);
   box-shadow:0 8px 24px rgba(18,102,232,.55)}
-.baixar-card .baixar-card-fechar{position:absolute;top:8px;right:10px;
+.baixar-card .baixar-card-fechar{position:absolute;top:4px;right:6px;z-index:2;
   width:28px;height:28px;min-height:28px;padding:0;border:0;border-radius:50%;
   display:grid;place-items:center;cursor:pointer;
   background:transparent;color:#ffffff99;box-shadow:none}
+.baixar-card .baixar-card-botao{margin-top:12px}
 .baixar-card .baixar-card-fechar:hover{background:#ffffff1a;color:#fff;filter:none}
 .baixar-card .baixar-card-fechar .icone{width:15px;height:15px}
 @media(min-width:761px){.instalar-flutuante.baixar-card{bottom:24px;right:24px}}
