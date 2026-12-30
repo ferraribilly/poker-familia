@@ -2428,7 +2428,7 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
 .mesa-acoes-flutuantes{position:fixed;right:16px;z-index:86;
   bottom:calc(154px + env(safe-area-inset-bottom));
   display:flex;align-items:center;gap:8px}
-.live-flutuante{height:46px;padding:0 16px;
+.live-flutuante{height:46px;padding:0 16px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;
   border-radius:999px;border:2px solid #f2c14e;cursor:pointer;
   background:linear-gradient(160deg,#1b2742,#0a1020);color:#fff;
   font-weight:900;display:flex;align-items:center;gap:8px;
@@ -2641,3 +2641,11 @@ html.modo-computador .som-flutuante{bottom:94px;left:24px}
   html:not(.modo-computador) body:has(#mesa-wrap) .som-flutuante{
     left:8px;bottom:calc(130px + env(safe-area-inset-bottom));
     width:46px;height:46px}}
+
+/* Live e áudio arrastáveis (29/12/2026): posição guardada no
+   aparelho; arrastar não dispara toque/gravação. */
+.live-flutuante.posicionado,.audio-flutuante.posicionado{
+  position:fixed;right:auto;bottom:auto;z-index:87}
+.live-flutuante.arrastando,.audio-flutuante.arrastando{
+  cursor:grabbing;transform:scale(1.08);opacity:1}
+.audio-flutuante.arrastando{animation:none}
