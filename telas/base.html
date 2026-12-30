@@ -17,22 +17,26 @@
    (width=1280), igual ao exemplo que o William mandou. O script
    logo abaixo reaplica a escolha guardada neste aparelho antes
    de desenhar a tela, para não piscar no modo errado. #}
-<meta name="viewport" id="viewport-meta" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" id="viewport-meta" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <script>
   try {
-    /* Inicia em versão computador por padrão (ordem 29/12/2026),
-       em TODAS as telas, inclusive admin. Só fica celular se a
-       pessoa escolheu celular no botão (escolha guardada). */
-    if (localStorage.getItem("poker-modo-tela") !== "celular") {
+    /* Mobile SEM zoom por padrão (correção 29/12/2026): a tela
+       não pode dar zoom sozinha no celular. Versão computador
+       (width=1280, com zoom) só entra se a pessoa escolheu no
+       botão e a escolha ficou guardada neste aparelho. */
+    /* Migração única: apaga a escolha antiga que deixava a tela
+       com zoom no celular. Depois disso, computador só volta se
+       a pessoa escolher de novo no botão. */
+    if (!localStorage.getItem("poker-sem-zoom-mobile-v53")) {
+      localStorage.removeItem("poker-modo-tela");
+      localStorage.setItem("poker-sem-zoom-mobile-v53", "1");
+    }
+    if (localStorage.getItem("poker-modo-tela") === "computador") {
       document.getElementById("viewport-meta")
         .setAttribute("content", "width=1280, user-scalable=yes");
       document.documentElement.classList.add("modo-computador");
     }
-  } catch (e) {
-      document.getElementById("viewport-meta")
-        .setAttribute("content", "width=1280, user-scalable=yes");
-      document.documentElement.classList.add("modo-computador");
-    }
+  } catch (e) { /* sem localStorage: fica mobile sem zoom */ }
 </script>
 <title>{% block titulo %}Poker{% endblock %}</title>
 <meta name="theme-color" content="#05070d">
@@ -44,7 +48,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Poker">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="/static/css/base.css?v=20261229-live-audio-arrastaveis">
+<link rel="stylesheet" href="/static/css/base.css?v=20261229-sem-zoom-mobile">
 {% block css_extra %}{% endblock %}
 </head>
 <body>
@@ -166,7 +170,7 @@
   window.CONTA = {{ conta | tojson if conta else 'null' }};
   window.AVATARES = {{ avatares | tojson }};
 </script>
-<script src="/static/js/comum.js?v=20261229-som-flutuante"></script>
+<script src="/static/js/comum.js?v=20261229-sem-zoom-mobile"></script>
 {% block js_extra %}{% endblock %}
 </body>
 </html>
