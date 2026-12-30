@@ -2571,17 +2571,19 @@ body.teclado-aberto .painel-chat-flutuante .chat-form{
   box-shadow:0 0 12px rgba(242,183,5,.4)}
 .adv-foto-selecionada img{width:100%;height:100%;display:block;object-fit:cover;pointer-events:none}
 .adv-dica{margin:10px 0;font-size:.92rem;opacity:.9}
-/* Grade de participantes sempre visível e rolável logo abaixo
-   dos selecionados (print 30/12/2026: só círculos, lista sumiu/
-   cortada). Duas colunas no celular, altura própria com rolagem
-   interna e botão Jogar grudado visível no fim do painel. */
+/* Grade de participantes compacta (print 30/12/2026 17:35:
+   linhas esticadas com buracos enormes). Altura fixa de 304px
+   com align-content padrão (stretch) espalhava as linhas pela
+   altura toda. Agora linhas no tamanho do card, coladas no
+   topo (align-content:start), rolagem interna normal. */
 .painel-adversarios{scroll-margin-top:76px}
 .adv-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:8px;height:304px;max-height:304px;overflow-y:auto;
+  gap:8px;align-content:start;grid-auto-rows:min-content;
+  max-height:340px;overflow-y:auto;
   overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
   padding:2px;visibility:visible;opacity:1}
 @media(min-width:760px){.adv-grade{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.adv-card{min-height:96px;visibility:visible;opacity:1}
+.adv-card{visibility:visible;opacity:1}
 #btn-jogar-casa{position:sticky;bottom:78px;z-index:5;margin:12px 0 2px}
 .adv-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;
   padding:10px 6px;border-radius:14px;border:2px solid rgba(255,255,255,.18);
