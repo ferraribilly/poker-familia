@@ -1,7 +1,7 @@
 /* ============================================================
    loja.js — Comprar SALDO dentro da Carteira, painel ESTÁVEL.
    6 botões compactos: R$ 3, R$ 10, R$ 20, R$ 30, R$ 50 e
-   R$ 100, mais valor digitado (mínimo R$ 3,00).
+   R$ 100, mais valor digitado (mínimo R$ 0,50).
    Tocou no valor, abre dados/pagamento simulado compacto.
    Os cards já vêm desenhados do servidor: este arquivo NÃO
    busca catálogo, NÃO usa intervalo e NÃO redesenha a grade —
@@ -50,11 +50,12 @@ function escolhaDoBotao(btn) {
            totalCentavos: preco, totalFichas: preco };
 }
 /* Valor digitado: aceita 35, 35,50, 35.50 e 1.234,56.
-   Abaixo de R$ 3,00 recusa com aviso, sem abrir pagamento. */
+   Abaixo de R$ 0,50 recusa com aviso, sem abrir pagamento. */
 function centavosDoValorDigitado(texto) {
   let t = String(texto || "").trim().replace(/R\$/gi, "").replace(/\s/g, "");
   if (!t || !/^[\d.,]+$/.test(t)) return null;
   if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^\d+\.\d{3}(\.\d{3})*$/.test(t)) t = t.replace(/\./g, "");
   const valor = Number(t);
   if (!Number.isFinite(valor)) return null;
   return Math.round(valor * 100);
@@ -68,8 +69,8 @@ function escolhaDoValorLivre() {
     campo?.focus();
     return null;
   }
-  if (centavos < 300) {
-    if (erro) erro.textContent = "Valor mínimo de compra: R$ 3,00.";
+  if (centavos < 50) {
+    if (erro) erro.textContent = "Valor mínimo de compra: R$ 0,50.";
     campo?.focus();
     campo?.select?.();
     return null;
