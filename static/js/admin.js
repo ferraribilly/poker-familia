@@ -41,9 +41,13 @@ if (caixaJogadores) {
 
   function valorDigitado(texto, campo) {
     /* Valor em reais no modelo brasileiro (10,50) -> centavos. */
-    const limpo = String(texto || "").replace(/[R$\s]/g, "");
-    if (!limpo) return null;
-    const numero = Number(limpo.replace(/\./g, "").replace(",", "."));
+    let limpo = String(texto || "").replace(/[R$\s]/g, "");
+    if (!limpo || !/^[\d.,]+$/.test(limpo)) return null;
+    /* 0.50 e 0,50 = cinquenta centavos; ponto só é milhar com
+       vírgula decimal (1.234,56) ou grupo de 3 (1.234). */
+    if (limpo.includes(",")) limpo = limpo.replace(/\./g, "").replace(",", ".");
+    else if (/^\d+\.\d{3}(\.\d{3})*$/.test(limpo)) limpo = limpo.replace(/\./g, "");
+    const numero = Number(limpo);
     if (!isFinite(numero) || numero <= 0) return null;
     return Math.round(numero * 100);
   }
@@ -424,8 +428,8 @@ if (caixaJogadores) {
           const erroDep = $("#erro-admin-deposito");
           const valores = [...document.querySelectorAll(".admin-deposito-valor")]
             .map((campo) => valorDigitado(campo.value, "saldo"));
-          if (valores.some((v) => v === null || v < 300)) {
-            if (erroDep) erroDep.textContent = "Cada valor precisa ser de R$ 3,00 pra cima, ex.: 15,00.";
+          if (valores.some((v) => v === null || v < 50)) {
+            if (erroDep) erroDep.textContent = "Cada valor precisa ser de R$ 0,50 pra cima, ex.: 0,50.";
             return;
           }
           try {
