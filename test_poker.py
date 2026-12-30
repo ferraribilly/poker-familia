@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v94-baralho-convite" in sw.data
+      sw.status_code == 200 and b"poker-v95-estorno-admin" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1091,7 +1091,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v94-baralho-convite" in sw.get_data(as_text=True))
+      and "poker-v95-estorno-admin" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -3113,6 +3113,99 @@ check("cache: sair apaga a sessão na hora (sem esperar TTL)",
 _mesa_js_cache = open("static/js/mesa.js", encoding="utf-8").read()
 check("cache: polling da mesa continua 450ms (tempo real intacto)",
       "ativa ? 450 : 5000" in _mesa_js_cache)
+
+# -------------------------------------- estorno no admin (30/12/2026)
+# Cada pagamento aprovado tem botão Estornar; executar pede a senha
+# do admin de novo, refund vai na conta que recebeu e saldo baixa
+# uma vez só.
+os.environ["MP_ACCESS_TOKEN_TESTE"] = "TEST-principal-token-local"
+os.environ["MP_PUBLIC_KEY_TESTE"] = "TEST-principal-public-local"
+_mp_met.adicionar_conta(
+    '{"access_token": "TEST-4444444444444444-010100-'
+    'iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii-444444444", '
+    '"public_key": "TEST-iiiiiiii-2222-3333-4444-555555555555"}',
+    "upload de txt", "Conta 1")
+_id_est = _mp_met.contas_publicas()[1]["id"]
+_est_cli = app.test_client()
+_est_cli.post("/api/conta/registrar", json={
+    "nome": "Estorno Teste", "usuario": "estorno@familia.com",
+    "senha": "segredo123", "avatar": "avatar-01"})
+_conta_est = banco.get_banco().buscar_conta("estorno@familia.com")
+_dados_est = {"nome": "Estorno Teste", "cpf": "52998224725",
+              "cpf_mascara": "529.982.247-25",
+              "telefone": "16999990000"}
+carteira.registrar_pedido_mp(
+    _conta_est, "ref-estorno", [], 1000, 1000, _dados_est,
+    metodo="pix", conta_mp_id=_id_est, conta_mp_nome="Conta 1",
+    split_centavos=500)
+carteira.atualizar_pedido_mp(_conta_est, "ref-estorno",
+                             pagamento_id="555000111",
+                             status="approved", creditado=True)
+carteira.comprar_saldo_direto(
+    _conta_est, [], 1000, 1000, "Estorno Teste", "529.982.247-25",
+    "(16) 99999-0000", chave="mp-555000111",
+    origem="mercadopago_teste", pagamento_id="555000111",
+    metodo="pix", conta_mp_id=_id_est, conta_mp_nome="Conta 1")
+_adm_est = app.test_client()
+_adm_est.post("/api/admin/entrar", json={"senha": SENHA_ADMIN_FIXA})
+_jog_est = [j for j in _adm_est.get("/api/admin/jogadores")
+            .get_json()["jogadores"]
+            if j["usuario"] == "estorno@familia.com"][0]
+check("estorno: pagamento no admin vem estornável com a conta",
+      any(h.get("estornavel") and h.get("pagamento_id") == "555000111"
+          and h.get("conta_mp_nome") == "Conta 1"
+          for h in _jog_est["historico"]))
+_saldo_antes_est = banco.get_banco().buscar_conta(
+    "estorno@familia.com")["perfil"]["saldo"]
+check("estorno: senha errada não executa",
+      _adm_est.post("/api/admin/estornar", json={
+          "usuario": "estorno@familia.com",
+          "pagamento_id": "555000111", "senha": "errada"}).status_code == 401
+      and banco.get_banco().buscar_conta(
+          "estorno@familia.com")["perfil"]["saldo"] == _saldo_antes_est)
+_capt_est = {}
+_est_orig = _mp_met.estornar_pagamento
+def _est_fake(pagamento_id, token=""):
+    _capt_est.update(pagamento_id=pagamento_id, token=token)
+    _capt_est["vezes"] = _capt_est.get("vezes", 0) + 1
+    return {"id": 777000111, "status": "approved", "amount": 10.0}
+_mp_met.estornar_pagamento = _est_fake
+try:
+    _r_est = _adm_est.post("/api/admin/estornar", json={
+        "usuario": "estorno@familia.com",
+        "pagamento_id": "555000111", "senha": SENHA_ADMIN_FIXA})
+    _r_est2 = _adm_est.post("/api/admin/estornar", json={
+        "usuario": "estorno@familia.com",
+        "pagamento_id": "555000111", "senha": SENHA_ADMIN_FIXA})
+finally:
+    _mp_met.estornar_pagamento = _est_orig
+_conta_est = banco.get_banco().buscar_conta("estorno@familia.com")
+_cart_est = carteira.garantir_carteira(_conta_est)
+check("estorno: refund na Conta 1 (token dela), saldo baixou 1x",
+      _r_est.status_code == 200
+      and _capt_est["token"].startswith("TEST-4444")
+      and _capt_est["vezes"] == 1
+      and _conta_est["perfil"]["saldo"] == _saldo_antes_est - 1000
+      and _r_est2.get_json().get("ja_estornado") is True)
+check("estorno: histórico marca Estornado e registra a saída",
+      any(h.get("tipo") == "compra_saldo"
+          and h.get("status") == "refunded"
+          for h in _cart_est["historico"])
+      and sum(1 for h in _cart_est["historico"]
+              if h.get("tipo") == "estorno") == 1
+      and _cart_est["pagamentos_mp"][0].get("estornado") is True)
+_admin_js_est = open("static/js/admin.js", encoding="utf-8").read()
+_admin_html_est = open("telas/admin.html", encoding="utf-8").read()
+check("estorno: botão por pagamento e campo de senha no admin",
+      "admin-estornar" in _admin_js_est
+      and "/api/admin/estornar" in _admin_js_est
+      and "admin-confirmar-senha" in _admin_html_est)
+for _c in list(_mp_met.contas_publicas()):
+    if not _c["principal"]:
+        _mp_met.apagar_conta(_c["id"])
+os.environ.pop("MP_ACCESS_TOKEN_TESTE", None)
+os.environ.pop("MP_PUBLIC_KEY_TESTE", None)
+
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 

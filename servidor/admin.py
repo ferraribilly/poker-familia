@@ -180,7 +180,7 @@ def jogador_admin(conta):
     # Histórico p/ o clique no jogador: CPF salvo sem máscara.
     historico = []
     for item in reversed(cart.get("historico", [])):
-        if item.get("tipo") not in ("compra_saldo", "saque_pix"):
+        if item.get("tipo") not in ("compra_saldo", "saque_pix", "estorno"):
             continue
         historico.append({
             "tipo": item.get("tipo", ""),
@@ -192,6 +192,15 @@ def jogador_admin(conta):
             "valor_centavos": int(item.get("fichas", 0) or 0),
             "quando_br": str(item.get("quando_br", ""))[:40],
             "saque_id": str(item.get("saque_id", ""))[:20],
+            "pagamento_id": str(item.get("pagamento_id", ""))[:30],
+            "estorno_id": str(item.get("estorno_id", ""))[:30],
+            "conta_mp_nome": str(item.get("conta_mp_nome", "") or next(
+                (p.get("conta_mp_nome", "") for p in cart.get("pagamentos_mp", [])
+                 if str(p.get("pagamento_id") or "") == str(item.get("pagamento_id") or "")), ""))[:40],
+            "estornado": item.get("status") == "refunded" or item.get("tipo") == "estorno",
+            "estornavel": bool(item.get("tipo") == "compra_saldo"
+                               and item.get("pagamento_id")
+                               and item.get("status") == "approved"),
             "chave_pix_mascarada": str(
                 item.get("chave_pix_mascarada", ""))[:80],
             "cpf": cpf_exibicao,
@@ -850,6 +859,111 @@ def api_admin_ajustar():
     return jsonify({"ok": True, "mensagem": descricao + " "
                     "O jogador já vê o saldo novo na carteira.",
                     "jogador": jogador,
+                    "auditoria": banco.get_banco().listar_auditoria(50)})
+
+
+@admin_api.route("/api/admin/estornar", methods=["POST"])
+def api_admin_estornar():
+    """Estorna um pagamento aprovado no Mercado Pago.
+
+    Corpo: {usuario, pagamento_id, senha}. Senha é a MESMA do admin,
+    pedida de novo pra executar (sessão aberta não basta). Refund
+    vai na conta que recebeu (principal ou Conta 1/2 do pedido),
+    saldo creditado sai da conta e histórico marca Estornado.
+    Repetir não estorna nem baixa saldo duas vezes."""
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    restante = _segundos_bloqueado()
+    if restante:
+        return _erro(f"Muitas tentativas erradas. Aguarde "
+                     f"{restante // 60 + 1} minuto(s).", 429)
+    dados = request.get_json(force=True, silent=True) or {}
+    if not _confere_senha_admin(dados.get("senha")):
+        _registrar_erro()
+        return _erro("Senha do administrador não confere. "
+                     "Estorno não executado.", 401)
+    _limpar_erros()
+    usuario = str(dados.get("usuario") or "").strip().lower()
+    pagamento_id = "".join(c for c in str(dados.get("pagamento_id") or "")
+                           if c.isdigit())
+    if not pagamento_id:
+        return _erro("Pagamento não encontrado.", 404)
+    with jogo.LOCK:
+        db = banco.get_banco()
+        conta = db.buscar_conta(usuario)
+        if not conta:
+            return _erro("Jogador não encontrado.", 404)
+        cart, item, pedido = carteira.compra_para_estorno(conta, pagamento_id)
+        if not item:
+            return _erro("Pagamento não encontrado nesta conta.", 404)
+        if item.get("status") == "refunded" or (pedido and pedido.get("estornado")):
+            return jsonify({"ok": True, "ja_estornado": True,
+                            "mensagem": "Esse pagamento já estava estornado. "
+                                        "Nada foi estornado de novo.",
+                            "jogador": jogador_admin(conta),
+                            "auditoria": db.listar_auditoria(50)})
+        if item.get("status") != "approved":
+            return _erro("Só pagamento aprovado pode ser estornado.", 409)
+        valor = int(item.get("fichas") or item.get("valor_carteira_centavos") or 0)
+        if valor <= 0:
+            return _erro("Valor do pagamento não encontrado.", 409)
+        room, player = _mesa_do_jogador(usuario)
+        if room and room["street"] not in ("aguardando", "showdown"):
+            return _erro("Jogador no meio de uma mão. Aguarde a mão "
+                         "terminar para estornar sem quebrar a mesa.", 409)
+        perfil = conta["perfil"]
+        guardado = max(0, int(perfil.get("guardado", 0) or 0))
+        if player:
+            disponivel = (guardado + player["chips"]
+                          + player.get("recompra_pendente", 0))
+        else:
+            disponivel = max(0, int(perfil.get("saldo", 0) or 0))
+        if disponivel < valor:
+            return _erro(
+                f"Saldo atual {carteira.fmt_brl(disponivel)} menor que o "
+                f"pagamento {carteira.fmt_brl(valor)}: o jogador já usou "
+                "parte do saldo. Estorno não executado.", 409)
+        conta_mp_id = (item.get("conta_mp_id")
+                       or (pedido or {}).get("conta_mp_id") or "principal")
+        conta_mp = mercadopago.conta_por_id(conta_mp_id)
+        if not conta_mp:
+            return _erro("Conta Mercado Pago que recebeu esse pagamento "
+                         "não está mais cadastrada. Cadastre ela de novo "
+                         "para estornar.", 409)
+        nome_mp = (item.get("conta_mp_nome")
+                   or (pedido or {}).get("conta_mp_nome")
+                   or conta_mp.get("nome") or "Conta principal")
+        try:
+            refund = mercadopago.estornar_pagamento(
+                pagamento_id, token=conta_mp["access_token"])
+        except mercadopago.ErroMercadoPago as exc:
+            return _erro(str(exc), 502)
+        estorno_id = str(refund.get("id") or "")
+        # Baixa o saldo creditado (pilha/recompra/guardado ou perfil).
+        if player:
+            falta = valor
+            for fonte in ("recompra_pendente", "chips"):
+                tirar = min(falta, int(player.get(fonte, 0) or 0))
+                player[fonte] = int(player.get(fonte, 0) or 0) - tirar
+                falta -= tirar
+            if falta:
+                guardado -= falta
+                perfil["guardado"] = guardado
+            perfil["saldo"] = max(0, int(perfil.get("saldo", 0) or 0) - valor)
+        else:
+            perfil["saldo"] = disponivel - valor
+            perfil["guardado"] = max(0, min(perfil["saldo"], guardado - valor))
+        db.salvar_conta(conta)
+        carteira.registrar_estorno(conta, pagamento_id, estorno_id,
+                                   valor, nome_mp)
+        descricao = (f"Estorno de {carteira.fmt_brl(valor)} do pagamento "
+                     f"{pagamento_id} ({nome_mp}) para {conta['nome']}; "
+                     "saldo baixado da conta.")
+        auditar("estorno_pagamento", conta, descricao,
+                disponivel, disponivel - valor)
+        jogador = jogador_admin(db.buscar_conta(usuario))
+    return jsonify({"ok": True, "mensagem": descricao,
+                    "estorno_id": estorno_id, "jogador": jogador,
                     "auditoria": banco.get_banco().listar_auditoria(50)})
 
 

@@ -469,7 +469,7 @@ def _chamar(metodo, caminho, corpo=None, idempotencia="",
         except Exception:
             pass
         raise ErroMercadoPago(
-            f"Mercado Pago recusou o pagamento de teste (HTTP {exc.code})"
+            f"Mercado Pago recusou a operação (HTTP {exc.code})"
             + (f": {detalhe}" if detalhe else ".")
             + " Confira os dados/cartão de teste e tente de novo.")
     except Exception:
@@ -551,6 +551,17 @@ def dados_recebedor(qr_code, token=""):
     return {"nome": do_qr["nome"] or da_conta.get("nome", ""),
             "cidade": do_qr["cidade"],
             "conta": da_conta.get("conta", "")}
+
+
+def estornar_pagamento(pagamento_id, token=""):
+    """POST /v1/payments/<id>/refunds: estorno total na conta que
+    recebeu (token dela). Idempotência fixa por pagamento: repetir
+    a chamada não estorna duas vezes."""
+    pid = "".join(c for c in str(pagamento_id or "") if c.isdigit())
+    if not pid:
+        raise ErroMercadoPago("Pagamento não encontrado.")
+    return _chamar("POST", f"/v1/payments/{pid}/refunds", {},
+                   idempotencia=f"estorno-{pid}", token=token)
 
 
 def consultar_pagamento(pagamento_id, token=""):

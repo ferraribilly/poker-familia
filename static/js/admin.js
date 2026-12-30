@@ -295,21 +295,29 @@ if (caixaJogadores) {
 
   function linhaHistorico(item) {
     const compra = item.tipo === "compra_saldo";
+    const estorno = item.tipo === "estorno";
     const valor = (item.valor_centavos >= 0 ? "+" : "−")
       + fmtBRL(Math.abs(item.valor_centavos));
     const extra = [
       item.saque_id ? `ID ${item.saque_id}` : "",
+      item.pagamento_id ? `pagamento ${item.pagamento_id}` : "",
+      item.conta_mp_nome || "",
+      item.estornado && compra ? "estornado" : "",
       item.chave_pix_mascarada ? `chave ${item.chave_pix_mascarada}` : "",
       (item.cpf || item.cpf_mascarado) ? `CPF ${item.cpf || item.cpf_mascarado}` : "",
       item.telefone_mascarado ? `tel. ${item.telefone_mascarado}` : "",
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).map(escapar).join(" · ");
     return `<div class="admin-historico-item">
       <span class="admin-historico-tipo ${compra ? "verde" : "vermelho"}">
-        ${compra ? "Compra" : "Saque Pix"}</span>
+        ${compra ? "Compra" : estorno ? "Estorno" : "Saque Pix"}</span>
       <div class="admin-historico-info">
         <strong>${valor}</strong>
-        <small>${escapar(item.quando_br || "")}${extra ? " · " + escapar(extra) : ""}</small>
-      </div></div>`;
+        <small>${escapar(item.quando_br || "")}${extra ? " · " + extra : ""}</small>
+      </div>
+      ${item.estornavel ? `<button class="btn-mini admin-estornar" type="button"
+          data-pagamento="${escapar(item.pagamento_id)}"
+          data-valor="${item.valor_centavos}">Estornar</button>` : ""}
+      </div>`;
   }
 
   function detalhesJogador(j) {
@@ -414,6 +422,7 @@ if (caixaJogadores) {
   /* Confirmação: toda alteração passa por este card antes. */
   function pedirConfirmacao(acao) {
     pendente = acao;
+    $("#admin-confirmar-titulo").textContent = acao.titulo || "Confirmar ajuste";
     $("#admin-confirmar-texto").textContent = acao.resumo;
     $("#admin-confirmar-motivo-rotulo").style.display =
       acao.semMotivo ? "none" : "";
@@ -425,8 +434,10 @@ if (caixaJogadores) {
       ? "Escreva o motivo real do bloqueio"
       : "Ex.: acerto da resenha de sábado";
     $("#admin-confirmar-motivo").value = "";
+    $("#admin-confirmar-senha-rotulo").classList.toggle("oculto", !acao.comSenha);
+    $("#admin-confirmar-senha").value = "";
+    $("#btn-admin-confirmar").textContent = acao.confirmarRotulo || "Confirmar";
     $("#erro-admin-confirmar").textContent = "";
-    $("#btn-admin-confirmar").textContent = "Confirmar";
     $("#btn-admin-cancelar").textContent = "Cancelar";
     $("#admin-confirmar").classList.remove("oculto");
     document.body.classList.add("sem-rolagem");
@@ -448,8 +459,14 @@ if (caixaJogadores) {
       $("#admin-confirmar-motivo").focus();
       return;
     }
+    if (pendente.comSenha && !$("#admin-confirmar-senha").value) {
+      erro.textContent = "Digite a senha do administrador para executar.";
+      $("#admin-confirmar-senha").focus();
+      return;
+    }
     try {
       const corpo = { ...pendente.corpo, motivo };
+      if (pendente.comSenha) corpo.senha = $("#admin-confirmar-senha").value;
       const dados = await apiAdmin(pendente.url, corpo);
       if (dados.senha_temporaria) {
         /* Mostrada uma única vez, aqui no card. */
@@ -478,7 +495,17 @@ if (caixaJogadores) {
       pintarJogadores();
       return;
     }
-    if (e.target.closest(".admin-aplicar")) {
+    if (e.target.closest(".admin-estornar")) {
+      const btn = e.target.closest(".admin-estornar");
+      pedirConfirmacao({
+        url: "/api/admin/estornar", semMotivo: true, comSenha: true,
+        confirmarRotulo: "Estornar", titulo: "Confirmar estorno",
+        resumo: `Estornar ${fmtBRL(Number(btn.dataset.valor))} do pagamento ` +
+          `${btn.dataset.pagamento} de ${jogador.nome} no Mercado Pago? ` +
+          "O valor volta pro pagador e o saldo sai da conta do jogador.",
+        corpo: { usuario: jogador.usuario, pagamento_id: btn.dataset.pagamento },
+      });
+    } else if (e.target.closest(".admin-aplicar")) {
       const campo = card.querySelector(".admin-campo").value;
       const operacao = card.querySelector(".admin-operacao").value;
       const valor = valorDigitado(card.querySelector(".admin-valor").value, campo);

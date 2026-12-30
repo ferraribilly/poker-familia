@@ -80,7 +80,9 @@ def _status_historico(item):
         return "pendente", "Pendente"
     if status in ("rejected", "cancelled", "canceled", "expired",
                   "erro", "refunded", "charged_back", "recusado"):
-        return "recusado", ("Expirado" if status == "expired" else "Recusado")
+        return "recusado", ("Expirado" if status == "expired" else
+                            "Estornado" if status in ("refunded", "charged_back")
+                            else "Recusado")
     return "aprovado", "Aprovado"
 
 
@@ -260,6 +262,9 @@ def _normalizar(carteira, conta):
                     item.get("chave_pix_mascarada", ""))[:80],
                 "saque_id": str(item.get("saque_id", ""))[:20],
                 "pagamento_id": str(item.get("pagamento_id", ""))[:30],
+                "estorno_id": str(item.get("estorno_id", ""))[:30],
+                "conta_mp_id": str(item.get("conta_mp_id", ""))[:40],
+                "conta_mp_nome": str(item.get("conta_mp_nome", ""))[:40],
                 "status": str(item.get("status", ""))[:30],
                 "metodo": _metodo_limpo(item.get("metodo")),
                 # deviceId MP da compra (interno, antifraude)
@@ -284,6 +289,9 @@ def _normalizar(carteira, conta):
             pagamentos_mp.append({
                 "referencia": str(item.get("referencia", ""))[:80],
                 "pagamento_id": str(item.get("pagamento_id", ""))[:30],
+                "estorno_id": str(item.get("estorno_id", ""))[:30],
+                "conta_mp_id": str(item.get("conta_mp_id", ""))[:40],
+                "conta_mp_nome": str(item.get("conta_mp_nome", ""))[:40],
                 "status": str(item.get("status", ""))[:30],
                 "preco_centavos": max(0, _inteiro(item.get("preco_centavos"))),
                 "saldo_centavos": max(0, _inteiro(item.get("saldo_centavos"))),
@@ -295,6 +303,8 @@ def _normalizar(carteira, conta):
                     c for c in str(item.get("device_id") or "")
                     if c.isalnum() or c in "-_")[:128],
                 "creditado": bool(item.get("creditado")),
+                "estornado": bool(item.get("estornado")),
+                "estorno_id": str(item.get("estorno_id", ""))[:30],
                 "metodo": _metodo_limpo(item.get("metodo")),
                 "conta_mp_id": str(item.get("conta_mp_id", ""))[:40],
                 "conta_mp_nome": str(item.get("conta_mp_nome", ""))[:40],
@@ -864,7 +874,8 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
 
 
 def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
-                        creditado=None, expira_em=None, metodo=None):
+                        creditado=None, expira_em=None, metodo=None,
+                        estornado=None, estorno_id=None):
     """Atualiza status/id do pedido MP; devolve o pedido ou None."""
     with _LOCK:
         carteira = garantir_carteira(conta)
@@ -881,6 +892,10 @@ def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
                     pedido["expira_em"] = int(expira_em or 0)
                 if metodo:
                     pedido["metodo"] = _metodo_limpo(metodo)
+                if estornado is not None:
+                    pedido["estornado"] = bool(estornado)
+                if estorno_id is not None:
+                    pedido["estorno_id"] = str(estorno_id)[:30]
                 achado = pedido
         if achado:
             _salvar(carteira, conta)
@@ -897,7 +912,8 @@ def pedido_mp_por_pagamento(conta, pagamento_id):
 
 def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
                          nome, cpf, telefone, chave="", device_id="",
-                         origem="simulado", pagamento_id="", metodo=""):
+                         origem="simulado", pagamento_id="", metodo="",
+                         conta_mp_id="", conta_mp_nome=""):
     """Comprar saldo direto: dados + pagamento simulado = saldo cai.
 
     Compra uma só, sem ficha nem crédito antes. Simulação, sem
@@ -963,6 +979,8 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
             "pacote": ",".join(i["id"] for i in itens)[:40], "itens": itens,
             "sala": "", "chave": chave,
             "pagamento_id": str(pagamento_id or "")[:30],
+            "conta_mp_id": str(conta_mp_id or "")[:40],
+            "conta_mp_nome": str(conta_mp_nome or "")[:40],
             # deviceId Mercado Pago (security.js): guardado p/
             # antifraude quando o pagamento for real; não aparece
             # na descrição nem na tela.
@@ -977,6 +995,60 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
             "quando": agora, "quando_br": _data_hora_br(agora),
         }])[-100:]
         return _salvar(carteira, conta), None, 200, "", False
+
+
+def compra_para_estorno(conta, pagamento_id):
+    """(carteira, historico_item, pedido) da compra aprovada ou Nones."""
+    carteira = garantir_carteira(conta)
+    pid = str(pagamento_id or "")
+    item = next((i for i in carteira.get("historico", [])
+                 if i.get("tipo") == "compra_saldo"
+                 and str(i.get("pagamento_id") or "") == pid and pid), None)
+    pedido = next((p for p in carteira.get("pagamentos_mp", [])
+                   if str(p.get("pagamento_id") or "") == pid and pid), None)
+    return carteira, item, pedido
+
+
+def registrar_estorno(conta, pagamento_id, estorno_id, valor_centavos,
+                      conta_mp_nome=""):
+    """Marca compra/pedido estornados e registra saída no histórico.
+
+    Saldo já foi baixado por quem chama. Idempotente: já estornado
+    devolve (carteira, True) sem registrar de novo."""
+    valor = max(0, _inteiro(valor_centavos))
+    with _LOCK:
+        carteira, item, pedido = compra_para_estorno(conta, pagamento_id)
+        if item is None:
+            return carteira, False
+        if item.get("status") == "refunded" or (pedido and pedido.get("estornado")):
+            return carteira, True
+        item["status"] = "refunded"
+        item["estorno_id"] = str(estorno_id or "")[:30]
+        if pedido:
+            pedido["status"] = "refunded"
+            pedido["estornado"] = True
+            pedido["estorno_id"] = str(estorno_id or "")[:30]
+        agora = int(time.time())
+        saldo_depois = max(0, _inteiro(conta["perfil"].get("saldo")))
+        carteira["historico"] = (carteira.get("historico", []) + [{
+            "tipo": "estorno", "status": "refunded",
+            "metodo": item.get("metodo", ""),
+            "descricao": (f"Estorno de {fmt_brl(valor)} do pagamento "
+                          f"{pagamento_id}"
+                          + (f" ({conta_mp_nome})" if conta_mp_nome else "")
+                          + f". Saldo agora: {fmt_brl(saldo_depois)}."),
+            "valor_carteira_centavos": -valor, "fichas": -valor,
+            "pacote": "", "itens": [], "sala": "", "chave": "",
+            "pagamento_id": str(pagamento_id)[:30],
+            "estorno_id": str(estorno_id or "")[:30],
+            "conta_mp_id": item.get("conta_mp_id", ""),
+            "conta_mp_nome": str(conta_mp_nome or item.get("conta_mp_nome", ""))[:40],
+            "saldo_carteira_centavos_depois": saldo_depois,
+            "saldo_fichas_depois": saldo_depois,
+            "guardado_depois": max(0, _inteiro(conta["perfil"].get("guardado"))),
+            "quando": agora, "quando_br": _data_hora_br(agora),
+        }])[-100:]
+        return _salvar(carteira, conta), False
 
 
 comprar_fichas_direto = comprar_saldo_direto

@@ -714,7 +714,9 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
                 device_id=pedido.get("device_id", ""),
                 origem="mercadopago_teste",
                 pagamento_id=pedido["pagamento_id"],
-                metodo=pedido.get("metodo") or pagamento.get("payment_method_id"))
+                metodo=pedido.get("metodo") or pagamento.get("payment_method_id"),
+                conta_mp_id=pedido.get("conta_mp_id", ""),
+                conta_mp_nome=pedido.get("conta_mp_nome", ""))
         if erro:
             return jsonify({"error": erro, "campo": campo}), http, False
         player, pendente = _creditar_na_mesa(

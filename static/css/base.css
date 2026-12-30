@@ -2383,6 +2383,7 @@ html.modo-computador .btn-modo-tela-config{border-color:var(--dourado);
   font-weight:900;font-size:.8rem;color:#fff}
 .admin-historico-tipo.verde{background:#178a4c}
 .admin-historico-tipo.vermelho{background:#c0392b}
+.admin-estornar{flex:none;margin-left:auto;background:#c0392b!important;color:#fff!important;border-color:#ff8a7a!important}
 .admin-historico-info{display:grid;min-width:0}
 .admin-historico-info small{opacity:.8;overflow-wrap:anywhere}
 .admin-detalhes .admin-ajuste{margin-top:16px}
