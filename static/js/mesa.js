@@ -916,8 +916,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       `[data-audio-id="${CSS.escape(alvo.id || "")}"]`));
   }
 
-  // Áudio flutuante ao lado do Live, igual WhatsApp: SEGURAR parado
-  // grava, SOLTAR envia. Botão TRAVADO gravando: mover o dedo não move
+  // Áudio FIXO ao lado do Live, igual WhatsApp: SEGURAR grava,
+  // SOLTAR envia. Botão nunca move: mover o dedo não move
   // nem cancela. Timer visível 0:00/0:10. Máx. 10s: atingiu,
   // envia sozinho mesmo com o dedo ainda no botão. Sobe pro
   // Cloudinary pelo servidor; sem Cloudinary, aviso discreto.
@@ -925,35 +925,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   const statusAudio = document.getElementById("chat-audio-status");
   const AUDIO_MAX_MS = 10000;
   let gravador = null, pedacos = [], inicioGravacao = 0, timerAudio = null, relogioAudio = null;
-  let dedoAudio = null, inicioToque = null, cancelandoAudio = false;
+  let dedoAudio = null, cancelandoAudio = false;
   let enviandoAudio = false;
-  const CHAVE_POS_AUDIO = "poker-audio-posicao";
-  let origemBotaoAudio = null, arrastandoBotaoAudio = false;
-  const limitarBotaoAudio = (x, y) => ({
-    x: Math.min(Math.max(4, x), Math.max(4, innerWidth - btnAudio.offsetWidth - 4)),
-    y: Math.min(Math.max(4, y), Math.max(4, innerHeight - btnAudio.offsetHeight - 4)),
-  });
-  const colocarBotaoAudio = (x, y) => {
-    const pos = limitarBotaoAudio(x, y);
-    btnAudio.classList.add("posicionado");
-    btnAudio.style.left = pos.x + "px"; btnAudio.style.top = pos.y + "px";
-    return pos;
-  };
-  const guardarPosicaoAudio = () => {
-    const r = btnAudio.getBoundingClientRect();
-    try { localStorage.setItem(CHAVE_POS_AUDIO,
-      JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch {}
-  };
+  // Botão de áudio FIXO ao lado do Live (29/12/2026): nunca move,
+  // nem gravando nem arrastando. Apaga a posição guardada antiga pra
+  // ele voltar pro lugar certo no aparelho.
+  try { localStorage.removeItem("poker-audio-posicao"); } catch {}
   if (btnAudio) {
-    try {
-      const pos = JSON.parse(localStorage.getItem(CHAVE_POS_AUDIO) || "null");
-      if (pos && isFinite(pos.x) && isFinite(pos.y)) colocarBotaoAudio(pos.x, pos.y);
-    } catch { /* posição padrão ao lado do Live */ }
-    addEventListener("resize", () => {
-      if (!btnAudio.classList.contains("posicionado")) return;
-      const r = btnAudio.getBoundingClientRect();
-      colocarBotaoAudio(r.left, r.top);
-    });
+    btnAudio.classList.remove("posicionado", "arrastando");
+    btnAudio.style.left = ""; btnAudio.style.top = "";
   }
   const limparBotaoAudio = () => {
     btnAudio.classList.remove("gravando", "cancelando");
@@ -1032,26 +1012,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     e.preventDefault();
     if (dedoAudio !== null) return;
     dedoAudio = e.pointerId;
-    inicioToque = { x: e.clientX, y: e.clientY };
-    const r = btnAudio.getBoundingClientRect();
-    origemBotaoAudio = { x: r.left, y: r.top };
-    arrastandoBotaoAudio = false;
     try { btnAudio.setPointerCapture(e.pointerId); } catch {}
     comecarGravacao();
   });
-  // Travado gravando: mover o dedo não move o botão nem cancela.
+  // Fixo sempre: mover o dedo não move o botão nem cancela.
   btnAudio?.addEventListener("pointermove", (e) => { e.preventDefault(); });
   const soltarAudio = (e) => {
     if (e.pointerId !== dedoAudio) return;
     e.preventDefault();
-    dedoAudio = null; inicioToque = null; origemBotaoAudio = null;
+    dedoAudio = null;
     pararGravacao(); // soltar envia
   };
   btnAudio?.addEventListener("pointerup", soltarAudio);
   btnAudio?.addEventListener("pointercancel", (e) => {
     if (e.pointerId !== dedoAudio) return;
-    cancelandoAudio = true; dedoAudio = null; inicioToque = null;
-    origemBotaoAudio = null;
+    cancelandoAudio = true; dedoAudio = null;
     pararGravacao();
   });
   btnAudio?.addEventListener("contextmenu", (e) => e.preventDefault());
