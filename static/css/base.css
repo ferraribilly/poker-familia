@@ -2571,16 +2571,13 @@ body.teclado-aberto .painel-chat-flutuante .chat-form{
   box-shadow:0 0 12px rgba(242,183,5,.4)}
 .adv-foto-selecionada img{width:100%;height:100%;display:block;object-fit:cover;pointer-events:none}
 .adv-dica{margin:10px 0;font-size:.92rem;opacity:.9}
-/* Grade de participantes compacta (print 30/12/2026 17:35:
-   linhas esticadas com buracos enormes). Altura fixa de 304px
-   com align-content padrão (stretch) espalhava as linhas pela
-   altura toda. Agora linhas no tamanho do card, coladas no
-   topo (align-content:start), rolagem interna normal. */
+/* Grade de participantes sem altura nem rolagem interna
+   (print 30/12/2026 18:15: espaço enorme no topo ao rolar
+   dentro da grade). A página rola; cards logo abaixo do texto. */
 .painel-adversarios{scroll-margin-top:76px}
 .adv-grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
   gap:8px;align-content:start;grid-auto-rows:min-content;
-  max-height:340px;overflow-y:auto;
-  overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  height:auto;max-height:none;overflow:visible;
   padding:2px;visibility:visible;opacity:1}
 @media(min-width:760px){.adv-grade{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .adv-card{visibility:visible;opacity:1}
