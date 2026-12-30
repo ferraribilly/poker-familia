@@ -31,6 +31,29 @@ let mpExpiraEm = 0;
 let pagamentoAprovado = false;
 let sucessoTimer = null;
 let sucessoFechamentoTimer = null;
+/* Approved UMA vez por pagamento: ID já celebrado fica guardado
+   no aparelho; polling/resposta repetida não repete animação,
+   som, chuva de moedas nem push. */
+let mpPollingGeracao = 0;
+const pagamentosAprovadosVistos = new Set((() => {
+  try {
+    return JSON.parse(localStorage.getItem(
+      "poker-pagamentos-aprovados-vistos") || "[]");
+  } catch { return []; }
+})());
+function marcarPagamentoAprovadoVisto(id) {
+  if (!id || pagamentosAprovadosVistos.has(id)) return false;
+  pagamentosAprovadosVistos.add(id);
+  try {
+    localStorage.setItem("poker-pagamentos-aprovados-vistos",
+      JSON.stringify([...pagamentosAprovadosVistos].slice(-100)));
+  } catch { /* memória da sessão já trava o loop */ }
+  return true;
+}
+function pararPollingMP() {
+  mpPollingGeracao += 1;   // invalida resposta ainda em voo
+  if (mpPolling) { clearTimeout(mpPolling); mpPolling = null; }
+}
 
 function saldoCarteiraCentavos() {
   return Number(window.CONTA?.carteira?.saldo_carteira_centavos || 0);
@@ -222,7 +245,7 @@ function fecharModal(forcar = false) {
   comprando = false;
   pagamentoAprovado = false;
   pagamentoGerado = false;
-  if (mpPolling) { clearInterval(mpPolling); mpPolling = null; }
+  pararPollingMP();
   pararContadorExpiracaoMP();
   if (mpBrickTimer) { clearTimeout(mpBrickTimer); mpBrickTimer = null; }
   mpBrickPronto = false;
@@ -285,7 +308,7 @@ function pararContadorExpiracaoMP() {
 }
 function expirarPagamentoMP(mensagem = "") {
   pararContadorExpiracaoMP();
-  if (mpPolling) { clearInterval(mpPolling); mpPolling = null; }
+  pararPollingMP();
   pagamentoGerado = false;
   pagamentoExpirado = true;
   document.getElementById("mp-pix")?.classList.add("oculto");
@@ -514,10 +537,14 @@ function mostrarPixMP(dados) {
   iniciarPollingMP(dados, status);
 }
 function iniciarPollingMP(dados, status) {
-  /* Polling: consulta o servidor, que consulta o MP; saldo só
-     cai no approved. Para sozinho ao aprovar/expirar/fechar. */
-  if (mpPolling) clearInterval(mpPolling);
-  mpPolling = setInterval(async () => {
+  /* Polling SEM sobreposição: só agenda a próxima consulta
+     depois que a anterior respondeu (intervalo fixo disparava
+     várias em voo e cada approved repetia sucesso/push).
+     Para de vez ao aprovar/expirar/fechar/recusar. */
+  pararPollingMP();
+  const geracao = mpPollingGeracao;
+  const consultar = async () => {
+    if (geracao !== mpPollingGeracao) return;
     if (mpExpiraEm && Date.now() / 1000 > mpExpiraEm) {
       expirarPagamentoMP();
       return;
@@ -525,35 +552,53 @@ function iniciarPollingMP(dados, status) {
     try {
       const conf = await api("/api/loja/pagamento/"
                              + dados.pagamento_id);
+      if (geracao !== mpPollingGeracao) return;  // já parou
       if (conf.ok) {
-        clearInterval(mpPolling); mpPolling = null;
+        pararPollingMP();
         pararContadorExpiracaoMP();
         compraConcluida(conf);
+        return;
       } else if (conf.expirado
                  || conf.status_pagamento === "expired") {
         expirarPagamentoMP(conf.mensagem);
+        return;
       } else if (conf.status_pagamento
                  && !["pending", "in_process"]
                    .includes(conf.status_pagamento)) {
-        clearInterval(mpPolling); mpPolling = null;
+        pararPollingMP();
         pararContadorExpiracaoMP();
         pagamentoGerado = false;
         mostrarBotaoPagar();
         if (status) status.textContent = conf.mensagem || "";
         else document.getElementById("modal-erro").textContent =
           conf.mensagem || "";
+        return;
       }
     } catch { /* rede piscou: tenta de novo no próximo giro */ }
-  }, 4000);
+    if (geracao === mpPollingGeracao)
+      mpPolling = setTimeout(consultar, 4000);
+  };
+  mpPolling = setTimeout(consultar, 4000);
 }
 
 function compraConcluida(dados) {
+  pararPollingMP();
+  pararContadorExpiracaoMP();
+  const pagamentoId = String(dados.pagamento_id
+    || dados.referencia || chaveConfirmacao || "");
+  if (pagamentoId && !marcarPagamentoAprovadoVisto(pagamentoId)) {
+    /* Approved repetido do mesmo pagamento: só sincroniza o
+       saldo em silêncio — sem animação, som, moedas nem push. */
+    if (dados.conta) window.CONTA = dados.conta;
+    const saldo = Number(dados.saldo
+      ?? dados.conta?.perfil?.saldo ?? 0);
+    atualizarSaldoTopo(saldo);
+    return;
+  }
   cancelarTimersSucesso();
   pagamentoAprovado = true;
   pagamentoGerado = false;
   pagamentoExpirado = false;
-  if (mpPolling) { clearInterval(mpPolling); mpPolling = null; }
-  pararContadorExpiracaoMP();
 
   window.CONTA = dados.conta;
   preencherDadosCompraSalvos(true);
@@ -604,7 +649,7 @@ function compraConcluida(dados) {
   chuvaDeMoedas();
   somPagamentoAprovado();
   if (typeof notificarPagamentoAprovado === "function")
-    notificarPagamentoAprovado(entrou, dados.pagamento_id || "",
+    notificarPagamentoAprovado(entrou, pagamentoId,
                                dados.metodo || metodoMP);
   if (navigator.vibrate) navigator.vibrate([80, 40, 120]);
 

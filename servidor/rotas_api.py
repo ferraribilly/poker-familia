@@ -628,6 +628,18 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
     Devolve (resposta_json, status_http, creditou). Pagamento
     pendente/recusado não credita nada.
     """
+    if pedido.get("creditado"):
+        # Já processado: polling repetido NÃO consulta o MP de
+        # novo, NÃO credita de novo e avisa ja_processado pro
+        # cliente não repetir animação/push do mesmo pagamento.
+        return _resposta_compra(
+            conta, pedido["itens"], int(pedido["preco_centavos"]),
+            int(pedido["saldo_centavos"]), True, None, False,
+            origem="mercadopago_teste",
+            extra={"status_pagamento": "approved",
+                   "ja_processado": True,
+                   "pagamento_id": pedido["pagamento_id"],
+                   "metodo": pedido.get("metodo") or "pix"}), 200, False
     pagamento = mercadopago.consultar_pagamento(pedido["pagamento_id"])
     status = str(pagamento.get("status") or "")
     carteira.atualizar_pedido_mp(
@@ -698,6 +710,7 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
         int(pedido["saldo_centavos"]), repetida, player, pendente,
         origem="mercadopago_teste",
         extra={"status_pagamento": "approved",
+               "ja_processado": bool(repetida),
                "pagamento_id": pedido["pagamento_id"],
                "metodo": pedido.get("metodo") or "pix"}), 200, True
 

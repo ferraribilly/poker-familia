@@ -147,7 +147,8 @@ check("compra 6 botões compactos R$3/10/20/30/50/100 + valor digitado",
       and "ficha" not in __import__("re").sub(r"<[^>]+>"," ",__import__("re").sub(r"<script.*?</script>","",html_loja_min,flags=__import__("re").S)))
 js_loja = anon.get("/static/js/loja.js").get_data(as_text=True)
 check("loja não recarrega sozinha (só polling do Pix MP, sem catálogo)",
-      js_loja.count("setInterval") == 2 and "mpPolling = setInterval" in js_loja
+      js_loja.count("setInterval") == 1 and "mpPolling = setTimeout(consultar, 4000)" in js_loja
+      and "marcarPagamentoAprovadoVisto" in js_loja and "pararPollingMP" in js_loja
       and "mpExpiracaoTimer = setInterval" in js_loja
       and "/api/loja/catalogo" not in js_loja
       and "location.reload" not in js_loja
@@ -933,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v73-grade-adversarios" in sw.data
+      sw.status_code == 200 and b"poker-v74-approved-uma-vez" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1069,7 +1070,7 @@ check("card de confirmação em tamanho de celular e restaura a tela",
       and "maximum-scale=1, user-scalable=no" in js_loja + html_lobby)
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v73-grade-adversarios" in sw.get_data(as_text=True))
+      and "poker-v74-approved-uma-vez" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1797,6 +1798,12 @@ check("push pagamento aprovado: permissão no Pagar + notificação no approved"
       and "notificarPagamentoAprovado(entrou" in _loja_js
       and "prepararNotificacoesPagamento();" in _loja_js
       and "metodo_pagamento: metodoMP" in _loja_js)
+check("approved uma vez por ID: push sem Date.now, dedupe cliente",
+      "pagamentosNotificados" in _comum_js
+      and "poker-pagamento-${id || valorCentavos}`" in _comum_js
+      and "renotify: false" in _comum_js
+      and "pagamentosAprovadosVistos" in _loja_js
+      and "mpPollingGeracao" in _loja_js)
 
 
 print(f"\n{ok} verificações OK")
@@ -1978,7 +1985,7 @@ check("MP teste: approved consultado credita o saldo",
       and "de teste" not in resp_ok["mensagem"])
 resp_rep = mp_cli.get("/api/loja/pagamento/123456789").get_json()
 check("MP teste: approved de novo não credita duas vezes",
-      resp_rep["ok"] and resp_rep["repetida"]
+      resp_rep["ok"] and resp_rep["repetida"] and resp_rep["ja_processado"]
       and resp_rep["saldo"] == 2000)
 _mp_estado["status"] = "rejected"
 resp_cartao = mp_cli.post("/api/loja/comprar", json={

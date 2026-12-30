@@ -800,7 +800,7 @@ async function mostrarNotificacao(titulo, corpo, tag, extras = {}) {
     icon: extras.icon || "/static/icons/pix-192.png",
     badge: "/static/icons/pix-192.png",
     tag,
-    renotify: true,
+    renotify: extras.renotify !== false,
     vibrate: [120, 60, 120],
     data: { url: extras.url || "/carteira", audio_url: extras.audio_url || "" },
   };
@@ -832,8 +832,26 @@ async function prepararNotificacoesPagamento() {
   try { await Notification.requestPermission(); } catch { /* segue */ }
   pintarBotaoNotificacoes();
 }
+const pagamentosNotificados = new Set((() => {
+  try {
+    return JSON.parse(localStorage.getItem(
+      "poker-pagamentos-notificados") || "[]");
+  } catch { return []; }
+})());
 async function notificarPagamentoAprovado(valorCentavos, pagamentoId, metodo) {
   if (!("Notification" in window)) return false;
+  const id = String(pagamentoId || "");
+  /* UMA notificação por pagamento, pra sempre neste aparelho:
+     ID repetido não notifica de novo (antes a tag levava
+     Date.now() e cada chamada virava um push novo). */
+  if (id && pagamentosNotificados.has(id)) return false;
+  if (id) {
+    pagamentosNotificados.add(id);
+    try {
+      localStorage.setItem("poker-pagamentos-notificados",
+        JSON.stringify([...pagamentosNotificados].slice(-100)));
+    } catch { /* memória da sessão já trava */ }
+  }
   if (Notification.permission === "default") {
     try { await Notification.requestPermission(); } catch { /* segue */ }
   }
@@ -841,9 +859,9 @@ async function notificarPagamentoAprovado(valorCentavos, pagamentoId, metodo) {
   const pix = metodo !== "cartao";
   return mostrarNotificacao("Pagamento aprovado 👍",
     `+${fmtBRL(valorCentavos)} entrou no seu saldo`,
-    `poker-pagamento-${pagamentoId || valorCentavos}-${Date.now()}`,
+    `poker-pagamento-${id || valorCentavos}`,
     { icon: pix ? "/static/icons/pix-192.png" : "/static/icons/icon-192.png",
-      url: "/carteira#comprar" });
+      url: "/carteira#comprar", renotify: false });
 }
 window.prepararNotificacoesPagamento = prepararNotificacoesPagamento;
 window.notificarPagamentoAprovado = notificarPagamentoAprovado;
