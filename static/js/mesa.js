@@ -420,11 +420,6 @@ function desenhar(estado) {
   const comCasa = estado.com_casa !== false;
   document.getElementById("modo-mesa").textContent =
     comCasa ? "Com a casa" : "Só jogadores";
-  const escolhaCasa = document.getElementById("escolha-casa-mesa");
-  escolhaCasa?.classList.toggle("oculto",
-    !(estado.is_host && ["aguardando", "showdown"].includes(estado.street)));
-  document.getElementById("mesa-modo-casa")?.classList.toggle("ativo", comCasa);
-  document.getElementById("mesa-modo-jogadores")?.classList.toggle("ativo", !comCasa);
   document.getElementById("relogio-turno").textContent = estado.turn_left;
   const poteEl = document.getElementById("pote");
   if (estado.pot > poteAnterior) {
@@ -755,16 +750,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  const trocarModo = async (com_casa) => {
-    try {
-      desenhar(await apiPost("/api/mesa/modo",
-        { code: codigo, player_id: meuId, com_casa }));
-    } catch (err) { erro.textContent = err.message; }
-  };
-  document.getElementById("mesa-modo-casa")
-    ?.addEventListener("click", () => trocarModo(true));
-  document.getElementById("mesa-modo-jogadores")
-    ?.addEventListener("click", () => trocarModo(false));
+  // Modo (com a casa / só jogadores) escolhe no início;
+  // na mesa não tem botão duplicado.
   document.getElementById("btn-iniciar")?.addEventListener("click", async () => {
     try {
       desenhar(await apiPost("/api/iniciar", { code: codigo, player_id: meuId }));
