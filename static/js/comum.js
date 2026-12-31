@@ -116,10 +116,25 @@ function toast(texto) {
 
 /* Chama a API; se a sessão caiu (401), manda para o login. */
 async function api(caminho, opcoes = {}) {
-  const resp = await fetch(caminho, {
-    headers: { "Content-Type": "application/json" },
-    ...opcoes,
-  });
+  /* GET de consulta (estado da mesa, saldo) tem timeout: pedido
+     travado não pode segurar o polling e congelar a tela. */
+  const { timeoutMs, ...resto } = opcoes;
+  const limiteMs = timeoutMs
+    ?? ((resto.method || "GET") === "GET" ? 8000 : 0);
+  let controle = null, limite = null;
+  if (limiteMs && !resto.signal) {
+    controle = new AbortController();
+    limite = setTimeout(() => controle.abort(), limiteMs);
+    resto.signal = controle.signal;
+  }
+  let resp;
+  try {
+    resp = await fetch(caminho, {
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      ...resto,
+    });
+  } finally { if (limite) clearTimeout(limite); }
   const dados = await resp.json().catch(() => ({}));
   if (dados.redirect) {   // conta bloqueada: página de bloqueio c/ motivo
     location.href = dados.redirect;
@@ -280,26 +295,43 @@ function atualizarSaldoTopo(total) {
    só com a tela visível e fora da mesa (a mesa já consulta o
    estado da mão a cada 1,5s e mexe o topo por lá). */
 let consultandoSaldo = false;
+let ultimoSaldoTotal = null;
 async function consultarSaldoTempoReal() {
   if (!window.CONTA || consultandoSaldo
       || document.visibilityState === "hidden"
       || location.pathname.startsWith("/mesa")) return;
   consultandoSaldo = true;
   try {
-    const resp = await fetch("/api/conta/saldo",
-      { headers: { "Content-Type": "application/json" } });
+    /* Timeout + no-store: uma consulta travada (rede trocou,
+       servidor acordando) não pode congelar o tempo real pra
+       sempre — antes ela segurava a trava e o saldo nunca mais
+       atualizava sem recarregar a página (31/12/2026). */
+    const controle = new AbortController();
+    const limite = setTimeout(() => controle.abort(), 4000);
+    let resp;
+    try {
+      resp = await fetch("/api/conta/saldo", {
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store", signal: controle.signal,
+      });
+    } finally { clearTimeout(limite); }
     if (!resp.ok) return;
     const dados = await resp.json().catch(() => ({}));
     if (dados.saldo_centavos == null) return;
-    const antes = ultimoSaldoTopo;
-    atualizarSaldoTopo(dados.saldo_centavos);
-    atualizarCarteiraTopo(dados.saldo_total_centavos
+    const antes = ultimoSaldoTopo
+      ?? window.CONTA?.perfil?.saldo ?? null;
+    const totalAntes = ultimoSaldoTotal;
+    const total = Number(dados.saldo_total_centavos
       ?? dados.saldo_centavos);
-    if (antes !== null && Number(dados.saldo_centavos) !== antes) {
+    atualizarSaldoTopo(dados.saldo_centavos);
+    atualizarCarteiraTopo(total);
+    ultimoSaldoTotal = total;
+    if ((antes !== null && Number(dados.saldo_centavos) !== antes)
+        || (totalAntes !== null && total !== totalAntes)) {
       document.dispatchEvent(new CustomEvent("saldo-atualizado",
         { detail: dados }));
     }
-  } catch { /* offline: tenta no próximo ciclo */ }
+  } catch { /* offline/timeout: tenta no próximo ciclo */ }
   finally { consultandoSaldo = false; }
 }
 window.consultarSaldoTempoReal = consultarSaldoTempoReal;
@@ -958,6 +990,10 @@ document.addEventListener("DOMContentLoaded", () => {
         consultarSaldoTempoReal();
       }
     });
+    // Voltou pra tela (trocou de aba/app, desbloqueou): confere já.
+    window.addEventListener("focus", consultarSaldoTempoReal);
+    window.addEventListener("pageshow", consultarSaldoTempoReal);
+    window.addEventListener("online", consultarSaldoTempoReal);
     sincronizarBackupLocal();
     setInterval(sincronizarBackupLocal, 20000);
     document.addEventListener("visibilitychange", () => {

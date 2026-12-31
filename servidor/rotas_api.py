@@ -21,8 +21,8 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, jsonify, make_response, request
 
-from . import (banco, bitly, carteira, cloudinary_audio, configuracao,
-               contas, jogo, mercadopago)
+from . import (admin, banco, bitly, carteira, cloudinary_audio,
+               configuracao, contas, jogo, mercadopago)
 from .configuracao import (BONUS_DIA_CENTAVOS, BOT_NAMES, COMPRA_MAXIMA_CENTAVOS,
                            COMPRA_MINIMA_CENTAVOS, FICHA_POR_ID,
                            FICHAS_LOJA, MAX_PLAYERS, SESSION_DAYS,
@@ -46,6 +46,12 @@ def _barrar_conta_bloqueada():
                         "/api/conta/restaurar-local",
                         "/api/conta/sair", "/api/saude"):
         return None
+    if request.path.startswith(("/api/estado", "/api/entrar",
+                                 "/api/acao", "/api/iniciar",
+                                 "/api/chat", "/api/live",
+                                 "/api/conta/saldo")) \
+            and admin.jogador_admin_na_mesa()[1]:
+        return None  # jogador próprio do admin, não a conta do aparelho
     bloqueada = contas.conta_bloqueada_atual()
     if bloqueada:
         motivo = str(bloqueada.get("bloqueio_motivo") or "").strip()
@@ -59,6 +65,20 @@ def _barrar_conta_bloqueada():
 
 def _exigir_login():
     """Devolve a conta logada ou None (quem chama responde 401)."""
+    return contas.conta_atual()
+
+
+def _conta_da_mesa(code=None):
+    """Quem está jogando nesta mesa: jogador do admin ou conta.
+
+    Admin sentado com jogador próprio (painel) manda nesta mesa,
+    mesmo se o mesmo aparelho também tem uma conta de jogador
+    logada — entrar pelo painel nunca vira aquela conta.
+    """
+    room = jogo.get_room(code) if code else None
+    _sala, player = admin.jogador_admin_na_mesa(room)
+    if player:
+        return admin.conta_jogador_admin(player)
     return contas.conta_atual()
 
 
@@ -183,6 +203,9 @@ def _minhas_fichas(room, player):
     apostado = player.get("total_bet", 0)
     pendente = player.get("recompra_pendente", 0)
     saldo_carteira = carteira_atual.get("saldo_carteira_centavos", 0)
+    if player.get("admin_jogador"):
+        # Sem conta/carteira: o saldo dele é a pilha na mesa.
+        saldo_carteira = guardado + pilha + apostado + pendente
     preco_minimo = min(f["preco_centavos"] for f in FICHAS_LOJA)
     # Bloqueio sem saldo na mesa: só quando não há saldo na
     # mesa/recompra para a próxima mão e a pessoa não está
@@ -324,9 +347,17 @@ def api_saldo_tempo_real():
     consulta o estado da mão). Devolve o disponível (o do topo, sem
     o apostado no pote) e o total da carteira.
     """
-    conta = _exigir_login()
+    conta = _conta_da_mesa()
     if not conta:
         return _erro("Sessão não encontrada. Entre de novo.", 401)
+    if not conta.get("admin_jogador"):
+        # Tempo real de verdade: relê do banco sem passar pelo
+        # cache de 5s — ajuste do admin aparece na próxima
+        # consulta (2s), mesmo se o cache estiver velho.
+        fresca = banco.get_banco().buscar_conta(
+            conta["usuario"], fresco=True)
+        if fresca:
+            conta = fresca
     total = max(0, int(conta["perfil"].get("saldo", 0) or 0))
     disponivel = total
     with jogo.LOCK:
@@ -1498,6 +1529,9 @@ def _sentar(conta, room):
     for p in room["players"]:
         if p.get("usuario") == conta["usuario"] and not p["is_bot"]:
             return p, None
+    if conta.get("admin_jogador"):
+        return None, ("Entre nesta mesa pelo painel administrador, "
+                      "escolhendo nome, avatar e saldo do seu jogador.")
     if len(room["players"]) >= MAX_PLAYERS \
             or len(jogo.humanos(room)) >= MAX_PLAYERS:
         return None, (f"{room.get('nome', 'Mesa')} lotada "
@@ -1607,10 +1641,11 @@ def api_entrar_sala():
     lotada, mesmo com robôs. Com lugar livre, entra e espera o
     big blind se a mesa já começou.
     """
-    conta = _exigir_login()
+    dados = request.get_json(force=True, silent=True) or {}
+    conta = _conta_da_mesa(dados.get("code"))
     if not conta:
         return _erro("Entre na sua conta para entrar na mesa.", 401)
-    dados = request.get_json(force=True, silent=True) or {}
+
     with jogo.LOCK:
         room = jogo.get_room(dados.get("code"))
         if not room:
@@ -1623,7 +1658,7 @@ def api_entrar_sala():
 
 @api.route("/api/estado")
 def api_estado():
-    conta = _exigir_login()
+    conta = _conta_da_mesa(request.args.get("code"))
     if not conta:
         return _erro("Entre na sua conta para ver a mesa.", 401)
     with jogo.LOCK:
@@ -1641,10 +1676,11 @@ def api_estado():
 
 @api.route("/api/iniciar", methods=["POST"])
 def api_iniciar():
-    conta = _exigir_login()
+    dados = request.get_json(force=True, silent=True) or {}
+    conta = _conta_da_mesa(dados.get("code"))
     if not conta:
         return _erro("Entre na sua conta para jogar.", 401)
-    dados = request.get_json(force=True, silent=True) or {}
+
     with jogo.LOCK:
         room = jogo.get_room(dados.get("code"))
         if not room:
@@ -1676,10 +1712,11 @@ def api_iniciar():
 def api_mesa_modo():
     """Anfitrião escolhe entre mãos: com a casa ou só jogadores.
     Sem casa, os robôs saem da mesa na hora e não voltam."""
-    conta = _exigir_login()
+    dados = request.get_json(force=True, silent=True) or {}
+    conta = _conta_da_mesa(dados.get("code"))
     if not conta:
         return _erro("Entre na sua conta para jogar.", 401)
-    dados = request.get_json(force=True, silent=True) or {}
+
     with jogo.LOCK:
         room = jogo.get_room(dados.get("code"))
         if not room:
@@ -1713,10 +1750,11 @@ def api_mesa_modo():
 
 @api.route("/api/acao", methods=["POST"])
 def api_acao():
-    conta = _exigir_login()
+    dados = request.get_json(force=True, silent=True) or {}
+    conta = _conta_da_mesa(dados.get("code"))
     if not conta:
         return _erro("Entre na sua conta para jogar.", 401)
-    dados = request.get_json(force=True, silent=True) or {}
+
     with jogo.LOCK:
         room = jogo.get_room(dados.get("code"))
         if not room:
@@ -1789,10 +1827,11 @@ def api_mesas():
 
 @api.route("/api/chat", methods=["POST"])
 def api_chat():
-    conta = _exigir_login()
+    dados = request.get_json(force=True, silent=True) or {}
+    conta = _conta_da_mesa(dados.get("code"))
     if not conta:
         return _erro("Entre na sua conta para conversar na mesa.", 401)
-    dados = request.get_json(force=True, silent=True) or {}
+
     texto = str(dados.get("text") or "").strip()[:80]
     if not texto:
         return _erro("Mensagem vazia.", 400)
@@ -1815,7 +1854,7 @@ def api_chat_audio():
     """Mensagem de áudio da mesa: grava no aparelho, sobe pro
     Cloudinary (se configurado) e entra no chat pra tocar.
     Sem Cloudinary: 409 discreto, chat segue só texto."""
-    conta = _exigir_login()
+    conta = _conta_da_mesa(request.form.get("code"))
     if not conta:
         return _erro("Entre na sua conta para conversar na mesa.", 401)
     if not cloudinary_audio.ativo():
@@ -1896,7 +1935,7 @@ def api_live_config():
     """Servidores ICE do Live: STUN público + TURN do ambiente
     (POKER_TURN_URL / POKER_TURN_USUARIO / POKER_TURN_SENHA),
     se o Ferrari configurar um pra atravessar rede fechada."""
-    if not _exigir_login():
+    if not _conta_da_mesa():
         return _erro("Entre na sua conta para usar o Live.", 401)
     servidores = [{"urls": "stun:stun.l.google.com:19302"},
                   {"urls": "stun:stun1.l.google.com:19302"}]
@@ -1916,10 +1955,11 @@ def api_live_config():
 @api.route("/api/live", methods=["POST"])
 def api_live_presenca():
     """Liga/desliga meu Live e renova a presença (heartbeat)."""
-    conta = _exigir_login()
+    dados = request.get_json(force=True, silent=True) or {}
+    conta = _conta_da_mesa(dados.get("code"))
     if not conta:
         return _erro("Entre na sua conta para usar o Live.", 401)
-    dados = request.get_json(force=True, silent=True) or {}
+
     with jogo.LOCK:
         room, player = _live_jogador(
             conta, dados.get("code"), dados.get("player_id"))
@@ -1939,10 +1979,11 @@ def api_live_presenca():
 @api.route("/api/live/sinal", methods=["POST"])
 def api_live_sinal():
     """Manda um sinal WebRTC (offer/answer/ice) pra outro da mesa."""
-    conta = _exigir_login()
+    dados = request.get_json(force=True, silent=True) or {}
+    conta = _conta_da_mesa(dados.get("code"))
     if not conta:
         return _erro("Entre na sua conta para usar o Live.", 401)
-    dados = request.get_json(force=True, silent=True) or {}
+
     tipo = str(dados.get("tipo") or "")
     if tipo not in ("offer", "answer", "ice"):
         return _erro("Sinal inválido.", 400)
@@ -1968,7 +2009,7 @@ def api_live_sinal():
 @api.route("/api/live/sinais")
 def api_live_sinais():
     """Presença Live da mesa + sinais endereçados a mim (consome)."""
-    conta = _exigir_login()
+    conta = _conta_da_mesa(request.args.get("code"))
     if not conta:
         return _erro("Entre na sua conta para usar o Live.", 401)
     with jogo.LOCK:

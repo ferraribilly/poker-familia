@@ -112,6 +112,14 @@ def mesas():
 
 @paginas.route("/mesa/<code>")
 def mesa(code):
+    # Jogador próprio do admin (painel) entra direto na mesa dele,
+    # sem virar a conta de jogador logada no mesmo aparelho.
+    room = admin.jogo.get_room(code)
+    _sala, player = admin.jogador_admin_na_mesa(room)
+    if player:
+        ctx = _contexto("mesa", None, codigo=code.upper())
+        ctx["conta"] = admin.conta_jogador_admin(player)
+        return _privado(render_template("mesa.html", **ctx))
     return _protegida("mesa", codigo=code.upper())
 
 

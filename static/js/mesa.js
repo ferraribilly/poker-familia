@@ -941,9 +941,13 @@ async function atualizar() {
         "Esta mesa foi encerrada. Volte ao início para jogar em outra.";
     } else {
       document.getElementById("erro-mesa").textContent = err.message;
-      agendarAtualizacao();
     }
-  } finally { atualizandoEstado = false; }
+  } finally {
+    atualizandoEstado = false;
+    /* Polling nunca morre: erro de rede/desenho reagenda igual —
+       saldo e cartas continuam em tempo real sem recarregar. */
+    agendarAtualizacao();
+  }
 }
 /* Rua nova na hora: depois de qualquer ação, confere de novo em
    200ms e 550ms (robô fecha a rodada -> flop/turn/river já vêm

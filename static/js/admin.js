@@ -751,14 +751,19 @@ if (document.getElementById("adm-mesa-oval")) {
     $("#adm-mesa-info").textContent =
       `Mão ${mesa.mao_no} · ${mesa.rua} · ${mesa.com_casa ? "Com a casa" : "Só jogadores"}` +
       (mesa.aposta_atual ? ` · aposta atual ${fmtBRL(mesa.aposta_atual)}` : "");
-    /* Mesa ativa com vaga: o admin entra e joga com a própria
-       conta de jogador (mesma sessão do aparelho) direto na mesa.
-       Lotada: botão some — robô não cede lugar. */
+    /* Admin entra com jogador PRÓPRIO (nome/avatar/saldo no card),
+       nunca com a conta de jogador do mesmo aparelho. Vaga livre
+       ou lugar de robô entre mãos; mão rolando cheia, botão some. */
     const btnEntrar = $("#adm-entrar-jogar");
     const vagas = mesa.vagas ?? Math.max(0, (mesa.maximo || 6) - mesa.jogadores.length);
-    btnEntrar.classList.toggle("oculto", vagas <= 0);
-    btnEntrar.href = "/mesa/" + encodeURIComponent(mesa.codigo);
-    btnEntrar.textContent = `▶ Entrar e jogar nesta mesa (${vagas} vaga${vagas === 1 ? "" : "s"})`;
+    const jaSentado = mesa.jogadores.some((j) => j.admin_jogador);
+    btnEntrar.classList.toggle("oculto",
+      !(mesa.pode_entrar_admin ?? vagas > 0) && !jaSentado);
+    btnEntrar.textContent = jaSentado
+      ? "▶ Voltar pra mesa como seu jogador"
+      : vagas > 0
+        ? `▶ Entrar e jogar nesta mesa (${vagas} vaga${vagas === 1 ? "" : "s"})`
+        : "▶ Entrar e jogar (ocupa lugar de um robô)";
     const n = mesa.jogadores.length;
     $("#adm-assentos").innerHTML = mesa.jogadores.map((j, i) => {
       const ang = (i / Math.max(n, 1)) * Math.PI * 2 + Math.PI / 2;
@@ -818,6 +823,84 @@ if (document.getElementById("adm-mesa-oval")) {
   $("#adm-mesas-chips").addEventListener("click", (e) => {
     const chip = e.target.closest("[data-codigo]");
     if (chip) { mesaSel = chip.dataset.codigo; pintarMesa(); }
+  });
+
+  /* Jogador próprio do admin: nome, avatar e saldo escolhidos
+     aqui; senta na vaga (ou no lugar de um robô entre mãos) e
+     abre a mesa já como ele — conta do aparelho não entra. */
+  let avatarAdmJogador = (window.AVATARES || [])[0]?.id || "avatar-01";
+  const modalAdmJogador = $("#adm-jogador-modal");
+  function pintarAvataresAdmJogador() {
+    $("#adm-jogador-avatares").innerHTML = (window.AVATARES || [])
+      .map((av) => `<button type="button" class="adm-jogador-avatar${
+        av.id === avatarAdmJogador ? " selecionado" : ""}"
+        data-avatar="${av.id}" role="radio"
+        aria-checked="${av.id === avatarAdmJogador}"
+        aria-label="${escapar(av.nome)}">
+        <img src="${av.img}" alt="" loading="lazy"></button>`).join("");
+  }
+  $("#adm-jogador-avatares")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-avatar]");
+    if (!btn) return;
+    avatarAdmJogador = btn.dataset.avatar;
+    pintarAvataresAdmJogador();
+  });
+  const fecharAdmJogador = () => {
+    modalAdmJogador.classList.add("oculto");
+    document.body.classList.remove("sem-rolagem");
+  };
+  $("#adm-entrar-jogar")?.addEventListener("click", () => {
+    const mesa = mesasVivas.find((m) => m.codigo === mesaSel)
+      || mesasVivas[0];
+    if (!mesa) return;
+    mesaSel = mesa.codigo;
+    const meu = mesa.jogadores.find((j) => j.admin_jogador);
+    if (meu) {
+      $("#adm-jogador-nome").value = meu.nome;
+      $("#adm-jogador-saldo").value =
+        (meu.pilha / 100).toFixed(2).replace(".", ",");
+      if (meu.avatar) avatarAdmJogador = meu.avatar;
+    }
+    $("#erro-adm-jogador").textContent = "";
+    pintarAvataresAdmJogador();
+    modalAdmJogador.classList.remove("oculto");
+    document.body.classList.add("sem-rolagem");
+    $("#adm-jogador-nome").focus();
+  });
+  $("#btn-adm-jogador-cancelar")?.addEventListener(
+    "click", fecharAdmJogador);
+  modalAdmJogador?.addEventListener("click", (e) => {
+    if (e.target === modalAdmJogador) fecharAdmJogador();
+  });
+  $("#btn-adm-jogador-entrar")?.addEventListener("click", async () => {
+    const erro = $("#erro-adm-jogador");
+    erro.textContent = "";
+    const nome = $("#adm-jogador-nome").value.trim();
+    let limpo = $("#adm-jogador-saldo").value.replace(/[R$\s]/g, "");
+    if (limpo.includes(",")) {
+      limpo = limpo.replace(/\./g, "").replace(",", ".");
+    }
+    const saldo = Math.round(Number(limpo) * 100);
+    if (nome.length < 2) {
+      erro.textContent = "Escreva o nome do seu jogador.";
+      return;
+    }
+    if (!isFinite(saldo) || saldo < 100) {
+      erro.textContent = "Saldo mínimo R$ 1,00. Ex.: 50,00.";
+      return;
+    }
+    const btn = $("#btn-adm-jogador-entrar");
+    btn.disabled = true;
+    try {
+      const dados = await apiAdmin("/api/admin/entrar-mesa", {
+        codigo: mesaSel, nome, avatar: avatarAdmJogador,
+        saldo_centavos: saldo,
+      });
+      location.href = dados.url || ("/mesa/" + mesaSel);
+    } catch (err) {
+      erro.textContent = err.message;
+      btn.disabled = false;
+    }
   });
   $("#adm-chat-form").addEventListener("submit", async (e) => {
     e.preventDefault();

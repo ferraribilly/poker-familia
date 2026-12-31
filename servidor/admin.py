@@ -198,11 +198,89 @@ def auditar(acao, conta_alvo, descricao, antes=None, depois=None,
 
 # ------------------------------------------------------------------ jogadores
 def _mesa_do_jogador(usuario):
+    """Mesa mais recente do jogador — a MESMA que a tela dele lê.
+
+    Antes o admin pegava a primeira mesa da lista e o saldo do
+    jogador lia a mais recente: ajuste caía numa mesa e a tela
+    olhava outra, saldo não mexia em tempo real (31/12/2026).
+    """
+    candidatos = []
     for room in jogo.ROOMS.values():
         for p in room["players"]:
             if not p["is_bot"] and p.get("usuario") == usuario:
-                return room, p
+                candidatos.append((room, p))
+    if not candidatos:
+        return None, None
+    candidatos.sort(key=lambda rp: rp[0].get("created_at", 0),
+                    reverse=True)
+    return candidatos[0]
+
+
+# ------------------------------------------------- jogador próprio do admin
+# Entrar na mesa pelo painel NÃO usa a conta de jogador do mesmo
+# aparelho (ordem 31/12/2026): o admin cria um jogador próprio,
+# escolhendo nome, avatar e saldo, e ocupa uma vaga — ou o lugar
+# de um robô entre mãos, se a mesa estiver cheia de adversários.
+# Esse jogador não é conta cadastrada: não tem carteira, compra,
+# saque nem CPF; a pilha vive só na mesa. Quem prova que o lugar
+# é do admin é a sessão do painel + um token próprio do lugar
+# (cookie poker_admin_jogador, só o hash fica guardado na sala).
+USUARIO_ADMIN_JOGADOR = "__admin_jogador__"
+COOKIE_ADMIN_JOGADOR = "poker_admin_jogador"
+SALDO_ADMIN_JOGADOR_MAX = 100_000_00  # teto de sanidade: R$ 100 mil
+
+
+def jogador_admin_na_mesa(room=None):
+    """(sala, jogador) do admin nesta requisição, ou (None, None).
+
+    Exige sessão do painel válida E o token do lugar: player_id
+    sozinho, conta de jogador do aparelho ou token sem painel
+    não entram no lugar do admin.
+    """
+    if not admin_logado():
+        return None, None
+    token = request.cookies.get(COOKIE_ADMIN_JOGADOR, "")
+    if not token:
+        return None, None
+    salas = [room] if room else list(jogo.ROOMS.values())
+    for sala in salas:
+        if not sala:
+            continue
+        for p in sala["players"]:
+            if p.get("admin_jogador") and hmac.compare_digest(
+                    str(p.get("admin_token_hash") or ""),
+                    contas.hash_token(token)):
+                return sala, p
     return None, None
+
+
+def conta_jogador_admin(player):
+    """Conta sintética do jogador do admin p/ as telas da mesa.
+
+    Mesmo formato da conta de jogador (topo, avatar, saldo), sem
+    tocar no banco: saldo é a pilha na mesa + recompra pendente.
+    """
+    saldo = max(0, int(player.get("chips", 0) or 0)
+                + int(player.get("recompra_pendente", 0) or 0))
+    return {
+        "usuario": USUARIO_ADMIN_JOGADOR,
+        "nome": player.get("name", "Admin"),
+        "admin_jogador": True,
+        "perfil": {
+            "saldo": saldo, "guardado": 0, "xp": 0,
+            "stats": {"maos": 0, "vitorias": 0, "maiorPremio": 0,
+                      "compras": 0},
+            "avatar": configuracao.avatar_valido(player.get("avatar")),
+            "foto": "", "bonus_dia": "", "codigo_afiliado": "",
+            "saques": [],
+        },
+        "carteira": {
+            "saldo_carteira_centavos": saldo,
+            "saldo_carteira_formatado": carteira.fmt_brl(saldo),
+            "saldo_fichas": saldo, "guardado": 0,
+        },
+        "criada_em": None,
+    }
 
 
 def jogador_admin(conta):
@@ -1096,6 +1174,7 @@ def _mesa_ao_vivo(room):
     for i, p in enumerate(room["players"]):
         jogadores.append({
             "nome": p["name"], "is_bot": p["is_bot"],
+            "admin_jogador": bool(p.get("admin_jogador")),
             "usuario": p.get("usuario", ""),
             "avatar": p.get("avatar", ""), "foto": p.get("foto", ""),
             "pilha": p["chips"], "aposta": p["bet"],
@@ -1116,6 +1195,12 @@ def _mesa_ao_vivo(room):
         "mensagem": room["message"], "vencedores": room["winners"],
         "jogadores": jogadores,
         "vagas": max(0, configuracao.MAX_PLAYERS - len(room["players"])),
+        # Admin entra com jogador próprio: vaga livre, ou lugar de
+        # robô entre mãos. Mão rolando e mesa cheia: não entra.
+        "pode_entrar_admin": (
+            len(room["players"]) < configuracao.MAX_PLAYERS
+            or (room["street"] in ("aguardando", "showdown")
+                and any(p["is_bot"] for p in room["players"]))),
         "maximo": configuracao.MAX_PLAYERS,
         "chat": room.get("chat", [])[-30:],
         "eventos": room.get("eventos", [])[:20],
@@ -1166,3 +1251,130 @@ def api_admin_chat():
             "hora": time.time(), "avatar": "", "foto": ""})
         room["chat"] = room["chat"][-30:]
     return jsonify({"ok": True})
+
+
+@admin_api.route("/api/admin/entrar-mesa", methods=["POST"])
+def api_admin_entrar_mesa():
+    """Admin senta na mesa com jogador PRÓPRIO (nome/avatar/saldo).
+
+    Não usa a conta de jogador do mesmo aparelho. Ocupa uma vaga
+    livre; mesa cheia de robôs entre mãos: ocupa o lugar de um
+    robô (o robô sai, a mão seguinte já é com o admin no lugar).
+    Mão em andamento com mesa cheia: espera a mão terminar.
+    Já sentado nesta mesa: volta pro mesmo lugar (nome/avatar
+    atualizam; a pilha que está na mesa fica como está).
+    Corpo: {codigo, nome, avatar, saldo_centavos}
+    """
+    if not _exigir_admin():
+        return _erro("Entre no painel administrador.", 401)
+    dados = request.get_json(force=True, silent=True) or {}
+    nome = str(dados.get("nome") or "").strip()[:24]
+    if len(nome) < 2:
+        return _erro("Escreva o nome do seu jogador (mínimo 2 letras).",
+                     400)
+    avatar = configuracao.avatar_valido(dados.get("avatar"))
+    saldo = dados.get("saldo_centavos")
+    if isinstance(saldo, bool) or not isinstance(saldo, (int, float)) \
+            or int(saldo) != saldo:
+        return _erro("Digite o saldo do seu jogador, por exemplo 50,00.",
+                     400)
+    saldo = int(saldo)
+    if saldo < jogo.BIG_BLIND:
+        return _erro(
+            f"Saldo mínimo para sentar é "
+            f"{carteira.fmt_brl(jogo.BIG_BLIND)} (o big blind).", 400)
+    if saldo > SALDO_ADMIN_JOGADOR_MAX:
+        return _erro(
+            f"Saldo máximo do jogador do admin é "
+            f"{carteira.fmt_brl(SALDO_ADMIN_JOGADOR_MAX)}.", 400)
+    with jogo.LOCK:
+        room = jogo.get_room(str(dados.get("codigo") or ""))
+        if not room:
+            return _erro("Mesa não encontrada.", 404)
+        _sala, player = jogador_admin_na_mesa(room)
+        if player is None:
+            # Um jogador do admin por vez: sai das outras mesas
+            # entre mãos; no meio de uma mão, termina aquela antes.
+            for outra in list(jogo.ROOMS.values()):
+                if outra is room:
+                    continue
+                antigo = next((p for p in outra["players"]
+                               if p.get("admin_jogador")), None)
+                if not antigo:
+                    continue
+                if outra["street"] not in ("aguardando", "showdown"):
+                    return _erro(
+                        f"Seu jogador já está numa mão na "
+                        f"{outra.get('nome', 'outra mesa')}. Termine "
+                        "aquela mão antes de sentar em outra.", 409)
+                dealer_id = (outra["players"][outra["dealer"]]["id"]
+                             if 0 <= outra["dealer"]
+                             < len(outra["players"]) else None)
+                outra["players"].remove(antigo)
+                if dealer_id:
+                    outra["dealer"] = next(
+                        (i for i, p in enumerate(outra["players"])
+                         if p["id"] == dealer_id), -1)
+                if outra["host_id"] == antigo["id"]:
+                    humanos = jogo.humanos(outra)
+                    if humanos:
+                        outra["host_id"] = humanos[0]["id"]
+            if len(room["players"]) >= configuracao.MAX_PLAYERS:
+                entre_maos = room["street"] in ("aguardando",
+                                                 "showdown")
+                robos = [p for p in room["players"] if p["is_bot"]]
+                if not entre_maos or not robos:
+                    return _erro(
+                        "Mesa cheia agora. Entre mãos você ocupa o "
+                        "lugar de um robô; no meio da mão, espera "
+                        "ela terminar.", 409)
+                # Ocupa o lugar do robô: sai o de menor pilha.
+                robo = min(robos, key=lambda p: p["chips"])
+                dealer_id = (room["players"][room["dealer"]]["id"]
+                             if 0 <= room["dealer"]
+                             < len(room["players"]) else None)
+                room["players"].remove(robo)
+                if dealer_id:
+                    room["dealer"] = next(
+                        (i for i, p in enumerate(room["players"])
+                         if p["id"] == dealer_id), -1)
+                jogo.log(room, f"{robo['name']} cedeu o lugar para "
+                               f"{nome}.")
+            player = jogo.make_player(
+                nome, chips=saldo, usuario=USUARIO_ADMIN_JOGADOR,
+                avatar=avatar)
+            player["admin_jogador"] = True
+            player["esperando_blind"] = room["hand_no"] > 0
+            room["players"].append(player)
+            jogo.log(room, f"{nome} entrou na "
+                           f"{room.get('nome', 'mesa')}.")
+            if player["esperando_blind"]:
+                room["message"] = (f"{nome} entrou e espera a vez "
+                                   "do big blind para jogar.")
+        else:
+            player["name"] = nome
+            player["avatar"] = avatar
+        token = secrets.token_urlsafe(32)
+        player["admin_token_hash"] = contas.hash_token(token)
+        jogo.tocar_atividade(room)
+        resp = make_response(jsonify({
+            "ok": True, "codigo": room["code"],
+            "player_id": player["id"],
+            "nome": player["name"], "avatar": player["avatar"],
+            "saldo_centavos": player["chips"]
+            + player.get("recompra_pendente", 0),
+            "url": "/mesa/" + room["code"],
+            "mensagem": f"{player['name']} sentado na "
+                        f"{room.get('nome', 'mesa')} com "
+                        f"{carteira.fmt_brl(player['chips'])}.",
+        }))
+        resp.set_cookie(COOKIE_ADMIN_JOGADOR, token,
+                        max_age=SESSAO_ADMIN_HORAS * 3600,
+                        httponly=True, samesite="Lax",
+                        secure=_cookie_seguro(), path="/")
+        auditar("admin_entrar_mesa", None,
+                f"Admin sentou como {player['name']} na "
+                f"{room.get('nome', 'mesa')} ({room['code']}) com "
+                f"{carteira.fmt_brl(player['chips'])} de saldo.",
+                None, player["chips"])
+        return resp

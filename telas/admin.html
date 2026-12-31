@@ -5,7 +5,7 @@
    saldo/carteira e busca no topo. Jogadores, configuração e
    auditoria continuam aqui, cada função num lugar só. #}
 {% block titulo %}Painel administrador — Poker{% endblock %}
-{% block css_extra %}<link rel="stylesheet" href="/static/css/admin.css?v=20261231-admin-entrar-mesa">{% endblock %}
+{% block css_extra %}<link rel="stylesheet" href="/static/css/admin.css?v=20261231-admin-jogador-proprio">{% endblock %}
 {% block conteudo %}
 <div class="adm-shell">
   <header class="adm-topbar">
@@ -63,7 +63,7 @@
         </div>
         <div class="adm-live-rodape">
           <span id="adm-mesa-info"></span>
-          <a id="adm-entrar-jogar" class="adm-btn-entrar-jogar oculto" href="#">▶ Entrar e jogar nesta mesa</a>
+          <button id="adm-entrar-jogar" class="adm-btn-entrar-jogar oculto" type="button">▶ Entrar e jogar nesta mesa</button>
           <button class="btn-modo-tela" type="button" data-modo-tela aria-pressed="false">Versão para Computador</button>
         </div>
       </section>
@@ -127,6 +127,31 @@
   </button>
 </div>
 
+<div id="adm-jogador-modal" class="instalar-modal oculto" role="dialog"
+     aria-modal="true" aria-labelledby="adm-jogador-titulo">
+  <div class="instalar-card adm-jogador-card">
+    <h2 id="adm-jogador-titulo">Seu jogador nesta mesa</h2>
+    <p class="texto">Jogador próprio do administrador, sem usar a
+      conta de jogador deste aparelho. Escolha nome, avatar e saldo.</p>
+    <label>Nome do jogador
+      <input id="adm-jogador-nome" maxlength="24" autocomplete="off"
+             placeholder="Ex.: Ferrari">
+    </label>
+    <label>Saldo (R$)
+      <input id="adm-jogador-saldo" inputmode="decimal" autocomplete="off"
+             placeholder="Ex.: 50,00">
+    </label>
+    <p class="texto adm-jogador-avatar-rotulo">Avatar</p>
+    <div id="adm-jogador-avatares" class="adm-jogador-avatares"
+         role="radiogroup" aria-label="Avatares"></div>
+    <p id="erro-adm-jogador" class="erro" role="alert"></p>
+    <div class="botoes-duplos">
+      <button id="btn-adm-jogador-cancelar" class="btn-grande azul" type="button">Cancelar</button>
+      <button id="btn-adm-jogador-entrar" class="btn-grande dourado" type="button">Sentar e jogar</button>
+    </div>
+  </div>
+</div>
+
 <div id="admin-confirmar" class="instalar-modal oculto" role="dialog"
      aria-modal="true" aria-labelledby="admin-confirmar-titulo">
   <div class="instalar-card admin-confirmar-card">
@@ -148,4 +173,4 @@
   </div>
 </div>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/admin.js?v=20261231-admin-entrar-mesa"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/admin.js?v=20261231-admin-jogador-proprio"></script>{% endblock %}

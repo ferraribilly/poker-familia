@@ -1002,7 +1002,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v104-adversarios-mesmo-saldo-admin-entrar" in sw.data
+      sw.status_code == 200 and b"poker-v105-saldo-tempo-real-admin-jogador" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1159,7 +1159,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v104-adversarios-mesmo-saldo-admin-entrar" in sw.get_data(as_text=True))
+      and "poker-v105-saldo-tempo-real-admin-jogador" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2893,7 +2893,7 @@ check("admin celular sem corte: centro/tabela contidos, AO VIVO/Todas inteiros",
       and ".adm-live-selo{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-abas{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-tabela-wrap{max-width:100%;min-width:0}" in _admin_css
-      and "admin.css?v=20261231-admin-entrar-mesa" in
+      and "admin.css?v=20261231-admin-jogador-proprio" in
       pathlib.Path("telas/admin.html").read_text(encoding="utf-8"))
 
 # computador por padrão + mesa inativa para de consultar/encerrar
@@ -3268,8 +3268,8 @@ _db_cache = banco.get_banco()
 _idas_antes = _db_cache._cache_stats["idas_ao_banco"]
 for _ in range(20):
     _cache_cli.get("/api/conta/saldo")
-check("cache: polling de saldo não volta ao banco toda vez",
-      _db_cache._cache_stats["idas_ao_banco"] - _idas_antes <= 2)
+check("cache: saldo relê fresco (tempo real), sessão segue no cache",
+      20 <= _db_cache._cache_stats["idas_ao_banco"] - _idas_antes <= 25)
 _conta_cache = _db_cache.buscar_conta("cache@familia.com")
 _conta_cache["perfil"]["saldo"] = 7777
 _db_cache.salvar_conta(_conta_cache)
@@ -3406,11 +3406,77 @@ jogo.ROOMS.pop(_room_adv["code"], None)
 # admin: mesa ativa com vaga tem botão entrar e jogar
 _admin_js_adv = open("static/js/admin.js", encoding="utf-8").read()
 _admin_html_adv = open("telas/admin.html", encoding="utf-8").read()
-check("admin mesas ativas: botão entrar e jogar só com vaga",
+check("admin mesas ativas: botão entrar e jogar com jogador próprio",
       'id="adm-entrar-jogar"' in _admin_html_adv
       and "Entrar e jogar nesta mesa" in _admin_js_adv
-      and '"/mesa/" + encodeURIComponent(mesa.codigo)' in _admin_js_adv
-      and "vagas <= 0" in _admin_js_adv)
+      and "/api/admin/entrar-mesa" in _admin_js_adv
+      and "pode_entrar_admin" in _admin_js_adv)
+
+# saldo tempo real + jogador próprio do admin (31/12/2026)
+# Mesmo aparelho: conta Magnata logada E painel admin aberto.
+_cli_adm = app.test_client()
+_cli_adm.post("/api/conta/registrar", json={
+    "nome": "Magnata Tempo", "usuario": "magnata-tempo@familia.com",
+    "senha": "segredo123", "avatar": "avatar-01"})
+_d_mesa = _cli_adm.post("/api/jogar", json={
+    "com_casa": True,
+    "adversarios": ["Zé do All-In", "Maria do Pote", "Tio Beto",
+                    "Ana Flush", "Carlos Blefe"]}).get_json()
+_codigo_adm = _d_mesa["code"]
+check("admin jogador: mesa cheia de adversários montada",
+      len(_d_mesa["state"]["players"]) == 6)
+_cli_adm.post("/api/admin/entrar", json={"senha": SENHA_ADMIN_FIXA})
+_cli_adm.post("/api/admin/ajustar", json={
+    "usuario": "magnata-tempo@familia.com", "campo": "saldo",
+    "operacao": "adicionar", "valor": 4000})
+check("saldo tempo real: ajuste do admin entra na consulta seguinte",
+      _cli_adm.get("/api/conta/saldo").get_json()["saldo_centavos"] == 5000
+      and _cli_adm.get(
+          f"/api/estado?code={_codigo_adm}"
+          f"&player_id={_d_mesa['player_id']}").get_json()["saldo_topo"]
+      == 5000)
+_comum_tempo = open("static/js/comum.js", encoding="utf-8").read()
+_mesa_tempo = open("static/js/mesa.js", encoding="utf-8").read()
+check("saldo tempo real: consulta com timeout e polling que não morre",
+      "AbortController" in _comum_tempo
+      and 'cache: "no-store"' in _comum_tempo
+      and "agendarAtualizacao();" in _mesa_tempo)
+_r_adm = _cli_adm.post("/api/admin/entrar-mesa", json={
+    "codigo": _codigo_adm, "nome": "Ferrari Admin",
+    "avatar": "avatar-07", "saldo_centavos": 7500})
+_pid_adm = _r_adm.get_json()["player_id"]
+check("admin jogador próprio: senta ocupando lugar de robô, saldo escolhido",
+      _r_adm.status_code == 200
+      and _r_adm.get_json()["saldo_centavos"] == 7500)
+_e_adm = _cli_adm.get(
+    f"/api/estado?code={_codigo_adm}&player_id={_pid_adm}").get_json()
+_meu_adm = [p for p in _e_adm["players"] if p["mine"]]
+check("admin jogador próprio: lugar é dele, não da conta do aparelho",
+      len(_meu_adm) == 1 and _meu_adm[0]["name"] == "Ferrari Admin"
+      and _meu_adm[0]["avatar"] == "avatar-07"
+      and _meu_adm[0]["chips"] == 7500
+      and len(_e_adm["players"]) == 6
+      and _e_adm["saldo_topo"] == 7500)
+check("admin jogador próprio: página da mesa abre como ele",
+      _cli_adm.get(f"/mesa/{_codigo_adm}").status_code == 200)
+_so_conta = app.test_client()
+_so_conta.post("/api/conta/entrar", json={
+    "usuario": "magnata-tempo@familia.com", "senha": "segredo123"})
+check("admin jogador próprio: conta sozinha não vê nem age por ele",
+      _so_conta.get(
+          f"/api/estado?code={_codigo_adm}&player_id={_pid_adm}"
+      ).status_code == 403
+      and _so_conta.post("/api/admin/entrar-mesa", json={
+          "codigo": _codigo_adm, "nome": "Invasor",
+          "avatar": "avatar-01", "saldo_centavos": 1000}
+      ).status_code == 401)
+check("admin jogador próprio: não vira conta cadastrada",
+      all(c["usuario"] != "__admin_jogador__"
+          for c in banco.get_banco().listar_contas()))
+check("admin jogador próprio: chat na mesa como ele",
+      _cli_adm.post("/api/chat", json={
+          "code": _codigo_adm, "player_id": _pid_adm,
+          "text": "cheguei"}).status_code == 200)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 
