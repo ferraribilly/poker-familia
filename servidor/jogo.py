@@ -43,7 +43,8 @@ def brl(centavos):
 # Pausa entre flop/turn/river quando ninguém mais pode apostar
 # (all-in igualado): as cartas abrem UMA rua por vez na tela de
 # todos, nunca as 5 de uma vez direto no showdown (31/12/2026).
-ABERTURA_SEGUNDOS = 1.4
+ABERTURA_SEGUNDOS = 1.0
+PAUSA_RUA_SEGUNDOS = 1.1  # cartas abrem, pausa, só depois a vez
 
 LOCK = threading.Lock()   # uma trava só: mesas são acessadas por várias pessoas
 ROOMS = {}                # código da sala -> sala (memória; foto salva
@@ -270,6 +271,7 @@ def log(room, text, player=None, tipo="sistema"):
     tocar_atividade(room)
     room["log"] = ([text] + room["log"])[:30]
     evento = {"hora": time.time(), "tipo": tipo, "texto": text,
+              "mao_no": room.get("hand_no", 0),
               "nome": player["name"] if player else "Mesa",
               "avatar": player.get("avatar", "") if player else "",
               "foto": player.get("foto", "") if player else ""}
@@ -569,6 +571,25 @@ def _pedir_continuar(room):
         and not p.get("admin_jogador") and p.get("participou")]
 
 
+def _devolver_sem_cobertura(room):
+    """Devolve na hora a parte da aposta que ninguém cobriu.
+
+    Vídeo 31/12/2026: all-in de R$ 44 contra all-in de R$ 15 fazia
+    o pote saltar p/ R$ 59 — os R$ 29 sem cobertura não estão em
+    disputa e voltam pra pilha de quem apostou, pote fica R$ 30.
+    Só chamar com a rodada fechada (ninguém mais precisa agir)."""
+    vivos = [p for p in room["players"] if not p["folded"] and p["cards"]]
+    for p in vivos:
+        outros = [q["total_bet"] for q in vivos if q is not p]
+        excesso = p["total_bet"] - (max(outros) if outros else 0)
+        if excesso > 0:
+            p["chips"] += excesso
+            p["total_bet"] -= excesso
+            p["bet"] = max(0, p["bet"] - excesso)
+            log(room, f"{p['name']}: {brl(excesso)} sem cobertura "
+                      "voltaram pra pilha dele.", p, "sistema")
+
+
 def award_single(room, winner):
     amount = pot(room)
     winner["chips"] += amount
@@ -844,19 +865,50 @@ def next_street(room):
         # igualar): abre o resto EM ETAPAS, rua por rua
         _agendar_abertura(room)
         return
+    # Ordem visual (31/12/2026): as cartas da rua aparecem
+    # PRIMEIRO, pausa p/ todo mundo ver, só depois a vez do
+    # próximo jogador — ninguém joga antes de ver o flop/turn/river.
     n = len(room["players"])
     for step in range(1, n + 1):
         cand = (room["dealer"] + step) % n
         if can_act(room["players"][cand]):
-            set_turn(room, cand)
+            room["vez_pendente"] = cand
             break
-    schedule_bot(room)
+    if PAUSA_RUA_SEGUNDOS <= 0:
+        set_turn(room, room.get("vez_pendente", -1))
+        room["vez_pendente"] = -1
+        schedule_bot(room)
+        return
+    set_turn(room, -1)
+    room["pausa_rua_ate"] = time.time() + PAUSA_RUA_SEGUNDOS
+    room["bot_due"] = 0
+    room["message"] += " Veja as cartas da mesa…"
+
+
+def processar_pausa_rua(room):
+    """Venceu a pausa da rua: agora sim entra a vez de jogar."""
+    if not room.get("pausa_rua_ate"):
+        return
+    if time.time() < float(room["pausa_rua_ate"]):
+        return
+    room["pausa_rua_ate"] = 0
+    cand = room.get("vez_pendente", -1)
+    room["vez_pendente"] = -1
+    if 0 <= cand < len(room["players"]) and can_act(room["players"][cand]):
+        set_turn(room, cand)
+        room["message"] = (f"{_NOMES_RUA.get(room['street'], 'Cartas')} "
+                           f"na mesa. Pote: {brl(pot(room))}. "
+                           f"Vez de {room['players'][cand]['name']}.")
+        schedule_bot(room)
+    else:
+        advance(room)
 
 def advance(room):
     if room.get("abrindo"):
         return
     alive = active_players(room)
     if len(alive) == 1:
+        _devolver_sem_cobertura(room)
         award_single(room, alive[0])
         return
     n = len(room["players"])
@@ -866,6 +918,7 @@ def advance(room):
             set_turn(room, cand)
             schedule_bot(room)
             return
+    _devolver_sem_cobertura(room)
     next_street(room)
 
 
@@ -899,6 +952,9 @@ def _registrar_aumento(room, player, increment):
 def apply_action(room, player, action, amount=0):
     """Aplica a ação de quem está na vez. Retorna erro (str) ou None."""
     idx = room["players"].index(player)
+    processar_pausa_rua(room)
+    if room.get("pausa_rua_ate"):
+        return "Veja as cartas da mesa primeiro."
     if room.get("abrindo"):
         return "All-in! As cartas da mesa estão abrindo."
     if room["street"] in ("aguardando", "showdown"):
@@ -1383,6 +1439,7 @@ def bot_act(room):
         apply_action(room, bot, "fold")
 
 def process_bot(room):
+    processar_pausa_rua(room)
     processar_abertura(room)
     if room.get("abrindo") or room["street"] in ("aguardando", "showdown"):
         room["bot_due"] = 0
@@ -1448,6 +1505,7 @@ def public_state(room, viewer_id, viewer_usuario=None):
         "players": players,
         "community": room["community"], "pot": pot(room), "street": room["street"],
         "abrindo": abrindo_now,
+        "pausa_rua": bool(room.get("pausa_rua_ate")),
         "current_bet": room["current_bet"], "min_raise_to": (
             room["current_bet"] + room["min_raise"] if room["current_bet"] else BIG_BLIND),
         "pode_aumentar": bool(me) and not me.get("agiu_desde_aumento_completo"),
