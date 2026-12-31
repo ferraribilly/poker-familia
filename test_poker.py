@@ -1002,7 +1002,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v109-loading-botoes" in sw.data
+      sw.status_code == 200 and b"poker-v111-pix-tela-cheia-audio-chat" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1167,7 +1167,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v109-loading-botoes" in sw.get_data(as_text=True))
+      and "poker-v111-pix-tela-cheia-audio-chat" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2773,18 +2773,20 @@ _mesa_js = open("static/js/mesa.js", encoding="utf-8").read()
 check("Pull-to-refresh fora de TODAS as telas, rolagem preservada",
       "html,body{overscroll-behavior-y:none}" in _css
       and "html:has(#mesa-wrap),body:has(#mesa-wrap)" not in _css)
-check("Áudio ao lado do Live: gravar fora do chat e botãozinho pra ouvir",
+check("Áudio dentro das mensagens/chat, Live sem botão de áudio do lado",
       'class="mesa-acoes-flutuantes"' in _mesa_html
-      and _mesa_html.index('id="btn-chat-audio"')
-          < _mesa_html.index('id="btn-live-flutuante"')
-      and _mesa_html.index('id="btn-chat-audio"')
-          < _mesa_html.index('id="painel-chat"')
+      and _mesa_html.index('id="painel-chat"')
+          < _mesa_html.index('id="btn-chat-audio"')
+      and _mesa_html.index('id="chat-texto"')
+          < _mesa_html.index('id="btn-chat-audio"')
+      and "audio-flutuante" not in _mesa_html
       and "MediaRecorder" in _mesa_js
       and "/api/chat/audio" in _mesa_js
       and "chat-audio-ouvir" in _mesa_js
       and "data-audio-url" in _mesa_js
       and ".mesa-acoes-flutuantes" in _css
-      and ".audio-flutuante" in _css)
+      and ".chat-audio-btn" in _css
+      and ".audio-flutuante" not in _css)
 
 check("Áudio igual WhatsApp: segurar grava, soltar envia, máx. 10s",
       "AUDIO_MAX_MS = 10000" in _mesa_js
@@ -2796,7 +2798,7 @@ check("Áudio igual WhatsApp: segurar grava, soltar envia, máx. 10s",
       and "touch-action:none" in _css)
 
 _live_js = open("static/js/live.js", encoding="utf-8").read()
-check("Live arrastável; áudio FIXO nunca move, timer sem pegar toque",
+check("Live arrastável; áudio no chat nunca move, timer no chat",
       "poker-live-posicao" in _live_js and "suprimirCliqueLive" in _live_js
       and "arrastouLive" in _live_js
       and 'localStorage.removeItem("poker-audio-posicao")' in _mesa_js
@@ -2804,11 +2806,10 @@ check("Live arrastável; áudio FIXO nunca move, timer sem pegar toque",
       and "mostrarTimerAudio" in _mesa_js and "0:10" in _mesa_js
       and "Fixo sempre: mover o dedo não move o botão nem cancela" in _mesa_js
       and ".live-flutuante.posicionado" in _css
-      and ".audio-flutuante.posicionado" not in _css
-      and ".audio-flutuante.arrastando" not in _css
-      and ".audio-flutuante:active{transform:none}" in _css
-      and "pointer-events:none" in _css.split(
-          ".audio-status-flutuante{")[1].split("}")[0])
+      and ".chat-audio-btn.posicionado" not in _css
+      and ".chat-audio-btn.arrastando" not in _css
+      and ".chat-audio-btn:active{transform:none}" in _css
+      and ".audio-status-flutuante" not in _css)
 
 check("Minhas cartas na frente do centro/pote em todas as ruas",
       "#assentos .assento.eu{z-index:10}" in _css
