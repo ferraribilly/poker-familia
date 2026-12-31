@@ -1188,7 +1188,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v119-card-resultado-proprio" in sw.data
+      sw.status_code == 200 and b"poker-v120-blinds-botoes-showdown" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1367,7 +1367,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v119-card-resultado-proprio" in sw.get_data(as_text=True))
+      and "poker-v120-blinds-botoes-showdown" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -3789,6 +3789,27 @@ check("overlay é o card do meu resultado, sem perdeu duplicado depois",
       "resultado-perdeu" in _mesa_js and "Você perdeu esta mão" in _mesa_js
       and "perdeu-${codigo}" not in _mesa_js
       and "ev.mao_no === estado.hand_no" in _mesa_js)
+
+# Google/vídeo 31/12/2026: blinds diferentes, mensagem/botões certos
+# na opção do big blind e cartas do vencedor no showdown.
+room = nova_mesa([1500, 4400]); room["com_casa"] = False
+jogo.start_hand(room)
+_sb, _bb = room["players"][0], room["players"][1]
+check("blinds heads-up diferentes: SB R$ 0,50 e BB R$ 1,00",
+      _sb["bet"] == 50 and _bb["bet"] == 100
+      and jogo.public_state(room, _sb["id"])["to_call"] == 50)
+jogo.apply_action(room, _sb, "call")
+_st_bb = jogo.public_state(room, _bb["id"])
+check("opção do BB: igualados R$ 1,00, nada a igualar, vez do BB",
+      _sb["bet"] == _bb["bet"] == 100 and _st_bb["to_call"] == 0
+      and _st_bb["current_bet"] == 100 and _st_bb["my_turn"])
+check("mensagem do BB não diz 'ninguém apostou'; rodada zerada é Apostar",
+      "Você é o big blind" in _mesa_js and "souBigBlind" in _mesa_js
+      and "Apostas igualadas nesta rodada" in _mesa_js
+      and "complete" in _mesa_js and "Apostar ${fmtBRL(raiseCentavos())}" in _mesa_js)
+check("showdown mostra as cartas do vencedor no overlay",
+      "vencedor-cartas" in _mesa_js
+      and 'p.cards.filter((c) => c !== "back").map(cartaHtml)' in _mesa_js)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 
