@@ -25,6 +25,7 @@ let minhasCartasAmpliadas = false;
 let cartasAdversarioAmpliadasId = null; // id do adversário ampliado
 let vencedorOverlayChave = null; // mão já celebrada (uma vez por mão)
 let vencedorOverlayTimer = null;
+let vencedorOverlayFechadoChave = null; // perdeu só depois do vencedor
 let atualizandoEstado = false;
 let mesaFechada = false;       // sala acabou: para de consultar na hora
 let timerEstado = null;        // polling adaptativo (ver agendarAtualizacao)
@@ -225,11 +226,14 @@ function abrirCartasAdversario(mini, nome) {
    Uma vez por mão — polling do showdown não repete. */
 function fecharVencedorOverlay() {
   clearTimeout(vencedorOverlayTimer);
+  if (vencedorOverlayChave) vencedorOverlayFechadoChave = vencedorOverlayChave;
   vencedorOverlayTimer = null;
   const tinhaOverlay = document.getElementById("vencedor-overlay");
   tinhaOverlay?.remove();
   // Convidado precisa responder continuar/sair: leva a tela até
   // o card, sem ele ter que procurar os botões embaixo.
+  // Ordem: primeiro o vencedor, só depois o card "perdeu"
+  if (tinhaOverlay && estadoAtual) desenharMinhasFichas(estadoAtual);
   const card = document.getElementById("card-continuar");
   if (tinhaOverlay && card && !card.classList.contains("oculto")) {
     card.scrollIntoView({ behavior: comportamentoDaRolagem(),
@@ -541,7 +545,11 @@ function desenharMinhasFichas(estado) {
           : `Empate nesta mão: investiu ${fmtBRL(f.investido_mao)} e levou ${fmtBRL(f.ganhou_mao)}. Saldo na mesa agora: ${fmtBRL(f.pilha)}.`;
       // Perdeu a mão: card flutuante bem visível, uma vez por mão
       // (se ficou sem saldo, quem aparece é o card de bloqueio).
-      if (r < 0 && !f.bloqueado_sem_fichas) {
+      const chaveVencedor = `${codigo}-${estado.hand_no}-`
+        + estado.players.filter((p) => p.won > 0)
+          .map((p) => `${p.id}:${p.won}`).join(",");
+      if (r < 0 && !f.bloqueado_sem_fichas
+          && vencedorOverlayFechadoChave === chaveVencedor) {
         alertaFlutuante({
           chave: `perdeu-${codigo}-${estado.hand_no}`,
           titulo: f.pilha > 0 ? "Você perdeu esta mão" : "Você perdeu tudo",
@@ -941,9 +949,14 @@ function desenhar(estado) {
   }
   // Histórico em terminal colorido: foto do jogador, hora e ação colorida.
   const terminal = document.getElementById("log");
-  const eventos = estado.eventos && estado.eventos.length
+  // Histórico só da mão atual, em ordem (começo -> fim): evento
+  // de mão antiga (ex.: "Mão #4" na mão #7) não mistura mais.
+  const todosEventos = estado.eventos && estado.eventos.length
     ? estado.eventos
     : (estado.log || []).map((texto) => ({ texto, tipo: "sistema", nome: "Mesa" }));
+  const daMao = todosEventos.filter((ev) =>
+    !ev.mao_no || ev.mao_no === estado.hand_no);
+  const eventos = [...(daMao.length ? daMao : todosEventos)].reverse();
   definirHtmlComRolagem(terminal, eventos.map((ev) => `
     <div class="terminal-linha tipo-${escapar(ev.tipo || "sistema")}">
       <span class="terminal-avatar">${avatarHtml({ nome: ev.nome, avatar: ev.avatar, foto: ev.foto })}</span>
