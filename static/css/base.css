@@ -2466,7 +2466,7 @@ html.modo-computador .mesa-acoes-flutuantes{bottom:94px;right:24px}
     right:8px;bottom:calc(130px + env(safe-area-inset-bottom))}
   html:not(.modo-computador) body:has(#mesa-wrap) .live-flutuante{
     height:40px;padding:0 12px;font-size:.85rem}
-  html:not(.modo-computador) body:has(#mesa-wrap) .audio-flutuante,
+  html:not(.modo-computador) 
   html:not(.modo-computador) body:has(#mesa-wrap) .live-mudo-flutuante{
     width:40px;height:40px}}
 .assento .avatar{position:relative}
@@ -2519,24 +2519,17 @@ html.modo-computador .mesa-acoes-flutuantes{bottom:94px;right:24px}
    overscroll-behavior-y:none só mata o gesto de recarregar e o
    encadeamento no topo/fundo, não a rolagem da página. */
 html,body{overscroll-behavior-y:none}
-.audio-flutuante{width:46px;height:46px;flex:none;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+.chat-audio-btn{width:46px;height:46px;flex:none;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
   border:2px solid #f2c14e;cursor:pointer;display:grid;place-items:center;
   background:linear-gradient(160deg,#1b2742,#0a1020);color:#fff;
   box-shadow:0 14px 34px #000c,0 0 22px #f2c14e55}
-.audio-flutuante .icone{width:22px;height:22px;pointer-events:none}
-/* Fixo (29/12/2026): sem transform nenhum, o botão não se mexe. */
-.audio-flutuante:active{transform:none}
-.audio-flutuante.gravando{background:#e74c3c;color:#fff;animation:chat-audio-pulso 1s infinite}
-.audio-flutuante.cancelando{background:#555;animation:none}
-.audio-status-flutuante{position:fixed;right:16px;z-index:86;pointer-events:none;max-width:min(320px,calc(100vw - 24px));
-  bottom:calc(208px + env(safe-area-inset-bottom));padding:8px 12px;
-  border-radius:14px;background:#0a1020e8;border:1px solid #f2c14e88;color:#fff;
-  box-shadow:0 14px 34px #000c}
-html.modo-computador .audio-status-flutuante{bottom:148px;right:24px}
-@media(max-width:760px){
-  html:not(.modo-computador) body:has(#mesa-wrap) .audio-status-flutuante{
-    right:8px;bottom:calc(178px + env(safe-area-inset-bottom))}}
-@keyframes chat-audio-pulso{50%{box-shadow:0 14px 34px #000c,0 0 0 8px #e74c3c55}}
+.chat-audio-btn .icone{width:22px;height:22px;pointer-events:none}
+/* Áudio dentro do chat (31/12/2026): segurar grava, soltar envia. */
+.chat-form .chat-audio-btn{align-self:center}
+.chat-audio-btn:active{transform:none}
+.chat-audio-btn.gravando{background:#e74c3c;color:#fff;animation:chat-audio-pulso 1s infinite}
+.chat-audio-btn.cancelando{background:#555;animation:none}
+html.modo-computador @keyframes chat-audio-pulso{50%{box-shadow:0 14px 34px #000c,0 0 0 8px #e74c3c55}}
 .chat-audio-status{margin:0;padding:0 12px 8px;font-size:.82rem;opacity:.85;min-height:0}
 .chat-audio-status:empty{display:none}
 .chat-audio-player{display:block;width:min(230px,100%);height:38px;margin:4px 0}
@@ -2799,20 +2792,26 @@ html.modo-computador .som-flutuante{bottom:94px;left:24px}
 .checkout-botoes #modal-erro{grid-column:1/-1;order:2}
 .checkout-botoes #mp-expiracao{grid-column:1/-1;order:1;margin:0;text-align:center;font-weight:800}
 
-/* Pix gerado: QR no centro da tela, recebedor acima do QR. */
+/* Pix gerado: TELA CHEIA, QR no centro com a logo no centro do
+   QR e o botão Copiar logo abaixo do QR, visível sem procurar. */
+#modal-compra:has(.checkout-caixa.pix-gerado){padding:0}
+.checkout-caixa.pix-gerado{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0}
 .checkout-caixa.pix-gerado .checkout-resumo,
 .checkout-caixa.pix-gerado .checkout-secao{display:none}
-.checkout-caixa.pix-gerado #mp-pix{padding:16px 20px 4px;gap:10px}
+.checkout-caixa.pix-gerado #mp-pix{padding:14px 20px 4px;gap:12px}
+.mp-pix-qr-caixa{position:relative;display:grid;place-items:center;justify-self:center}
+.mp-pix-qr-logo{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:17%;height:auto;background:#fff;border-radius:22%;padding:4px;box-sizing:border-box;pointer-events:none}
 .mp-pix-recebedor{display:grid;gap:2px;justify-items:center;text-align:center}
 .mp-pix-recebedor.oculto{display:none}
 .mp-pix-recebedor small{color:#37e0ff;font-weight:900;letter-spacing:.1em;font-size:.68rem;text-transform:uppercase}
 .mp-pix-recebedor strong{font-size:1.25rem;color:#fff}
 .mp-pix-recebedor span{opacity:.8;font-size:.9rem}
-#mp-pix-qr{width:min(238px,68vw);height:auto;background:#fff;border-radius:16px;padding:10px;box-sizing:border-box}
-#mp-pix-copiar{width:100%;min-height:56px}
+#mp-pix-qr{width:min(300px,76vw,44dvh);height:auto;background:#fff;border-radius:16px;padding:10px;box-sizing:border-box}
+#mp-pix-copiar{width:min(340px,100%);min-height:58px;font-size:1.05rem;font-weight:900}
 #mp-pix textarea{border-radius:12px;border:1px solid #ffffff33;background:#050b16;color:#fff;padding:12px;font-size:.92rem}
 #mp-pix-status:empty{display:none}
 .checkout-caixa.pix-gerado #mp-pix-status{display:none}
+.checkout-caixa.pix-gerado .mp-pix-copia-campo{display:none}
 #mp-pix-copia{height:52px;resize:none}
 
 /* Approved: só sucesso 👍, som curto, saldo atualizado e o
