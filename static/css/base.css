@@ -2999,6 +2999,9 @@ html,body{height:auto;min-height:0;max-height:none}
 #vencedor-overlay .vencedor-valor{font-weight:900;font-size:1.65rem;
   color:#f2c14e;text-shadow:0 2px 14px #f2c14e66}
 #vencedor-overlay .vencedor-mao{font-weight:800;color:#ffffffd9}
+#vencedor-overlay .vencedor-cartas{display:flex;gap:6px;justify-content:center}
+#vencedor-overlay .vencedor-cartas .carta{width:min(54px,14vw);
+  aspect-ratio:5/7;height:auto}
 #vencedor-overlay .vencedor-pote{font-weight:800;color:#8fd3ff;
   font-size:.86rem}
 #vencedor-overlay .vencedor-explicacao{margin:2px 0;color:#ffffffeb;
