@@ -260,11 +260,14 @@ for _ in range(300):
     if room["current_bet"] > atual["bet"]:
         # aumento abaixo do mínimo tem de ser recusado pela API
         minimo = room["current_bet"] + room["min_raise"]
-        recusado = cliente.post("/api/acao", json={
-            "code": code, "player_id": atual["id"],
-            "action": "raise", "amount": minimo - 50})
-        check("aumento abaixo do mínimo recusado",
-              recusado.status_code == 400 and "mínim" in recusado.get_json()["error"])
+        # abaixo do mínimo só é recusado se não for all-in curto
+        if minimo - 50 - atual["bet"] < atual["chips"]:
+            recusado = cliente.post("/api/acao", json={
+                "code": code, "player_id": atual["id"],
+                "action": "raise", "amount": minimo - 50})
+            check("aumento abaixo do mínimo recusado",
+                  recusado.status_code == 400
+                  and "mínim" in recusado.get_json()["error"])
         acao = "call"
     else:
         acao = "check"
@@ -558,6 +561,47 @@ _rnd_robo.seed(3)
 jogo.bot_act(room)
 check("robô aposta por valor com trinca",
       room["players"][0]["bet"] >= jogo.BIG_BLIND)
+
+# robôs difíceis: range pré-flop, fold fraco, all-in só premium
+def _mesa_robo(cartas, aposta, pilha=50000):
+    room = nova_mesa([pilha, pilha, pilha])
+    for p in room["players"]:
+        p["is_bot"] = True
+        p["folded"] = False
+        p["cards"] = ["back", "back"]
+    room["players"][0]["cards"] = cartas
+    room["street"] = "preflop"
+    room["community"] = []
+    room["current_bet"] = aposta
+    room["min_raise"] = max(jogo.BIG_BLIND, aposta - jogo.BIG_BLIND)
+    room["turn"] = 0
+    room["dealer"] = 2
+    return room
+
+room = _mesa_robo(["7s", "2d"], 300)
+jogo.bot_act(room)
+check("robô desiste de 72o contra aumento pré-flop",
+      room["players"][0]["folded"])
+room = _mesa_robo(["8s", "7s"], 3000)
+jogo.bot_act(room)
+check("robô não paga all-in grande com especulativa",
+      room["players"][0]["folded"])
+room = _mesa_robo(["As", "Ah"], 3000)
+jogo.bot_act(room)
+check("robô paga all-in grande com AA",
+      not room["players"][0]["folded"]
+      and room["players"][0]["bet"] >= 3000)
+room = _mesa_robo(["Ks", "Kd"], 100)
+_rnd_robo.seed(5)
+jogo.bot_act(room)
+check("robô abre/aumenta com KK em vez de só igualar",
+      room["players"][0]["bet"] > 200)
+check("equidade contra range forte cai (sem ver cartas)",
+      jogo.bot_strength(_mesa_robo(["9s", "9h"], 0),
+                        _mesa_robo(["9s", "9h"], 0)["players"][0],
+                        forca_range=1.5)
+      < jogo.bot_strength(_mesa_robo(["9s", "9h"], 0),
+                          _mesa_robo(["9s", "9h"], 0)["players"][0]))
 
 # conservação de saldo numa mão inteira com ações variadas
 import random as _random
@@ -934,7 +978,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v101-blindagem-pentest" in sw.data
+      sw.status_code == 200 and b"poker-v102-robos-dificeis" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1091,7 +1135,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v101-blindagem-pentest" in sw.get_data(as_text=True))
+      and "poker-v102-robos-dificeis" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]

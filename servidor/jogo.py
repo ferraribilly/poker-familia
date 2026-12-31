@@ -826,11 +826,43 @@ def _score7(cards):
     return (0, *sorted(values, reverse=True)[:5])
 
 
-def bot_strength(room, bot):
+def _chen(cartas):
+    """Força pré-flop (fórmula de Chen, ~0 a 20): par alto, cartas
+    altas, suited e conectadas valem mais. Só as cartas do robô."""
+    valores = sorted((RANK_VALUE[c[0]] for c in cartas), reverse=True)
+    alto, baixo = valores
+    base = {14: 10, 13: 8, 12: 7, 11: 6}.get(alto, alto / 2)
+    if alto == baixo:
+        return max(5.0, base * 2)
+    pontos = base
+    if cartas[0][1] == cartas[1][1]:
+        pontos += 2
+    gap = alto - baixo - 1
+    pontos -= {0: 0, 1: 1, 2: 2, 3: 4}.get(gap, 5)
+    if gap <= 1 and alto < 12:
+        pontos += 1
+    return pontos
+
+
+def _forca_amostra(mao, comunidade):
+    """Força 0..1 de uma mão SORTEADA (range do adversário) na rua
+    atual: pré-flop pelo Chen; pós-flop pela categoria já feita."""
+    if not comunidade:
+        return max(0.0, min(1.0, _chen(mao) / 18))
+    categoria = _score7(mao + comunidade)[0]
+    # par feito já vale; dois pares+ é range forte de verdade
+    return min(1.0, 0.18 + categoria * 0.16)
+
+
+def bot_strength(room, bot, forca_range=0.0):
     """Equidade estimada da mão do robô (0 a 1) por simulação Monte
     Carlo: sorteia cartas DESCONHECIDAS para os adversários ainda na
     mão e completa a mesa. Usa SÓ as cartas do robô e as comunitárias
     — nunca as cartas dos outros jogadores (nem as que eles têm).
+    Com forca_range > 0, as mãos sorteadas dos adversários são
+    ponderadas pela força: quem apostou/aumentou forte tende a ter
+    mão melhor que aleatória, então a equidade cai como deve cair
+    contra um range forte (sem ver carta de ninguém).
     Semente fixa derivada das próprias cartas: mesma situação, mesma
     força (a variação de decisão entra depois, no bot_act)."""
     comunidade = list(room["community"])
@@ -840,29 +872,36 @@ def bot_strength(room, bot):
     conhecidas = set(bot["cards"]) | set(comunidade)
     baralho = [r + s for r in RANKS for s in SUITS if r + s not in conhecidas]
     faltam_mesa = 5 - len(comunidade)
-    iteracoes = {0: 90, 3: 120, 4: 150, 5: 170}.get(len(comunidade), 120)
+    iteracoes = {0: 110, 3: 150, 4: 180, 5: 220}.get(len(comunidade), 150)
     rng = random.Random(
         "|".join(sorted(bot["cards"])) + "#" + ",".join(comunidade)
         + f"#{adversarios}")
     pontos = 0.0
+    pesos = 0.0
     for _ in range(iteracoes):
         sorteio = rng.sample(baralho, faltam_mesa + 2 * adversarios)
         mesa = comunidade + sorteio[:faltam_mesa]
         meu = _score7(bot["cards"] + mesa)
         melhor_outro = None
         empatados = 0
+        peso = 1.0
         for i in range(adversarios):
             mao = sorteio[faltam_mesa + 2 * i: faltam_mesa + 2 * i + 2]
+            if forca_range:
+                # range forte pesa mais; range fraco quase some
+                peso *= 0.12 + 3.5 * _forca_amostra(mao, comunidade) ** (
+                    1.0 + forca_range)
             score = _score7(mao + mesa)
             if melhor_outro is None or score > melhor_outro:
                 melhor_outro, empatados = score, 1
             elif score == melhor_outro:
                 empatados += 1
         if meu > melhor_outro:
-            pontos += 1.0
+            pontos += peso
         elif meu == melhor_outro:
-            pontos += 1.0 / (empatados + 1)
-    return pontos / iteracoes
+            pontos += peso / (empatados + 1)
+        pesos += peso
+    return pontos / pesos if pesos else 0.0
 
 
 def _perfil_robo(bot):
@@ -871,31 +910,40 @@ def _perfil_robo(bot):
     semente = sum(ord(c) * (i + 7) for i, c in enumerate(bot["name"]))
     rng = random.Random(semente)
     return {
-        "agressao": rng.uniform(0.85, 1.2),    # frequência/tamanho aposta
-        "solto": rng.uniform(-0.03, 0.04),     # folga no limiar de pagar
-        "blefe": rng.uniform(0.04, 0.11),      # blefe ocasional
+        "agressao": rng.uniform(0.95, 1.3),    # frequência/tamanho aposta
+        "solto": rng.uniform(-0.02, 0.02),     # folga no limiar de pagar
+        "blefe": rng.uniform(0.03, 0.08),      # blefe ocasional controlado
     }
 
 
 def _posicao_robo(room, bot):
-    """0 = falando cedo (ruim), 1 = último a falar (bom). Conta só
-    quem ainda está na mão atrás dele — informação pública da mesa."""
+    """0 = falando cedo (ruim), 1 = botão/último a falar (bom).
+    Posição de verdade em relação ao dealer, só com informação
+    pública da mesa (lugares e quem ainda está na mão)."""
     jogadores = room["players"]
-    idx = jogadores.index(bot)
-    atras = 0
-    total = 0
-    for passo in range(1, len(jogadores)):
-        p = jogadores[(idx + passo) % len(jogadores)]
-        if not p["folded"] and p["cards"]:
-            total += 1
-            atras += 1
-    if total == 0:
+    vivos = [p for p in jogadores if not p["folded"] and p["cards"]]
+    if len(vivos) <= 1:
         return 1.0
-    # quantos já falaram nesta rua antes dele aproxima a posição
-    falaram = sum(1 for p in jogadores
-                  if p is not bot and not p["folded"] and p["cards"]
-                  and p["acted"])
-    return min(1.0, falaram / max(1, total))
+    idx = jogadores.index(bot)
+    dealer = room.get("dealer", -1)
+    if len(vivos) == 2:
+        # heads-up: dealer é botão (bom pré-flop, fala primeiro pós)
+        no_botao = idx == dealer
+        if not room["community"]:
+            return 1.0 if no_botao else 0.35
+        return 0.3 if no_botao else 1.0
+    # distância do dealer no sentido do jogo: SB=1, BB=2, UTG=3...
+    # botão (distância 0) é a melhor; cutoff logo antes dele
+    distancia = (idx - dealer) % len(jogadores)
+    ordem = sorted(
+        ((jogadores.index(p) - dealer) % len(jogadores), p) for p in vivos)
+    posicoes = [p for _, p in ordem]
+    # reordena começando do small blind p/ o botão fechar a lista
+    if posicoes and jogadores.index(posicoes[0]) == dealer:
+        posicoes = posicoes[1:] + posicoes[:1]
+    if bot not in posicoes:
+        return 0.5
+    return posicoes.index(bot) / max(1, len(posicoes) - 1)
 
 
 def _tem_draw(room, bot):
@@ -918,14 +966,22 @@ def _tem_draw(room, bot):
 
 
 def bot_act(room):
-    """Decisão do robô: equidade da mão (Monte Carlo sem ver carta de
-    ninguém) x pot odds, posição, tamanho da aposta enfrentada,
-    aposta por valor, semi-blefe com draw e blefe ocasional."""
+    """Decisão do robô difícil de ganhar (sem ver carta de ninguém):
+
+    - Pré-flop por range (Chen) e posição: abre/aumenta com mão boa,
+      isola limper, 3-bet com premium, desiste de mão fraca e de
+      especulativa contra aumento grande. All-in só paga com premium
+      ou preço muito bom — nunca com mão média.
+    - Pós-flop: equidade Monte Carlo contra o RANGE de quem apostou
+      (mão sorteada forte pesa mais), pot odds com margem conforme
+      tamanho/rua/adversários, valor com mão forte (quase sempre,
+      tamanho maior), proteção em mesa molhada, semi-blefe com draw
+      e blefe raro controlado heads-up/em posição.
+    """
     bot = room["players"][room["turn"]]
     perfil = _perfil_robo(bot)
     to_call = room["current_bet"] - bot["bet"]
     pote = pot(room)
-    equidade = bot_strength(room, bot)
     posicao = _posicao_robo(room, bot)
     adversarios = max(1, sum(
         1 for p in room["players"]
@@ -934,78 +990,181 @@ def bot_act(room):
               if room["current_bet"] else BIG_BLIND)
     pilha_total = bot["bet"] + bot["chips"]
     pode_aumentar = not bot.get("agiu_desde_aumento_completo")
-    # pilha efetiva: não adianta aumentar além do que os outros têm
     maior_pilha_outro = max(
         (p["bet"] + p["chips"] for p in room["players"]
          if p is not bot and not p["folded"] and p["cards"]),
         default=pilha_total)
+    # pilha efetiva: não adianta aumentar além do que os outros têm
     teto = min(pilha_total, max(minimo, maior_pilha_outro))
+    efetiva = min(pilha_total, maior_pilha_outro)
+    preflop = not room["community"]
+    chen = _chen(bot["cards"]) if preflop else 0.0
 
     def apostar(fracao_pote):
-        """Aposta/aumento dimensionado pelo pote (valor ou blefe)."""
+        """Aposta/aumento dimensionado pelo pote (valor ou blefe).
+        Se o tamanho compromete a pilha efetiva, vai all-in de uma
+        vez em vez de deixar troco atrás."""
         alvo = room["current_bet"] + max(
             room["min_raise"], int((pote + to_call) * fracao_pote))
         alvo = min(teto, max(minimo, alvo))
         if alvo <= room["current_bet"]:
             return False
+        if alvo >= efetiva * 0.72 and efetiva > room["current_bet"]:
+            alvo = teto
         return apply_action(room, bot, "raise", alvo) is None
 
+    def aumentar_para(alvo):
+        alvo = min(teto, max(minimo, int(alvo)))
+        if alvo <= room["current_bet"]:
+            return False
+        return apply_action(room, bot, "raise", alvo) is None
+
+    # ---------------------------------------------------------- pré-flop
+    if preflop:
+        aposta_bb = room["current_bet"] / BIG_BLIND
+        limpers = sum(1 for p in room["players"]
+                      if p is not bot and not p["folded"] and p["cards"]
+                      and p["bet"] == BIG_BLIND)
+        # faixas: premium QQ+/AK, forte JJ-99/AQ/AJs/KQs,
+        # média pares baixos/ broadway, especulativa suited/conector
+        premium = chen >= 11
+        forte = chen >= 8.5
+        media = chen >= 6.5
+        especulativa = chen >= 5
+        if to_call <= 0:
+            # BB sem aumento: isola limper com mão boa, senão check
+            if (forte or (media and posicao > 0.4)) and pode_aumentar:
+                if aumentar_para(BIG_BLIND * (3 + limpers)):
+                    return
+            apply_action(room, bot, "check")
+            return
+        if aposta_bb <= 1.01:
+            # ninguém aumentou: abre por posição, isola limper
+            abre = premium or forte \
+                or (media and posicao >= 0.45) \
+                or (especulativa and posicao >= 0.8 and adversarios <= 3)
+            if abre and pode_aumentar \
+                    and random.random() < 0.92:
+                tamanho = BIG_BLIND * random.uniform(2.5, 3.2) \
+                    + limpers * BIG_BLIND
+                if aumentar_para(tamanho):
+                    return
+            # limp só barato, em posição e com mão que joga pós-flop;
+            # mão fraca desiste até do limp (nada de pagar p/ ver flop)
+            if (media or (especulativa and posicao >= 0.55)) \
+                    and to_call <= BIG_BLIND:
+                apply_action(room, bot, "call")
+            elif to_call < BIG_BLIND and especulativa:
+                apply_action(room, bot, "call")   # SB completando barato
+            else:
+                apply_action(room, bot, "fold")
+            return
+        # enfrentando aumento pré-flop
+        pot_odds = to_call / max(1, pote + to_call)
+        if to_call >= bot["chips"] or aposta_bb >= 12:
+            # all-in / aumento gigante: só premium paga; forte só com
+            # preço excelente (pote já grande) — mão média nunca
+            ja_pagaram = sum(1 for p in room["players"]
+                             if p is not bot and not p["folded"]
+                             and p["bet"] >= room["current_bet"])
+            # já pagaram o all-in: range dos outros aperta junto
+            pagar = premium or (ja_pagaram == 0 and chen >= 10
+                                and pot_odds < 0.38) \
+                or (ja_pagaram == 0 and forte and pot_odds < 0.32)
+            apply_action(room, bot, "allin" if pagar and to_call >= bot["chips"]
+                         else "call" if pagar else "fold")
+            return
+        if premium and pode_aumentar:
+            # 3-bet/4-bet forte; contra pilha curta efetiva, shova
+            if efetiva <= room["current_bet"] * 4:
+                apply_action(room, bot, "allin")
+                return
+            if aumentar_para(room["current_bet"] * random.uniform(2.8, 3.4)):
+                return
+        if forte and pode_aumentar and aposta_bb <= 4 \
+                and random.random() < 0.55 * perfil["agressao"]:
+            if aumentar_para(room["current_bet"] * random.uniform(2.6, 3.2)):
+                return
+        # pagar aumento: forte sempre até ~6BB; média só aumento
+        # pequeno em posição; especulativa só barata e multiway
+        if forte and aposta_bb <= 7:
+            apply_action(room, bot, "call")
+        elif media and aposta_bb <= 3.2 and (posicao >= 0.45
+                                             or bot["bet"] >= BIG_BLIND):
+            apply_action(room, bot, "call")   # defesa de blind incluída
+        elif especulativa and aposta_bb <= 2.2 and posicao >= 0.7 \
+                and adversarios >= 3:
+            apply_action(room, bot, "call")
+        else:
+            apply_action(room, bot, "fold")
+        return
+
+    # ---------------------------------------------------------- pós-flop
+    equidade = bot_strength(room, bot)
+    categoria = _score7(bot["cards"] + room["community"])[0]
+    draw = _tem_draw(room, bot)
     if to_call <= 0:
-        # sem aposta p/ igualar: valor com mão boa, semi-blefe com
-        # draw, blefe ocasional em posição contra poucos adversários
-        limiar_valor = 0.58 - 0.10 * posicao - perfil["solto"]
+        # valor: limiar cai heads-up/em posição, sobe multiway.
+        # Mão forte aposta quase sempre (disfarçar é raro).
+        limiar_valor = 0.50 + 0.035 * (adversarios - 1) \
+            - 0.06 * posicao - perfil["solto"]
         if equidade > limiar_valor and pode_aumentar \
-                and random.random() < 0.72 * perfil["agressao"]:
-            if apostar(random.uniform(0.45, 0.7)):
+                and random.random() < 0.88 * perfil["agressao"]:
+            fracao = random.uniform(0.55, 0.8) if equidade < 0.8 \
+                else random.uniform(0.7, 1.05)
+            if apostar(fracao):
                 return
-        elif pode_aumentar and _tem_draw(room, bot) \
-                and equidade > 0.30 \
-                and random.random() < 0.45 * perfil["agressao"]:
-            if apostar(random.uniform(0.55, 0.75)):
+        elif pode_aumentar and draw and equidade > 0.30 \
+                and adversarios <= 3 \
+                and random.random() < 0.5 * perfil["agressao"]:
+            if apostar(random.uniform(0.55, 0.8)):   # semi-blefe
                 return
-        elif pode_aumentar and adversarios <= 2 and posicao > 0.5 \
+        elif pode_aumentar and adversarios == 1 and posicao > 0.5 \
+                and categoria == 0 and equidade < 0.35 \
                 and random.random() < perfil["blefe"]:
-            if apostar(random.uniform(0.55, 0.7)):
+            if apostar(random.uniform(0.6, 0.8)):    # blefe controlado
                 return
         apply_action(room, bot, "check")
         return
 
-    # enfrentando aposta: pot odds manda. Quem apostou forte tem mão
-    # melhor que aleatória — desconto na equidade conforme o tamanho.
+    # enfrentando aposta: equidade contra o range do agressor
     pot_odds = to_call / max(1, pote + to_call)
     razao = to_call / max(1, pote)
-    desconto_range = 0.92 if razao < 0.4 else 0.85 if razao < 0.9 else 0.76
-    if not room["community"] and room["current_bet"] >= 3 * BIG_BLIND:
-        desconto_range *= 0.9     # aumento pré-flop = range forte
-    equidade_ajustada = equidade * desconto_range
-    # odds implícitas: ruas futuras pagam um pouco mais que o pote
-    fator_implicito = {0: 0.78, 3: 0.88, 4: 0.95, 5: 1.0}.get(
-        len(room["community"]), 0.95)
-    necessario = pot_odds * fator_implicito \
-        - 0.03 * posicao - perfil["solto"]
+    intensidade = 0.7 if razao < 0.4 else 1.1 if razao < 0.75 \
+        else 1.5 if razao < 1.2 else 1.9
+    if len(room["community"]) == 5:
+        intensidade += 0.3       # aposta no river é range mais forte
+    equidade_range = bot_strength(room, bot, forca_range=intensidade)
+    # margem: ruas futuras ajudam um pouco; river/multiway exigem mais
+    margem = {3: -0.02, 4: 0.0, 5: 0.035}.get(len(room["community"]), 0.0)
+    margem += 0.015 * (adversarios - 1) - 0.02 * posicao - perfil["solto"]
+    necessario = pot_odds + margem
 
     if to_call >= bot["chips"]:
-        # all-in p/ igualar: só com equidade acima do preço + margem
-        pagar = equidade_ajustada > pot_odds + 0.04
+        # all-in p/ igualar: só com equidade contra range acima do
+        # preço + margem de segurança — mão média desiste
+        pagar = equidade_range > pot_odds + 0.07 + 0.02 * (adversarios - 1)
         apply_action(room, bot, "allin" if pagar else "fold")
         return
 
-    # mão muito forte: aumenta por valor (às vezes só paga p/ disfarçar)
-    if equidade_ajustada > max(0.68, necessario + 0.38) and pode_aumentar \
-            and random.random() < 0.68 * perfil["agressao"]:
-        if apostar(random.uniform(0.6, 0.95)):
+    # mão forte: aumenta por valor/proteção quase sempre
+    if pode_aumentar and (equidade_range > 0.66
+                          or (categoria >= 2 and equidade > 0.62)) \
+            and random.random() < 0.82 * perfil["agressao"]:
+        if apostar(random.uniform(0.65, 1.0)):
             return
-    # draw forte: semi-blefe ocasional em vez de só pagar
-    if pode_aumentar and _tem_draw(room, bot) and equidade > 0.32 \
-            and adversarios <= 3 \
-            and random.random() < 0.3 * perfil["agressao"]:
+    # draw forte: semi-blefe em vez de só pagar (nunca multiway grande)
+    if pode_aumentar and draw and equidade > 0.32 and adversarios <= 2 \
+            and razao < 0.9 \
+            and random.random() < 0.38 * perfil["agressao"]:
         if apostar(random.uniform(0.8, 1.1)):
             return
-    if equidade_ajustada >= necessario:
+    if equidade_range >= necessario:
         apply_action(room, bot, "call")
-    elif equidade_ajustada >= necessario - 0.05 \
-            and random.random() < 0.35:
-        apply_action(room, bot, "call")   # defesa ocasional, sem virar calling station
+    elif equidade_range >= necessario - 0.03 and adversarios == 1 \
+            and len(room["community"]) < 5 \
+            and random.random() < 0.25:
+        apply_action(room, bot, "call")   # defesa rara, sem calling station
     else:
         apply_action(room, bot, "fold")
 
