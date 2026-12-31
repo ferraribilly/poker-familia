@@ -181,12 +181,20 @@ document.addEventListener("DOMContentLoaded", () => {
     pintarMeuAvatar();
     toast(dados.mensagem || `Bônus do dia: +${dados.bonus_formatado} na carteira!`);
   }));
+  const mostrarVoltarMesa = (mesa) => {
+    if (!mesa?.code) return;
+    const btn = document.getElementById("btn-voltar-mesa");
+    btn.href = "/mesa/" + mesa.code;
+    btn.classList.remove("oculto");
+    guardarMesa(mesa);
+  };
   try {
-    const mesa = JSON.parse(localStorage.getItem("poker-mesa") || "null");
-    if (mesa?.code) {
-      const btn = document.getElementById("btn-voltar-mesa");
-      btn.href = "/mesa/" + mesa.code;
-      btn.classList.remove("oculto");
-    }
-  } catch { /* sem mesa anterior */ }
+    mostrarVoltarMesa(JSON.parse(
+      localStorage.getItem("poker-mesa") || "null"));
+  } catch { /* sem mesa anterior no aparelho */ }
+  /* Depois de deploy a mesa volta do Mongo no servidor: mesmo sem
+     nada guardado no aparelho, o botão de voltar aparece. */
+  api("/api/conta/eu").then((dados) => {
+    if (dados.mesa_atual) mostrarVoltarMesa(dados.mesa_atual);
+  }).catch(() => {});
 });

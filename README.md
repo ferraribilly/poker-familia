@@ -142,10 +142,12 @@ só da variável de ambiente `POKER_SENHA_ADMIN`),
 **`auditoria_admin`** (cada ajuste do painel, com data e hora) e
 **`salas_poker`** (foto de cada mesa/sala: código, jogadores, pilhas
 e mão em andamento — salva a cada mudança e restaurada na subida,
-para deploy/reinício não apagar as salas; sem `MONGO_URI`, o
-equivalente fica no JSON local).
-Sem `MONGO_URI`, a demonstração local guarda o equivalente em
-`data/contas.json`, na chave `carteira_poker`, com aviso na tela.
+para deploy/reinício não apagar as salas).
+**Em produção (Render) o Mongo é obrigatório:** sem `MONGO_URI`
+o servidor mostra erro claro e não joga em JSON efêmero — era o
+JSON apagado a cada deploy que fazia a mesa sumir depois do push.
+Sem `MONGO_URI` fora de produção, a demonstração local guarda o
+equivalente em `data/contas.json`, com aviso na tela.
 
 **Cache de sessão/conta/carteira:** ficam na memória do servidor por
 5 segundos, para o polling da mesa (450ms) + saldo (2s) não martelar
@@ -241,9 +243,10 @@ registrado na auditoria do painel, com data e hora brasileiras.
 **MongoDB local:** instale o MongoDB e use
 `MONGO_URI=mongodb://localhost:27017`.
 
-Se a `MONGO_URI` estiver definida mas o MongoDB não responder, o sistema
-cai para o modo demonstração e avisa em `/api/saude` (campo
-`erro_mongo`) em vez de esconder o problema.
+Se a `MONGO_URI` estiver definida mas o MongoDB não responder, o
+sistema falha fechado com erro claro (nunca cai para demonstração
+em produção) e tenta restaurar as mesas de novo na próxima
+requisição.
 
 **Subir online:** publique atrás de HTTPS (necessário para instalar o
 PWA e para o cookie de sessão seguro), por exemplo:
@@ -313,8 +316,9 @@ funções têm comentários — feito para um parente conseguir mexer um dia.
 
 ## Limitações honestas
 
-- As mesas vivem na memória do servidor: se ele reiniciar, as salas em
-  andamento somem (contas, saldo e foto ficam salvos no MongoDB).
+- As mesas são salvas no MongoDB a cada mudança e restauradas na
+  subida: deploy/reinício volta com código, jogadores, pilhas e a
+  mão do ponto em que estava (com `MONGO_URI` configurada).
 - O saldo da conta é atualizado no fim de cada mão; sair no meio de uma
   mão pode deixar o saldo como estava no início dela.
 - A foto de perfil fica embutida na conta (imagem pequena, ~256×256);

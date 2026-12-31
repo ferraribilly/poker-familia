@@ -23,7 +23,7 @@ import hashlib
 import json
 import time
 
-from flask import request
+from flask import jsonify, request
 
 from . import banco, jogo
 
@@ -51,9 +51,10 @@ def salvar_todas():
     """Salva no banco as salas que mudaram e apaga as que acabaram.
 
     Chamado depois de cada /api/...; sala igual à última foto não
-    gera escrita (polling de estado não martela o Mongo). Falha de
-    banco não derruba o jogo: a foto fica pendente e tenta de novo
-    na próxima chamada.
+    gera escrita (polling de estado não martela o Mongo). Devolve
+    True se salvou; se o banco falhar, devolve False e quem chama
+    responde erro em vez de fingir que a mesa está salva — a foto
+    fica pendente e a próxima chamada tenta de novo.
     """
     try:
         db = banco.get_banco()
@@ -70,8 +71,10 @@ def salvar_todas():
             for code in [c for c in _hashes if c not in atuais]:
                 db.apagar_sala(code)
                 _hashes.pop(code, None)
-    except Exception as exc:  # banco fora do ar: jogo segue em memória
+        return True
+    except Exception as exc:  # banco fora: erro visível, nunca silêncio
         print("[Poker] Não consegui salvar as salas:", exc)
+        return False
 
 
 def _normalizar(sala):
@@ -122,18 +125,20 @@ def restaurar(forcar=False):
 
     Roda uma vez por processo; forcar=True é p/ teste simular o
     reinício. Sala que já está viva em memória não é sobrescrita.
-    Devolve quantas salas voltaram.
+    Devolve quantas salas voltaram. Se o Mongo estiver fora na
+    subida, NÃO marca como restaurado: a próxima requisição tenta
+    de novo, em vez de a mesa sumir até o próximo deploy.
     """
     global _restaurado
     if _restaurado and not forcar:
         return 0
-    _restaurado = True
     voltaram = 0
     try:
         salvas = banco.get_banco().listar_salas()
     except Exception as exc:
         print("[Poker] Não consegui restaurar as salas:", exc)
         return 0
+    _restaurado = True
     with jogo.LOCK:
         for doc in salvas:
             sala = _normalizar(doc)
@@ -160,6 +165,14 @@ def registrar(app):
     """Restaura na subida e salva depois de cada chamada /api/..."""
     restaurar()
 
+    @app.before_request
+    def _restaurar_se_faltou():
+        # Mongo fora na subida do deploy: tenta restaurar de novo
+        # na primeira requisição de verdade (asset estático não).
+        if not _restaurado and not request.path.startswith(
+                ("/static/", "/sw.js", "/manifest")):
+            restaurar()
+
     @app.after_request
     def _salvar_salas_depois(resposta):
         # Leitura pura (saldo/mesas/admin ao vivo) não salva nem
@@ -169,5 +182,13 @@ def registrar(app):
         if request.path.startswith("/api/") and (
                 request.method != "GET"
                 or request.path == "/api/estado"):
-            salvar_todas()
+            if not salvar_todas() and resposta.status_code < 400:
+                # Não finge sucesso: sem salvar no Mongo, um deploy
+                # agora apagaria a mesa/mão. O cliente mostra o
+                # erro e o polling tenta salvar de novo.
+                return jsonify({
+                    "error": "Não consegui salvar a mesa no banco "
+                             "(MongoDB). Confira a conexão e tente "
+                             "de novo — sem salvar, o deploy apaga "
+                             "a mesa."}), 503
         return resposta

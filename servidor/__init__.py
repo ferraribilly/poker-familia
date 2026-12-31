@@ -235,7 +235,7 @@ def criar_app():
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops,
                                 x_host=0, x_port=0, x_prefix=0)
 
-    from . import salas_salvas
+    from . import banco, salas_salvas
     from .admin import admin_api
     from .rotas_api import api
     from .rotas_paginas import paginas
@@ -245,6 +245,20 @@ def criar_app():
     # Salas/mesas salvas no banco voltam na subida e são salvas a
     # cada mudança: deploy/reinício não apaga mais as salas.
     salas_salvas.registrar(app)
+
+    @app.errorhandler(banco.ErroBancoIndisponivel)
+    def banco_indisponivel(exc):
+        # Produção sem Mongo (ou Mongo fora): erro claro na tela,
+        # nunca jogo em JSON efêmero que o deploy apaga.
+        if request.path.startswith("/api/"):
+            return jsonify({"error": str(exc)}), 503
+        return (
+            "<!doctype html><html lang=\"pt-BR\"><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,"
+            "initial-scale=1\"><title>Poker — banco indisponível</title>"
+            "<body style=\"font-family:system-ui;background:#07111f;"
+            "color:#fff;padding:24px\"><h1>Poker</h1>"
+            f"<p>{exc}</p></body></html>"), 503
 
     @app.before_request
     def protecao_csrf_e_login():

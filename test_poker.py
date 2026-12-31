@@ -1002,7 +1002,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v111-pix-tela-cheia-audio-chat" in sw.data
+      sw.status_code == 200 and b"poker-v112-mongo-obrigatorio-mesa" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1167,7 +1167,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v111-pix-tela-cheia-audio-chat" in sw.get_data(as_text=True))
+      and "poker-v112-mongo-obrigatorio-mesa" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -3494,6 +3494,36 @@ check("admin jogador próprio: chat na mesa como ele",
       _cli_adm.post("/api/chat", json={
           "code": _codigo_adm, "player_id": _pid_adm,
           "text": "cheguei"}).status_code == 200)
+
+# deploy/push não apaga mesa: Mongo obrigatório em produção,
+# contra a casa volta pra mesma mesa e admin vai pra mesa do jogo
+os.environ["RENDER"] = "true"
+banco.reiniciar_banco()
+try:
+    banco.get_banco()
+    _mongo_obrigatorio = False
+except banco.ErroBancoIndisponivel as _exc:
+    _mongo_obrigatorio = "MONGO_URI" in str(_exc)
+finally:
+    os.environ.pop("RENDER", None)
+    banco.reiniciar_banco()
+check("produção sem MONGO_URI falha fechado, sem JSON efêmero",
+      _mongo_obrigatorio and banco.get_banco().modo == "demonstracao")
+_so_conta.post("/api/iniciar", json={
+    "code": _codigo_adm, "player_id": _d_mesa["player_id"]})
+_mao_antes = jogo.ROOMS[_codigo_adm]["hand_no"]
+_volta_casa = _so_conta.post("/api/jogar", json={
+    "com_casa": True, "adversarios": ["Zé do All-In"]}).get_json()
+check("contra a casa: atualizar/push volta pra mesma mesa e mão",
+      _volta_casa["code"] == _codigo_adm
+      and jogo.ROOMS[_codigo_adm]["hand_no"] == _mao_antes
+      and _so_conta.get("/api/conta/eu").get_json()["mesa_atual"]["code"]
+      == _codigo_adm)
+check("admin entra e vai pra mesa do jogo, não joga pelo painel",
+      'location.assign(dados.url || ("/mesa/" + mesaSel))'
+      in _admin_js_adv
+      and 'location.assign("/mesa/" + mesa.codigo)' in _admin_js_adv
+      and "admin-vai-pra-mesa" in _admin_html_adv)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 

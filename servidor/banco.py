@@ -20,15 +20,14 @@ Dois modos, escolhidos automaticamente:
        servidor, p/ deploy/reinício não apagar as salas)
    Variável opcional: MONGO_DB = nome do banco (padrão: poker_familia).
 
-2. Local no aparelho: sem MONGO_URI, o servidor guarda num arquivo
-   JSON temporário (data/contas.json) E o navegador guarda a foto
-   da conta/saldo no localStorage do jogador; se a hospedagem
-   apagar o disco no reinício, entrar com a senha restaura a conta
-   do aparelho. Com MONGO_URI, o Mongo manda e aparelho não guarda
-   cópia nenhuma. MONGO_URI presente mas Mongo fora do ar NÃO cai
-   para demonstração: falha fechado com erro claro (senão produção
-   aceitaria conta/saldo restaurável do aparelho por cima do banco
-   de verdade).
+2. Local no aparelho (SÓ fora de produção): sem MONGO_URI, o
+   servidor guarda num arquivo JSON temporário (data/contas.json)
+   E o navegador guarda a foto da conta/saldo no localStorage do
+   jogador. Em produção (Render ou POKER_PRODUCAO=1) o Mongo é
+   OBRIGATÓRIO: sem MONGO_URI o servidor falha fechado com erro
+   claro, nunca usa o JSON efêmero que o deploy apaga — era isso
+   que fazia a mesa jogando sumir depois de cada push. MONGO_URI
+   presente mas Mongo fora do ar também falha fechado.
 
 Conta e carteira têm trava de versão otimista (_versao): salvar só
 aceita a versão que foi lida (Mongo: replace condicionado à versão;
@@ -917,19 +916,36 @@ _MONGO_FALHA = {"quando": 0.0, "mensagem": ""}
 _MONGO_FALHA_ESPERA_SEGUNDOS = 10.0
 
 
-def get_banco():
-    """Devolve o banco em uso (MongoDB se houver MONGO_URI, senão demo).
+def em_producao():
+    """True no Render ou com POKER_PRODUCAO ligado no ambiente."""
+    if os.environ.get("RENDER") or os.environ.get("RENDER_EXTERNAL_URL") \
+            or os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+        return True
+    return os.environ.get("POKER_PRODUCAO", "").strip().lower() \
+        in ("1", "true", "sim", "yes")
 
-    MONGO_URI presente mas Mongo fora do ar (URI errada, rede,
-    pymongo ausente, índice único barrando duplicado) FALHA FECHADO
-    com ErroBancoIndisponivel: nunca cai p/ demonstração local,
-    senão produção aceitaria conta/saldo restaurável do aparelho
-    por cima do banco de verdade. A instância não fica guardada:
-    quando o Mongo voltar, a próxima chamada conecta.
+
+def get_banco():
+    """Devolve o banco em uso (MongoDB; demo só fora de produção).
+
+    Em produção o Mongo é obrigatório: sem MONGO_URI, ou com
+    MONGO_URI mas Mongo fora do ar, FALHA FECHADO com
+    ErroBancoIndisponivel — nunca cai p/ demonstração local/JSON
+    efêmero, que o deploy do Render apaga junto com a mesa em
+    jogo, a mão e o saldo. A instância não fica guardada: quando
+    o Mongo voltar, a próxima chamada conecta.
     """
     global _BANCO
     if _BANCO is None:
         uri = os.environ.get("MONGO_URI", "").strip()
+        if not uri and em_producao():
+            mensagem = (
+                "MONGO_URI não configurada no servidor: em produção "
+                "o MongoDB é obrigatório para a mesa, a mão e o "
+                "saldo sobreviverem ao deploy. Configure a variável "
+                "MONGO_URI no Render e faça um novo deploy.")
+            print("[Poker]", mensagem)
+            raise ErroBancoIndisponivel(mensagem)
         if uri:
             agora = time.monotonic()
             if _MONGO_FALHA["mensagem"] and agora - _MONGO_FALHA["quando"] \

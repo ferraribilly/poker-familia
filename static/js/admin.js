@@ -856,10 +856,10 @@ if (document.getElementById("adm-mesa-oval")) {
     mesaSel = mesa.codigo;
     const meu = mesa.jogadores.find((j) => j.admin_jogador);
     if (meu) {
-      $("#adm-jogador-nome").value = meu.nome;
-      $("#adm-jogador-saldo").value =
-        (meu.pilha / 100).toFixed(2).replace(".", ",");
-      if (meu.avatar) avatarAdmJogador = meu.avatar;
+      /* Já sentado: vai DIRETO pra mesa do jogo, sem reabrir o
+         card nem jogar pela mesa do painel admin. */
+      location.assign("/mesa/" + mesa.codigo);
+      return;
     }
     $("#erro-adm-jogador").textContent = "";
     pintarAvataresAdmJogador();
@@ -896,7 +896,9 @@ if (document.getElementById("adm-mesa-oval")) {
         codigo: mesaSel, nome, avatar: avatarAdmJogador,
         saldo_centavos: saldo,
       });
-      location.href = dados.url || ("/mesa/" + mesaSel);
+      /* Sentou: abre a MESA DO JOGO na mesma aba — admin não
+         joga pela mesa do painel. */
+      location.assign(dados.url || ("/mesa/" + mesaSel));
     } catch (err) {
       erro.textContent = err.message;
       btn.disabled = false;

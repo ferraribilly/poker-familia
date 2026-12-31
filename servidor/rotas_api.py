@@ -321,9 +321,17 @@ def api_eu():
     if not conta:
         return _erro("Sessão não encontrada. Entre de novo.", 401)
     publica = contas.conta_publica(conta)
+    mesa_atual = None
     with jogo.LOCK:
         room, player = _minha_mesa(conta)
         if room:
+            # Mesa onde já estou sentado (restaurada do Mongo após
+            # deploy): o lobby mostra "Voltar à minha mesa" pelo
+            # servidor, sem depender do storage do aparelho.
+            mesa_atual = {"code": room["code"],
+                          "player_id": player["id"],
+                          "nome": room.get("nome", "Mesa"),
+                          "street": room.get("street", "")}
             _persistir_fim_da_mao(room)
             fichas = _minhas_fichas(room, player)
             if fichas:
@@ -336,6 +344,7 @@ def api_eu():
                                  "saldo_fichas": fichas["disponivel"],
                                  "guardado": fichas["guardado_na_conta"]}}
     return jsonify({"ok": True, "conta": publica,
+                    "mesa_atual": mesa_atual,
                     "modo_local": contas.modo_local()})
 
 
@@ -1582,6 +1591,20 @@ def api_jogar():
     with jogo.LOCK:
         _limpar_inativas()
         if adversarios:
+            # Já tem mesa contra a casa (ex.: deploy atualizou a
+            # página no meio do jogo): volta pra MESMA mesa/mão em
+            # vez de montar outra e perder o jogo que estava.
+            # Só monta mesa nova entre mãos com adversários
+            # diferentes dos que já estão sentados.
+            room_atual, player_atual = _minha_mesa(conta)
+            if room_atual and player_atual \
+                    and room_atual.get("adversarios"):
+                mao_rolando = room_atual["street"] not in (
+                    "aguardando", "showdown")
+                mesmos = sorted(room_atual["adversarios"]) \
+                    == sorted(adversarios)
+                if mao_rolando or mesmos:
+                    return _resposta_mesa(room_atual, player_atual)
             # mesa própria contra os adversários escolhidos
             erro = _liberar_outras_mesas(conta)
             if erro:
