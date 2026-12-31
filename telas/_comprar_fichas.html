@@ -85,9 +85,12 @@
         <strong id="mp-pix-recebedor-nome"></strong>
         <span id="mp-pix-recebedor-detalhe"></span>
       </div>
-      <img id="mp-pix-qr" alt="QR Code Pix" width="260" height="260">
-      <label>Pix copia e cola<textarea id="mp-pix-copia" readonly rows="3"></textarea></label>
-      <button id="mp-pix-copiar" type="button" class="btn-acao azul">Copiar código Pix</button>
+      <div class="mp-pix-qr-caixa">
+        <img id="mp-pix-qr" alt="QR Code Pix" width="300" height="300">
+        <img class="mp-pix-qr-logo" src="/static/icons/icon-512.png" alt="" aria-hidden="true">
+      </div>
+      <button id="mp-pix-copiar" type="button" class="btn-acao azul">📋 Copiar código Pix</button>
+      <label class="mp-pix-copia-campo">Pix copia e cola<textarea id="mp-pix-copia" readonly rows="2"></textarea></label>
       <p id="mp-pix-status" class="texto" role="status"></p>
     </div>
     {% endif %}
