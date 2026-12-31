@@ -1188,7 +1188,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v121-desktop-notebook" in sw.data
+      sw.status_code == 200 and b"poker-v122-overlay-compacto" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1367,7 +1367,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v121-desktop-notebook" in sw.get_data(as_text=True))
+      and "poker-v122-overlay-compacto" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -3820,7 +3820,7 @@ check("desktop: mesa + histórico/chat do lado, sem modo computador",
       and '"controles chat"' in _css_desktop
       and "html:not(.modo-computador) #mesa-wrap .painel-chat-flutuante"
       in _css_desktop
-      and "poker-v121-desktop-notebook" in open(
+      and "poker-v122-overlay-compacto" in open(
           "static/sw.js", encoding="utf-8").read())
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
