@@ -3015,6 +3015,22 @@ html,body{height:auto;min-height:0;max-height:none}
   font-size:1.05rem;cursor:pointer;box-shadow:0 10px 26px #000a;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #vencedor-overlay .vencedor-compartilhar:disabled{opacity:.65}
+/* Card do MEU resultado (31/12/2026): perdedor NÃO vê o card
+   dourado de vencedor — borda vermelha, sem brilho de troféu,
+   foto de quem levou menor. Ganhador mantém o dourado. */
+#vencedor-overlay .vencedor-meu-resultado{margin:0;color:#fff;
+  font-weight:800;line-height:1.45;font-size:1rem}
+#vencedor-overlay.resultado-perdeu .vencedor-painel{
+  border-color:#e5484d99;background:linear-gradient(180deg,#2a1220f5,#170a14f8)}
+#vencedor-overlay.resultado-perdeu .vencedor-trofeu{filter:none}
+#vencedor-overlay.resultado-perdeu .vencedor-titulo{color:#ff8a8e}
+#vencedor-overlay.resultado-perdeu .vencedor-lista .vencedor-foto{width:72px;height:72px;
+  border-color:#e5484d88;box-shadow:none}
+#vencedor-overlay.resultado-perdeu .vencedor-valor{color:#ffb3b6;
+  text-shadow:none;font-size:1.25rem}
+#vencedor-overlay.resultado-perdeu .vencedor-barra i{background:#e5484d}
+#vencedor-overlay.resultado-empate .vencedor-painel{border-color:#8fd3ff88}
+#vencedor-overlay.resultado-empate .vencedor-barra i{background:#8fd3ff}
 
 /* Escolha de baralho: 3 cards sempre dentro da tela (30/12/2026).
    minmax(0,1fr)+min-width:0 impede o conteúdo mínimo de estourar

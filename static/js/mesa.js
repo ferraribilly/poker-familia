@@ -393,8 +393,38 @@ function mostrarVencedorOverlay(estado) {
      VISÍVEIS dentro do overlay (flop/turn/river), não somem
      atrás da tela escura. */
   const detalhe = estado.resultado_detalhe || {};
-  const titulo = detalhe.titulo
-    || (vencedores.length === 1 ? "Vencedor da mão" : "Resultado da mão");
+  /* Card do MEU resultado (31/12/2026): cada tela mostra o
+     resultado de quem está olhando — vencedor vê "Você ganhou"
+     com troféu, perdedor vê "Você perdeu" SEM troféu, nunca o
+     mesmo card de vencedor pros dois (era o bug: o perdedor via
+     o card do vencedor e depois o de perdeu, parecia que tinha
+     ganhado e perdido). Espectador/quem não participou vê o
+     resultado neutro da mesa. */
+  const eu = estado.players.find((p) => p.mine);
+  const participei = !!eu && ((eu.investido_mao || 0) > 0 || (eu.won || 0) > 0);
+  const meuResultado = participei
+    ? (eu.resultado_mao ?? ((eu.won || 0) - (eu.investido_mao || 0))) : 0;
+  const ganhei = participei && meuResultado > 0;
+  const perdi = participei && meuResultado < 0;
+  const empatei = participei && meuResultado === 0 && (eu.won || 0) > 0;
+  const titulo = ganhei ? "🏆 Você ganhou!"
+    : perdi ? (eu.chips > 0 ? "Você perdeu esta mão" : "Você perdeu tudo")
+    : empatei ? "🤝 Empate — pote dividido"
+    : (detalhe.titulo
+      || (vencedores.length === 1 ? "Vencedor da mão" : "Resultado da mão"));
+  const meuResumo = ganhei
+    ? `Você ganhou ${fmtBRL(meuResultado)} nesta mão`
+      + ` (investiu ${fmtBRL(eu.investido_mao || 0)}, `
+      + `levou ${fmtBRL(eu.won || 0)}).`
+    : perdi
+      ? `Você perdeu ${fmtBRL(Math.abs(meuResultado))} nesta mão`
+        + ` (investiu ${fmtBRL(eu.investido_mao || 0)}`
+        + ((eu.won || 0) > 0 ? `, levou ${fmtBRL(eu.won)}` : "")
+        + `). Seu saldo na mesa agora é ${fmtBRL(eu.chips)}.`
+      : empatei
+        ? `Você investiu ${fmtBRL(eu.investido_mao || 0)} e levou `
+          + `${fmtBRL(eu.won || 0)}: ninguém ganhou nem perdeu.`
+        : "";
   const explicacao = detalhe.explicacao || "";
   const potes = Array.isArray(detalhe.potes) ? detalhe.potes : [];
   const rotuloDoJogador = (p) => {
@@ -412,9 +442,19 @@ function mostrarVencedorOverlay(estado) {
   camada.setAttribute("role", "button");
   camada.setAttribute("aria-label",
     titulo + ". " + explicacao + " Toque para voltar");
+  camada.className = perdi ? "resultado-perdeu"
+    : ganhei ? "resultado-ganhou" : empatei ? "resultado-empate" : "";
   camada.innerHTML = `<div class="vencedor-painel">`
-    + `<div class="vencedor-trofeu" aria-hidden="true">🏆</div>`
+    + (perdi
+      ? `<div class="vencedor-trofeu" aria-hidden="true">😞</div>`
+      : empatei
+        ? `<div class="vencedor-trofeu" aria-hidden="true">🤝</div>`
+        : `<div class="vencedor-trofeu" aria-hidden="true">🏆</div>`)
     + `<h2 class="vencedor-titulo">${escapar(titulo)}</h2>`
+    + (meuResumo
+      ? `<p class="vencedor-meu-resultado">${escapar(meuResumo)}</p>` : "")
+    + (perdi
+      ? `<span class="vencedor-mesa-rotulo">Quem levou o pote</span>` : "")
     + (comunitarias.length
       ? `<div class="vencedor-mesa-cartas">`
         + `<span class="vencedor-mesa-rotulo">Cartas da mesa</span>`
@@ -433,7 +473,7 @@ function mostrarVencedorOverlay(estado) {
     + `</div>`
     + (explicacao
       ? `<p class="vencedor-explicacao">${escapar(explicacao)}</p>` : "")
-    + (vencedores.some((p) => p.mine)
+    + (ganhei
       ? `<button type="button" class="vencedor-compartilhar">📤 Compartilhar</button>`
       : "")
     + `<small>Toque para voltar</small>`
@@ -543,23 +583,10 @@ function desenharMinhasFichas(estado) {
         : r < 0
           ? `Você perdeu ${fmtBRL(Math.abs(r))} nesta mão (investiu ${fmtBRL(f.investido_mao)}). Saldo na mesa agora: ${fmtBRL(f.pilha)}.`
           : `Empate nesta mão: investiu ${fmtBRL(f.investido_mao)} e levou ${fmtBRL(f.ganhou_mao)}. Saldo na mesa agora: ${fmtBRL(f.pilha)}.`;
-      // Perdeu a mão: card flutuante bem visível, uma vez por mão
-      // (se ficou sem saldo, quem aparece é o card de bloqueio).
-      const chaveVencedor = `${codigo}-${estado.hand_no}-`
-        + estado.players.filter((p) => p.won > 0)
-          .map((p) => `${p.id}:${p.won}`).join(",");
-      if (r < 0 && !f.bloqueado_sem_fichas
-          && vencedorOverlayFechadoChave === chaveVencedor) {
-        alertaFlutuante({
-          chave: `perdeu-${codigo}-${estado.hand_no}`,
-          titulo: f.pilha > 0 ? "Você perdeu esta mão" : "Você perdeu tudo",
-          texto: `Perdeu ${fmtBRL(Math.abs(r))} nesta mão. `
-            + `Seu saldo na mesa agora é ${fmtBRL(f.pilha)}.`,
-          acaoTexto: f.pilha > 0 ? "" : "Comprar saldo",
-          acaoHref: "/carteira#comprar",
-          fecharTexto: f.pilha > 0 ? "Continuar jogando" : "Voltar pra mesa",
-        });
-      }
+      // Sem card flutuante de "perdeu" depois do overlay: o
+      // overlay já é o card do MEU resultado (ganhou/perdeu/
+      // empate). Dois cards seguidos era o bug "ganhou e perdeu
+      // também" na tela do perdedor (31/12/2026).
     }
   }
 }

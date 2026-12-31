@@ -1076,7 +1076,9 @@ check("histórico registra meu ganho/perda da mão",
 pilha_antes_compra = mf["pilha"]
 _bonus_resp = fichas_cli.post("/api/conta/bonus-dia", json={}).get_json()
 _bonus_dia = mf["total"] * 2 // 100   # bônus = 2% do saldo (31/12/2026)
-check("bônus do dia é 2% do saldo", _bonus_resp["bonus_centavos"] == _bonus_dia)
+check("bônus do dia é 2% do saldo (sem saldo, sem bônus)",
+      _bonus_resp.get("bonus_centavos", 0) == _bonus_dia
+      and (_bonus_dia > 0 or "Sem saldo" in _bonus_resp.get("error", "")))
 compra_f = fichas_cli.post("/api/loja/comprar", json={**DADOS_COMPRA, 
     "itens": {"saldo-20": 1}, "code": code_f, "player_id": host_f}).get_json()
 estado_f = fichas_cli.get(
@@ -1186,7 +1188,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v118-video-allin-ordem" in sw.data
+      sw.status_code == 200 and b"poker-v119-card-resultado-proprio" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1216,8 +1218,12 @@ check("vencedor showdown: overlay troféu foto valor, 10s, toque fecha",
 check("compartilhar vitória: botão só quando eu ganho, imagem foto/valor/mão, Web Share/baixar",
       "vencedor-compartilhar" in _mesa_js and "compartilharVitoria" in _mesa_js
       and "gerarImagemVitoria" in _mesa_js and "navigator.share" in _mesa_js
-      and "vencedores.some((p) => p.mine)" in _mesa_js
+      and "ganhei" in _mesa_js
       and "stopPropagation" in _mesa_js)
+check("card resultado próprio: vencedor ganhou, perdedor perdeu, sem duplicar",
+      "Você ganhou!" in _mesa_js and "Você perdeu esta mão" in _mesa_js
+      and "resultado-perdeu" in _mesa_js and "meuResultado" in _mesa_js
+      and "perdeu-${codigo}" not in _mesa_js)
 check("rua abre na hora: polling 450ms só mão ativa + conferência após ação",
       "ativa ? 450 : 5000" in _mesa_js
       and "conferirRuaJa" in _mesa_js)
@@ -1361,7 +1367,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v118-video-allin-ordem" in sw.get_data(as_text=True))
+      and "poker-v119-card-resultado-proprio" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2285,8 +2291,9 @@ jogo.processar_pausa_rua(room)
 check("depois da pausa entra a vez de jogar", room["turn"] == 1)
 jogo.PAUSA_RUA_SEGUNDOS = 0
 _mesa_js = (pathlib.Path(__file__).parent / "static/js/mesa.js").read_text()
-check("overlay: vencedor primeiro, perdeu só depois de fechar",
-      "vencedorOverlayFechadoChave === chaveVencedor" in _mesa_js
+check("overlay é o card do meu resultado, sem perdeu duplicado depois",
+      "resultado-perdeu" in _mesa_js and "Você perdeu esta mão" in _mesa_js
+      and "perdeu-${codigo}" not in _mesa_js
       and "ev.mao_no === estado.hand_no" in _mesa_js)
 
 print(f"\n{ok} verificações OK")
@@ -3778,8 +3785,9 @@ jogo.processar_pausa_rua(room)
 check("depois da pausa entra a vez de jogar", room["turn"] == 1)
 jogo.PAUSA_RUA_SEGUNDOS = 0
 _mesa_js = (pathlib.Path(__file__).parent / "static/js/mesa.js").read_text()
-check("overlay: vencedor primeiro, perdeu só depois de fechar",
-      "vencedorOverlayFechadoChave === chaveVencedor" in _mesa_js
+check("overlay é o card do meu resultado, sem perdeu duplicado depois",
+      "resultado-perdeu" in _mesa_js and "Você perdeu esta mão" in _mesa_js
+      and "perdeu-${codigo}" not in _mesa_js
       and "ev.mao_no === estado.hand_no" in _mesa_js)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
