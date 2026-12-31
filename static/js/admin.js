@@ -63,6 +63,7 @@ if (caixaJogadores) {
       ["Jogadores", fmt(totais.jogadores)],
       ["Saldo total", fmtBRL(totais.carteira_centavos)],
       ["Bloqueados", fmt(totais.bloqueados)],
+      ["Casa · rake 5%", fmtBRL(totais.casa_centavos || 0)],
     ].map(([rotulo, valor]) =>
       `<div class="stat"><strong>${valor}</strong><small>${rotulo}</small></div>`
     ).join("");

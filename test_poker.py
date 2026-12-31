@@ -1188,7 +1188,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v122-overlay-compacto" in sw.data
+      sw.status_code == 200 and b"poker-v123-rake-5pct" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1367,7 +1367,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v122-overlay-compacto" in sw.get_data(as_text=True))
+      and "poker-v123-rake-5pct" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -3820,8 +3820,44 @@ check("desktop: mesa + histórico/chat do lado, sem modo computador",
       and '"controles chat"' in _css_desktop
       and "html:not(.modo-computador) #mesa-wrap .painel-chat-flutuante"
       in _css_desktop
-      and "poker-v122-overlay-compacto" in open(
+      and "poker-v123-rake-5pct" in open(
           "static/sw.js", encoding="utf-8").read())
+
+# Rake 5% da casa (31/12/2026): só jogadores entre si.
+room = nova_mesa([1000] * 6); room["com_casa"] = False
+jogo.start_hand(room)
+for _ in range(15):
+    if room["street"] == "showdown":
+        break
+    if room.get("abrindo"):
+        room["abrindo_em"] = 0
+        jogo.processar_abertura(room)
+        continue
+    if room["turn"] < 0:
+        break
+    jogo.apply_action(room, room["players"][room["turn"]], "allin")
+check("rake 5%: 6 jogadores x R$ 10, pote R$ 60, casa R$ 3, líquido R$ 57",
+      room["street"] == "showdown" and room["rake_mao"] == 300
+      and room["pote_bruto_mao"] == 6000
+      and sum(p["chips"] for p in room["players"]) == 5700
+      and sum(p["won"] for p in room["players"]) == 5700
+      and room["resultado_detalhe"]["rake"] == 300
+      and "Casa ficou com 5%" in room["resultado_detalhe"]["explicacao"]
+      and room["history"][0]["rake"] == 300)
+room = nova_mesa([1000, 1000])  # com_casa=True: contra a casa, sem rake
+_liq, _rake_casa, _desc = jogo._descontar_rake(
+    room, {room["players"][0]["id"]: 2000})
+check("contra a casa não tem rake: pote inteiro vai pro vencedor",
+      _rake_casa == 0 and sum(_liq.values()) == 2000 and not _desc)
+_antes_casa = banco.get_banco().total_rake_casa()
+_total_casa = banco.get_banco().registrar_rake_casa(
+    300, {"quando": 0, "mesa": "TESTE", "mao": 1, "rake_centavos": 300})
+check("total da casa acumula no banco p/ mostrar no admin",
+      _total_casa == _antes_casa + 300
+      and banco.get_banco().total_rake_casa() == _total_casa
+      and "Casa · rake 5%" in open(
+          "static/js/admin.js", encoding="utf-8").read()
+      and "vencedor-rake" in _mesa_js)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 

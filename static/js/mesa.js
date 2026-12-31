@@ -475,6 +475,11 @@ function mostrarVencedorOverlay(estado) {
         ${rotuloDoJogador(p) ? `<span class="vencedor-pote">${escapar(rotuloDoJogador(p))}</span>` : ""}
       </div>`).join("")
     + `</div>`
+    + ((detalhe.rake || 0) > 0
+      ? `<p class="vencedor-rake">Casa: ${detalhe.rake_percentual || 5}% do pote`
+        + ` = ${fmtBRL(detalhe.rake)} · pote ${fmtBRL(detalhe.pote_bruto || 0)}`
+        + ` · prêmio líquido ${fmtBRL((detalhe.pote_bruto || 0) - detalhe.rake)}</p>`
+      : "")
     + (explicacao
       ? `<p class="vencedor-explicacao">${escapar(explicacao)}</p>` : "")
     + (ganhei

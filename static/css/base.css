@@ -3004,6 +3004,8 @@ html,body{height:auto;min-height:0;max-height:none}
   aspect-ratio:5/7;height:auto}
 #vencedor-overlay .vencedor-pote{font-weight:800;color:#8fd3ff;
   font-size:.86rem}
+#vencedor-overlay .vencedor-rake{margin:2px 0;color:#f2c14e;
+  font-weight:900;line-height:1.35;font-size:.86rem}
 #vencedor-overlay .vencedor-explicacao{margin:2px 0;color:#ffffffeb;
   font-weight:700;line-height:1.35;font-size:.84rem}
 #vencedor-overlay small{color:#ffffffb3}

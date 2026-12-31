@@ -46,6 +46,14 @@ def brl(centavos):
 ABERTURA_SEGUNDOS = 1.0
 PAUSA_RUA_SEGUNDOS = 1.1  # cartas abrem, pausa, só depois a vez
 
+# Rake da casa (31/12/2026, ordem do Ferrari): mesa SÓ de
+# jogadores (amigo convidado, 2 a 6 pessoas jogando entre si)
+# a casa fica com 5% de cada pote. Sai do prêmio de quem
+# ganhou (vencedor recebe o líquido) e o total acumulado
+# aparece no admin. Contra os robôs NÃO tem rake: ali a casa
+# já ganha quando o jogador perde pros robôs.
+RAKE_PERCENTUAL = 5
+
 LOCK = threading.Lock()   # uma trava só: mesas são acessadas por várias pessoas
 ROOMS = {}                # código da sala -> sala (memória; foto salva
                           # no banco por salas_salvas.py a cada mudança)
@@ -132,6 +140,7 @@ def make_player(name, is_bot=False, chips=START_CHIPS, usuario="",
         # a pessoa colocou no pote: é o que a tela mostra como
         # "+R$ 12,00 / -R$ 1,00 nesta mão" para ninguém ficar no escuro
         "resultado_mao": 0, "investido_mao": 0,
+        "rake_mao": 0,  # quanto a casa tirou do prêmio dele (5%)
     }
 
 
@@ -190,6 +199,7 @@ def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True,
         "hand_no": 0, "persistido_hand": 0,
         "message": f"Mesa {numero} criada! Compartilhe o código com os jogadores e aperte Iniciar mão.",
         "winners": [], "resultado_detalhe": None,
+        "rake_mao": 0, "pote_bruto_mao": 0,  # rake 5% da última mão
         "continuar_pendente": [],  # convidados que precisam aceitar a nova mão
         "bot_due": 0, "log": [],
         "abrindo": False, "abrindo_em": 0,
@@ -412,7 +422,7 @@ def start_hand(room):
         p.update(cards=[], folded=True, sitting_out=True, bet=0, total_bet=0,
                  acted=False, agiu_desde_aumento_completo=False,
                  participou=False, last_action="", hand_name="", won=0,
-                 resultado_mao=0, investido_mao=0)
+                 resultado_mao=0, investido_mao=0, rake_mao=0)
 
     # Saldo menor que o big blind NÃO entra na mão: com R$ 0,50 a
     # pessoa postava o small blind, zerava a pilha e a vez caía
@@ -492,6 +502,8 @@ def start_hand(room):
     room["abrindo_em"] = 0
     room["winners"] = []
     room["resultado_detalhe"] = None
+    room["rake_mao"] = 0
+    room["pote_bruto_mao"] = 0
     room["hand_no"] += 1
     room["dealer"] = dealer
     # distribui uma carta por vez, começando pelo small blind
@@ -590,10 +602,64 @@ def _devolver_sem_cobertura(room):
                       "voltaram pra pilha dele.", p, "sistema")
 
 
+def _rake_do_pote(room, pote_bruto):
+    """Rake da casa nesta mão: 5% do pote, só mesa só de jogadores.
+
+    Mesa com robôs (com_casa) não paga rake. Mesa só de jogadores
+    precisa de pelo menos 2 pessoas que puseram dinheiro no pote
+    (jogando entre si); jogador do admin não conta como pessoa
+    pagante pra ligar o rake, mas se ganhar também recebe líquido.
+    Centavo fracionado fica com o vencedor (piso)."""
+    if room.get("com_casa", True) or pote_bruto <= 0:
+        return 0
+    pagantes = [p for p in room["players"]
+                if not p["is_bot"] and not p.get("admin_jogador")
+                and p.get("participou") and p["total_bet"] > 0]
+    if len(pagantes) < 2:
+        return 0
+    return pote_bruto * RAKE_PERCENTUAL // 100
+
+
+def _descontar_rake(room, ganhos_brutos):
+    """Desconta o rake proporcional de cada ganhador.
+
+    ganhos_brutos: {id: centavos}. Devolve (ganhos_liquidos,
+    rake_total, desconto_por_id). A soma dos descontos é
+    exatamente o rake (maior resto leva o centavo que falta)."""
+    pote_bruto = sum(ganhos_brutos.values())
+    rake = _rake_do_pote(room, pote_bruto)
+    room["rake_mao"] = rake
+    room["pote_bruto_mao"] = pote_bruto
+    if rake <= 0 or pote_bruto <= 0:
+        return dict(ganhos_brutos), 0, {}
+    descontos, restos = {}, []
+    for pid, valor in ganhos_brutos.items():
+        exato = rake * valor
+        descontos[pid] = exato // pote_bruto
+        restos.append((exato % pote_bruto, pid))
+    faltam = rake - sum(descontos.values())
+    for _resto, pid in sorted(restos, reverse=True)[:faltam]:
+        descontos[pid] += 1
+    liquidos = {pid: valor - descontos.get(pid, 0)
+                for pid, valor in ganhos_brutos.items()}
+    return liquidos, rake, descontos
+
+
+def _texto_rake(rake, pote_bruto):
+    if rake <= 0:
+        return ""
+    return (f" Casa ficou com {RAKE_PERCENTUAL}% do pote "
+            f"({brl(rake)} de {brl(pote_bruto)}); o vencedor "
+            f"recebeu o líquido.")
+
+
 def award_single(room, winner):
-    amount = pot(room)
+    bruto = pot(room)
+    liquidos, rake, descontos = _descontar_rake(room, {winner["id"]: bruto})
+    amount = liquidos[winner["id"]]
     winner["chips"] += amount
     winner["won"] = amount
+    winner["rake_mao"] = descontos.get(winner["id"], 0)
     room["street"] = "showdown"
     set_turn(room, -1)
     room["revelados"] = []        # venceu sem showdown: não mostra as cartas
@@ -603,9 +669,12 @@ def award_single(room, winner):
         "tipo": "um_vencedor",
         "titulo": "Vencedor da mão",
         "explicacao": (f"{winner['name']} venceu {brl(amount)} "
-                       "porque todos os outros desistiram."),
+                       "porque todos os outros desistiram."
+                       + _texto_rake(rake, bruto)),
+        "rake": rake, "rake_percentual": RAKE_PERCENTUAL if rake else 0,
+        "pote_bruto": bruto,
         "potes": [{"tipo": "principal", "rotulo": "Pote",
-                   "valor": amount,
+                   "valor": bruto,
                    "vencedores": [{"id": winner["id"],
                                    "name": winner["name"],
                                    "amount": amount,
@@ -616,7 +685,8 @@ def award_single(room, winner):
     room["message"] = f"{winner['name']} venceu {brl(amount)} — todos os outros desistiram."
     log(room, room["message"], winner, "vitoria")
     resultados = _fechar_contas_da_mao(room)   # pote pago zera na tela
-    room["history"] = ([{"hand_no": room["hand_no"], "pot": amount,
+    room["history"] = ([{"hand_no": room["hand_no"], "pot": bruto,
+                          "rake": rake,
                           "winners": room["winners"], "resultados": resultados,
                           "community": list(room["community"])}]
                         + room["history"])[:10]
@@ -676,8 +746,7 @@ def showdown(room):
         vencedores_pote = []
         for i, champ in enumerate(champs):
             gain = share + (1 if i < rest else 0)
-            champ["chips"] += gain
-            champ["won"] += gain
+            # crédito só depois do rake: ganhos aqui é o BRUTO
             ganhos[champ["id"]] = ganhos.get(champ["id"], 0) + gain
             vencedores_pote.append({"id": champ["id"],
                                     "name": champ["name"],
@@ -693,6 +762,34 @@ def showdown(room):
             "empate": len(champs) > 1,
             "vencedores": vencedores_pote,
         })
+    # Rake 5% da casa (só jogadores entre si): desconta do
+    # prêmio de cada ganhador e credita o LÍQUIDO na pilha.
+    ganhos, rake, descontos = _descontar_rake(room, ganhos)
+    pote_bruto = room.get("pote_bruto_mao", 0)
+    for p in room["players"]:
+        if p["id"] in ganhos:
+            p["chips"] += ganhos[p["id"]]
+            p["won"] = ganhos[p["id"]]
+            p["rake_mao"] = descontos.get(p["id"], 0)
+    # vencedores de cada pote mostram o líquido também
+    entradas = {}
+    for pote in potes_detalhe:
+        for v in pote["vencedores"]:
+            entradas.setdefault(v["id"], []).append(v)
+    for pid, lista in entradas.items():
+        desconto = descontos.get(pid, 0)
+        bruto_pid = sum(v["amount"] for v in lista)
+        if not desconto or not bruto_pid:
+            continue
+        cortes, restos = {}, []
+        for i, v in enumerate(lista):
+            exato = desconto * v["amount"]
+            cortes[i] = exato // bruto_pid
+            restos.append((exato % bruto_pid, i))
+        for _r, i in sorted(restos, reverse=True)[:desconto - sum(cortes.values())]:
+            cortes[i] += 1
+        for i, v in enumerate(lista):
+            v["amount"] -= cortes.get(i, 0)
     winners = [{"id": p["id"], "name": p["name"], "amount": ganhos[p["id"]],
                 "hand": p["hand_name"]}
                for p in room["players"] if p["id"] in ganhos]
@@ -743,10 +840,13 @@ def showdown(room):
             f"({winners[0]['hand']}) e dividiram o pote de "
             f"{brl(pote['valor'])}.")
         tipo_resultado = "empate"
+    explicacao += _texto_rake(rake, pote_bruto)
     room["resultado_detalhe"] = {
         "tipo": tipo_resultado,
         "titulo": titulo,
         "explicacao": explicacao,
+        "rake": rake, "rake_percentual": RAKE_PERCENTUAL if rake else 0,
+        "pote_bruto": pote_bruto,
         "empate": tem_empate,
         "potes": potes_detalhe,
         "community": list(room["community"]),
@@ -778,10 +878,9 @@ def showdown(room):
     room["message"] = f"{titulo}: {explicacao}"
     champ = next((p for p in room["players"] if winners and p["name"] == winners[0]["name"]), None)
     log(room, room["message"], champ, "vitoria")
-    pote_pago = sum(w["amount"] for w in winners)
     resultados = _fechar_contas_da_mao(room)   # pote pago zera na tela
     room["history"] = ([{"hand_no": room["hand_no"],
-                          "pot": pote_pago,
+                          "pot": pote_bruto, "rake": rake,
                           "winners": winners, "resultados": resultados,
                           "community": list(room["community"])}]
                         + room["history"])[:10]
@@ -1477,6 +1576,7 @@ def public_state(room, viewer_id, viewer_usuario=None):
             "chips": p["chips"], "bet": p["bet"], "total_bet": p["total_bet"],
             "resultado_mao": p.get("resultado_mao", 0),
             "investido_mao": p.get("investido_mao", 0),
+            "rake_mao": p.get("rake_mao", 0) if showdown_now else 0,
             "folded": p["folded"],
             "sitting_out": p["sitting_out"], "allin": p["chips"] == 0 and not p["folded"] and bool(p["cards"]),
             "cards": p["cards"] if reveal else (["back"] * len(p["cards"])),
@@ -1497,6 +1597,8 @@ def public_state(room, viewer_id, viewer_usuario=None):
         "nome_mesa": room.get("nome", f"Mesa {room.get('numero', 1)}"),
         "humanos": len(humanos(room)),
         "com_casa": bool(room.get("com_casa", True)),
+        "rake_percentual": 0 if room.get("com_casa", True) else RAKE_PERCENTUAL,
+        "rake_mao": room.get("rake_mao", 0) if showdown_now else 0,
         "baralho": room.get("baralho") if room.get("baralho") in ("atual", "cardmeister", "webisso") else None,
         "vagas": max(0, MAX_PLAYERS - len(room["players"])),
         # host_id só para o próprio anfitrião: id de outro jogador

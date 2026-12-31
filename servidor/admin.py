@@ -824,6 +824,8 @@ def api_admin_jogadores():
             "fichas": sum(j["fichas"] for j in jogadores),
             "guardado": sum(j["guardado"] for j in jogadores),
             "bloqueados": sum(1 for j in jogadores if j["bloqueada"]),
+            # lucro da casa: rake de 5% dos potes só de jogadores
+            "casa_centavos": banco.get_banco().total_rake_casa(),
         },
         "auditoria": banco.get_banco().listar_auditoria(50),
         "configuracao": configuracao_admin(),

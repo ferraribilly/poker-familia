@@ -101,6 +101,7 @@ def _normalizar(sala):
         "revelados": [], "ordem_showdown": [], "queimadas": 0,
         "abrindo": False, "abrindo_em": 0,
         "hand_no": 0, "persistido_hand": 0, "message": "",
+        "rake_mao": 0, "pote_bruto_mao": 0, "rake_persistido_hand": 0,
         "winners": [], "log": [], "chat": [], "eventos": [],
         "history": [], "created_at": time.time(),
         "ultima_atividade": sala.get("ultima_atividade")

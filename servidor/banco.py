@@ -623,6 +623,26 @@ class BancoDemonstracao(_CacheSessaoConta):
             dados["configuracao_poker"] = None
             self._gravar(dados)
 
+    # -- rake da casa (5% do pote só de jogadores) --
+    def registrar_rake_casa(self, valor, registro=None):
+        """Soma o rake ao total da casa; devolve o total novo."""
+        valor = max(0, int(valor or 0))
+        with _LOCK:
+            dados = self._ler()
+            casa = dados.setdefault("casa_poker",
+                                    {"total_centavos": 0, "historico": []})
+            casa["total_centavos"] = int(casa.get("total_centavos", 0)) + valor
+            if registro:
+                casa.setdefault("historico", []).append(dict(registro))
+                casa["historico"] = casa["historico"][-500:]
+            self._gravar(dados)
+            return casa["total_centavos"]
+
+    def total_rake_casa(self):
+        with _LOCK:
+            casa = self._ler().get("casa_poker") or {}
+            return int(casa.get("total_centavos", 0) or 0)
+
     # -- salas/mesas salvas (não se perdem no reinício) --
     def salvar_sala(self, sala):
         with _LOCK:
@@ -700,6 +720,7 @@ class BancoMongo(_CacheSessaoConta):
         self.auditoria_admin = banco["auditoria_admin"]
         self.configuracao_poker = banco["configuracao_poker"]
         self.salas_poker = banco["salas_poker"]
+        self.casa_poker = banco["casa_poker"]
         self.contas.create_index("usuario", unique=True)
         self.carteira_poker.create_index("usuario", unique=True)
         self.sessoes.create_index("expira")
@@ -849,6 +870,25 @@ class BancoMongo(_CacheSessaoConta):
 
     def apagar_configuracao(self):
         self.configuracao_poker.delete_one({"_id": "mercadopago"})
+
+    # -- rake da casa (5% do pote só de jogadores) --
+    def registrar_rake_casa(self, valor, registro=None):
+        valor = max(0, int(valor or 0))
+        atualizacao = {"$inc": {"total_centavos": valor}}
+        if registro:
+            atualizacao["$push"] = {
+                "historico": {"$each": [dict(registro)], "$slice": -500}}
+        doc = self.casa_poker.find_one_and_update(
+            {"_id": "rake"}, atualizacao, upsert=True,
+            return_document=1)  # ReturnDocument.AFTER
+        # mock antigo pode devolver None: relê o total
+        if not doc:
+            doc = self.casa_poker.find_one({"_id": "rake"}) or {}
+        return int(doc.get("total_centavos", 0) or 0)
+
+    def total_rake_casa(self):
+        doc = self.casa_poker.find_one({"_id": "rake"}) or {}
+        return int(doc.get("total_centavos", 0) or 0)
 
     # -- salas/mesas salvas (não se perdem no reinício) --
     def salvar_sala(self, sala):
