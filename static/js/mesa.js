@@ -467,6 +467,10 @@ function mostrarVencedorOverlay(estado) {
         <div class="vencedor-foto">${avatarHtml({ nome: p.name, avatar: p.avatar, foto: p.foto })}</div>
         <span class="vencedor-nome">${escapar(p.name)}</span>
         <strong class="vencedor-valor">+${fmtBRL(p.won)}</strong>
+        ${(p.cards || []).some((c) => c !== "back")
+          ? `<span class="vencedor-cartas" aria-label="Cartas de ${escapar(p.name)}">`
+            + p.cards.filter((c) => c !== "back").map(cartaHtml).join("")
+            + `</span>` : ""}
         ${p.hand_name ? `<span class="vencedor-mao">${escapar(p.hand_name)}</span>` : ""}
         ${rotuloDoJogador(p) ? `<span class="vencedor-pote">${escapar(rotuloDoJogador(p))}</span>` : ""}
       </div>`).join("")
@@ -843,6 +847,17 @@ function desenhar(estado) {
     const igualarEhAllin = !semPilha && estado.to_call > 0
       && estado.to_call >= estado.my_chips;
     document.getElementById("btn-fold").disabled = false;
+    // Mensagem certa por situação (31/12/2026, vídeo/Google):
+    // blinds são diferentes (SB R$ 0,50 / BB R$ 1,00); depois que
+    // o SB completa, os dois têm R$ 1,00 na frente e a vez é do
+    // BB — NÃO é "ninguém apostou": ele pode passar (check) ou
+    // aumentar. "Ninguém apostou" só quando a rodada está zerada.
+    const euMsg = estado.players.find((p) => p.mine);
+    const souBigBlind = estado.street === "preflop"
+      && estado.current_bet === estado.big_blind
+      && estado.my_bet === estado.big_blind
+      && !(euMsg && euMsg.is_dealer
+           && estado.players.filter((p) => !p.folded && p.cards.length).length === 2);
     document.getElementById("sua-vez").textContent =
       `Sua vez! ${semPilha
         ? "Você já está all-in nesta mão: pode desistir."
@@ -851,8 +866,24 @@ function desenhar(estado) {
           + `${fmtBRL(estado.my_chips)}: all-in de `
           + `${fmtBRL(estado.my_chips)} ou desistir.`
         : estado.to_call > 0
-          ? `Para continuar, iguale ${fmtBRL(estado.to_call)}.`
-          : "Ninguém apostou: pode passar ou apostar (mínimo R$ 1,00)."}`;
+          ? (estado.street === "preflop" && estado.my_bet > 0
+              && estado.my_bet < estado.current_bet
+              ? `Você pôs o small blind de ${fmtBRL(estado.my_bet)}: `
+                + `complete ${fmtBRL(estado.to_call)} para igualar o `
+                + `big blind de ${fmtBRL(estado.current_bet)}, `
+                + "aumente ou desista."
+              : `Para continuar, iguale ${fmtBRL(estado.to_call)} `
+                + `(aposta da rodada: ${fmtBRL(estado.current_bet)}), `
+                + "aumente ou desista.")
+          : souBigBlind
+            ? `Você é o big blind (${fmtBRL(estado.big_blind)}) e `
+              + "igualaram sua aposta: pode passar sem pôr mais "
+              + "nada ou aumentar."
+            : estado.current_bet > 0
+              ? "Apostas igualadas nesta rodada: pode passar sem "
+                + "pôr mais nada ou aumentar."
+              : "Ninguém apostou nesta rodada: pode passar ou "
+                + `apostar (mínimo ${fmtBRL(estado.big_blind)}).`}`;
     document.getElementById("btn-check").disabled = semPilha || estado.to_call > 0;
     const btnCall = document.getElementById("btn-call");
     btnCall.disabled = semPilha || estado.to_call === 0;
@@ -881,8 +912,11 @@ function desenhar(estado) {
       document.getElementById("sua-vez").textContent +=
         " O all-in incompleto não reabriu a aposta: só igualar ou desistir.";
     }
+    // Rodada zerada é APOSTAR; com aposta na mesa é AUMENTAR.
     document.getElementById("btn-raise").textContent =
-      `Aumentar para ${fmtBRL(raiseCentavos())}`;
+      estado.current_bet > 0
+        ? `Aumentar para ${fmtBRL(raiseCentavos())}`
+        : `Apostar ${fmtBRL(raiseCentavos())}`;
     const pct = Math.max(0, Math.min(100,
       (estado.turn_left / estado.turn_seconds) * 100));
     document.getElementById("timer-preenchimento").style.width = pct + "%";
@@ -1187,8 +1221,11 @@ document.addEventListener("DOMContentLoaded", async () => {
            btn.dataset.acao === "raise" ? raiseCentavos() : 0)));
   const campo = document.getElementById("raise-valor");
   const sincronizarRaise = () => {
+    // Rodada zerada é APOSTAR; com aposta na mesa é AUMENTAR.
     document.getElementById("btn-raise").textContent =
-      `Aumentar para ${fmtBRL(raiseCentavos())}`;
+      estado.current_bet > 0
+        ? `Aumentar para ${fmtBRL(raiseCentavos())}`
+        : `Apostar ${fmtBRL(raiseCentavos())}`;
   };
   campo.addEventListener("input", sincronizarRaise);
   document.getElementById("raise-menos")?.addEventListener("click", () => {
