@@ -188,7 +188,9 @@ def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True,
         "queimadas": 0,             # cartas queimadas antes de cada rua
         "hand_no": 0, "persistido_hand": 0,
         "message": f"Mesa {numero} criada! Compartilhe o código com os jogadores e aperte Iniciar mão.",
-        "winners": [], "bot_due": 0, "log": [],
+        "winners": [], "resultado_detalhe": None,
+        "continuar_pendente": [],  # convidados que precisam aceitar a nova mão
+        "bot_due": 0, "log": [],
         "abrindo": False, "abrindo_em": 0,
         "chat": [],  # sem mensagem genérica/modelo; só o que a família escrever
         "eventos": [],
@@ -375,6 +377,17 @@ def start_hand(room):
       blind e fala primeiro no pré-flop. Cartas são distribuídas uma
       a uma a partir do small blind.
     """
+    # Nova mão com convidado (link) NÃO começa sem ele aceitar
+    # continuar (31/12/2026): ele escolhe Continuar ou Sair da
+    # mesa na tela dele; enquanto não responder, iniciar é recusado
+    # sem mexer em nada da mesa.
+    pendentes = [p for p in room["players"]
+                 if p["id"] in room.get("continuar_pendente", [])]
+    if pendentes:
+        nomes = ", ".join(p["name"] for p in pendentes)
+        return (f"Aguardando {nomes} aceitar continuar para a "
+                "próxima mão. A nova mão só começa depois que o "
+                "convidado aceitar ou sair da mesa.")
     fill_bots(room)
     players = room["players"]
     for p in players:
@@ -464,6 +477,7 @@ def start_hand(room):
     room["abrindo"] = False
     room["abrindo_em"] = 0
     room["winners"] = []
+    room["resultado_detalhe"] = None
     room["hand_no"] += 1
     room["dealer"] = dealer
     # distribui uma carta por vez, começando pelo small blind
@@ -533,6 +547,16 @@ def _fechar_contas_da_mao(room):
     return resultados
 
 
+def _pedir_continuar(room):
+    """Fim da mão: convidado humano (entrou por link/código, não é
+    o anfitrião, não é robô nem jogador do admin) precisa aceitar
+    continuar antes da próxima mão — ou sair da mesa."""
+    room["continuar_pendente"] = [
+        p["id"] for p in room["players"]
+        if not p["is_bot"] and p["id"] != room["host_id"]
+        and not p.get("admin_jogador") and p.get("participou")]
+
+
 def award_single(room, winner):
     amount = pot(room)
     winner["chips"] += amount
@@ -541,7 +565,21 @@ def award_single(room, winner):
     set_turn(room, -1)
     room["revelados"] = []        # venceu sem showdown: não mostra as cartas
     room["ordem_showdown"] = []
-    room["winners"] = [{"name": winner["name"], "amount": amount, "hand": "todos os outros desistiram"}]
+    room["winners"] = [{"id": winner["id"], "name": winner["name"], "amount": amount, "hand": "todos os outros desistiram"}]
+    room["resultado_detalhe"] = {
+        "tipo": "um_vencedor",
+        "titulo": "Vencedor da mão",
+        "explicacao": (f"{winner['name']} venceu {brl(amount)} "
+                       "porque todos os outros desistiram."),
+        "potes": [{"tipo": "principal", "rotulo": "Pote",
+                   "valor": amount,
+                   "vencedores": [{"id": winner["id"],
+                                   "name": winner["name"],
+                                   "amount": amount,
+                                   "hand": "todos os outros desistiram"}]}],
+        "community": list(room["community"]),
+    }
+    _pedir_continuar(room)
     room["message"] = f"{winner['name']} venceu {brl(amount)} — todos os outros desistiram."
     log(room, room["message"], winner, "vitoria")
     resultados = _fechar_contas_da_mao(room)   # pote pago zera na tela
@@ -580,6 +618,7 @@ def showdown(room):
         p["hand_name"] = name
     # potes laterais por nível de contribuição
     ganhos = {}          # id -> total ganho (soma pote principal + laterais)
+    potes_detalhe = []   # cada pote pago, p/ explicar na tela
     levels = sorted({p["total_bet"] for p in room["players"] if p["total_bet"] > 0})
     previous = 0
     n = len(room["players"])
@@ -601,14 +640,84 @@ def showdown(room):
         # centavo ímpar: primeiro vencedor à esquerda do dealer
         champs.sort(key=lambda p: (room["players"].index(p) - room["dealer"]) % n)
         share, rest = divmod(layer, len(champs))
+        vencedores_pote = []
         for i, champ in enumerate(champs):
             gain = share + (1 if i < rest else 0)
             champ["chips"] += gain
             champ["won"] += gain
             ganhos[champ["id"]] = ganhos.get(champ["id"], 0) + gain
-    winners = [{"name": p["name"], "amount": ganhos[p["id"]],
+            vencedores_pote.append({"id": champ["id"],
+                                    "name": champ["name"],
+                                    "amount": gain,
+                                    "hand": champ["hand_name"]})
+        ordem_pote = len(potes_detalhe)
+        potes_detalhe.append({
+            "tipo": "principal" if ordem_pote == 0 else "lateral",
+            "rotulo": ("Pote principal" if ordem_pote == 0
+                       else "Pote lateral" if ordem_pote == 1
+                       else f"Pote lateral {ordem_pote}"),
+            "valor": layer,
+            "empate": len(champs) > 1,
+            "vencedores": vencedores_pote,
+        })
+    winners = [{"id": p["id"], "name": p["name"], "amount": ganhos[p["id"]],
                 "hand": p["hand_name"]}
                for p in room["players"] if p["id"] in ganhos]
+    # Explicação clara do resultado (31/12/2026): dois nomes com
+    # dinheiro NÃO é "dois vencedores iguais" — ou é empate de
+    # verdade (mesma força, pote dividido) ou pote lateral de
+    # all-in curto (melhor mão leva o principal; quem cobriu mais
+    # disputa o lateral). A tela mostra título + esta explicação.
+    def _nomes(vs):
+        nomes = [v["name"] for v in vs]
+        return " e ".join(nomes) if len(nomes) <= 2 else \
+            ", ".join(nomes[:-1]) + " e " + nomes[-1]
+    tem_lateral = len(potes_detalhe) > 1
+    tem_empate = any(p["empate"] for p in potes_detalhe)
+    if len(winners) == 1:
+        w = winners[0]
+        titulo = "Vencedor da mão"
+        explicacao = (f"{w['name']} tinha a melhor mão ({w['hand']}) "
+                      f"e levou {brl(w['amount'])}.")
+        tipo_resultado = "um_vencedor"
+    elif tem_lateral:
+        principal = potes_detalhe[0]
+        laterais = potes_detalhe[1:]
+        total_lateral = {}
+        for pote in laterais:
+            for v in pote["vencedores"]:
+                total_lateral[v["name"]] = \
+                    total_lateral.get(v["name"], 0) + v["amount"]
+        titulo = "Pote principal e pote lateral"
+        explicacao = (
+            f"{_nomes(principal['vencedores'])} "
+            f"{'empataram com' if principal['empate'] else 'tinha a melhor mão'} "
+            f"({principal['vencedores'][0]['hand']}) e "
+            f"{'dividiram' if principal['empate'] else 'levou'} o "
+            f"pote principal de {brl(principal['valor'])}. "
+            + "; ".join(
+                f"{nome} levou {brl(valor)} do pote lateral"
+                for nome, valor in total_lateral.items())
+            + ", porque quem estava all-in com menos só disputava "
+              "o dinheiro até o valor que ele cobriu — o resto "
+              "formou o pote lateral entre quem apostou mais.")
+        tipo_resultado = "potes_laterais"
+    else:
+        pote = potes_detalhe[0] if potes_detalhe else {"valor": 0}
+        titulo = "Empate — pote dividido"
+        explicacao = (
+            f"{_nomes(winners)} empataram com a mesma força "
+            f"({winners[0]['hand']}) e dividiram o pote de "
+            f"{brl(pote['valor'])}.")
+        tipo_resultado = "empate"
+    room["resultado_detalhe"] = {
+        "tipo": tipo_resultado,
+        "titulo": titulo,
+        "explicacao": explicacao,
+        "empate": tem_empate,
+        "potes": potes_detalhe,
+        "community": list(room["community"]),
+    }
     # ordem de mostrar as cartas
     ordem = []
     inicio = room.get("ultimo_agressor", -1)
@@ -632,8 +741,8 @@ def showdown(room):
     room["revelados"] = revelados
     room["ordem_showdown"] = [p["name"] for p in ordem if p["id"] in revelados]
     room["winners"] = winners
-    room["message"] = "Showdown! " + "; ".join(
-        f"{w['name']} ganhou {brl(w['amount'])} com {w['hand']}" for w in winners)
+    _pedir_continuar(room)
+    room["message"] = f"{titulo}: {explicacao}"
     champ = next((p for p in room["players"] if winners and p["name"] == winners[0]["name"]), None)
     log(room, room["message"], champ, "vitoria")
     pote_pago = sum(w["amount"] for w in winners)
@@ -1331,8 +1440,16 @@ def public_state(room, viewer_id, viewer_usuario=None):
             room["current_bet"] + room["min_raise"] if room["current_bet"] else BIG_BLIND),
         "pode_aumentar": bool(me) and not me.get("agiu_desde_aumento_completo"),
         "big_blind": BIG_BLIND, "small_blind": SMALL_BLIND, "hand_no": room["hand_no"],
-        "message": room["message"], "winners": room["winners"], "log": room["log"],
+        "message": room["message"], "winners": room["winners"],
+        "resultado_detalhe": (room.get("resultado_detalhe")
+                              if showdown_now else None),
+        "log": room["log"],
         "ordem_showdown": room.get("ordem_showdown", []),
+        "continuar_pendente": [
+            p["name"] for p in room["players"]
+            if p["id"] in room.get("continuar_pendente", [])],
+        "eu_preciso_aceitar": bool(
+            me and me["id"] in room.get("continuar_pendente", [])),
         "queimadas": room.get("queimadas", 0),
         "eventos": room.get("eventos", []),
         "my_turn": my_turn,

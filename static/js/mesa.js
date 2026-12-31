@@ -226,7 +226,15 @@ function abrirCartasAdversario(mini, nome) {
 function fecharVencedorOverlay() {
   clearTimeout(vencedorOverlayTimer);
   vencedorOverlayTimer = null;
-  document.getElementById("vencedor-overlay")?.remove();
+  const tinhaOverlay = document.getElementById("vencedor-overlay");
+  tinhaOverlay?.remove();
+  // Convidado precisa responder continuar/sair: leva a tela até
+  // o card, sem ele ter que procurar os botões embaixo.
+  const card = document.getElementById("card-continuar");
+  if (tinhaOverlay && card && !card.classList.contains("oculto")) {
+    card.scrollIntoView({ behavior: comportamentoDaRolagem(),
+                          block: "center" });
+  }
 }
 /* Compartilhar a vitória (30/12/2026): botãozinho no overlay
    quando EU ganho gera a imagem (print) com foto, valor e mão
@@ -375,23 +383,58 @@ function mostrarVencedorOverlay(estado) {
   if (chave === vencedorOverlayChave) return;
   vencedorOverlayChave = chave;
   fecharVencedorOverlay();
+  /* Resultado explicado (31/12/2026): um vencedor claro, empate
+     dividido ou pote principal + lateral de all-in — nunca dois
+     troféus iguais sem dizer por quê. As cartas da mesa ficam
+     VISÍVEIS dentro do overlay (flop/turn/river), não somem
+     atrás da tela escura. */
+  const detalhe = estado.resultado_detalhe || {};
+  const titulo = detalhe.titulo
+    || (vencedores.length === 1 ? "Vencedor da mão" : "Resultado da mão");
+  const explicacao = detalhe.explicacao || "";
+  const potes = Array.isArray(detalhe.potes) ? detalhe.potes : [];
+  const rotuloDoJogador = (p) => {
+    const meus = potes.filter((pote) =>
+      (pote.vencedores || []).some((v) => v.id === p.id));
+    if (!meus.length) return "";
+    return meus.map((pote) => {
+      const meu = pote.vencedores.find((v) => v.id === p.id);
+      return `${pote.rotulo}: +${fmtBRL(meu.amount)}`;
+    }).join(" · ");
+  };
+  const comunitarias = (estado.community || []).filter((c) => c !== "back");
   const camada = document.createElement("div");
   camada.id = "vencedor-overlay";
   camada.setAttribute("role", "button");
   camada.setAttribute("aria-label",
-    "Vencedor da mão, toque para voltar");
-  camada.innerHTML = `<div class="vencedor-trofeu" aria-hidden="true">🏆</div>`
+    titulo + ". " + explicacao + " Toque para voltar");
+  camada.innerHTML = `<div class="vencedor-painel">`
+    + `<div class="vencedor-trofeu" aria-hidden="true">🏆</div>`
+    + `<h2 class="vencedor-titulo">${escapar(titulo)}</h2>`
+    + (comunitarias.length
+      ? `<div class="vencedor-mesa-cartas">`
+        + `<span class="vencedor-mesa-rotulo">Cartas da mesa</span>`
+        + `<div class="vencedor-comunitarias">`
+        + comunitarias.map(cartaHtml).join("")
+        + `</div></div>`
+      : "")
+    + `<div class="vencedor-lista${vencedores.length > 1 ? " varios" : ""}">`
     + vencedores.map((p) => `<div class="vencedor-card">
         <div class="vencedor-foto">${avatarHtml({ nome: p.name, avatar: p.avatar, foto: p.foto })}</div>
         <span class="vencedor-nome">${escapar(p.name)}</span>
         <strong class="vencedor-valor">+${fmtBRL(p.won)}</strong>
         ${p.hand_name ? `<span class="vencedor-mao">${escapar(p.hand_name)}</span>` : ""}
+        ${rotuloDoJogador(p) ? `<span class="vencedor-pote">${escapar(rotuloDoJogador(p))}</span>` : ""}
       </div>`).join("")
+    + `</div>`
+    + (explicacao
+      ? `<p class="vencedor-explicacao">${escapar(explicacao)}</p>` : "")
     + (vencedores.some((p) => p.mine)
       ? `<button type="button" class="vencedor-compartilhar">📤 Compartilhar</button>`
       : "")
     + `<small>Toque para voltar</small>`
-    + `<div class="vencedor-barra" aria-hidden="true"><i></i></div>`;
+    + `<div class="vencedor-barra" aria-hidden="true"><i></i></div>`
+    + `</div>`;
   const btnCompartilhar = camada.querySelector(".vencedor-compartilhar");
   if (btnCompartilhar) {
     btnCompartilhar.addEventListener("click", (ev) => {
@@ -818,6 +861,23 @@ function desenhar(estado) {
   iniciar.classList.toggle("oculto", !podeIniciar);
   document.getElementById("btn-iniciar-texto").textContent =
     estado.hand_no ? "Iniciar próxima mão" : "Iniciar mão";
+  // Nova mão com convidado: ele aceita continuar ou sai; sem o
+  // aceite, o iniciar fica travado e o anfitrião vê quem falta.
+  const pendentesContinuar = estado.continuar_pendente || [];
+  iniciar.disabled = pendentesContinuar.length > 0;
+  document.getElementById("card-continuar")?.classList.toggle(
+    "oculto", !estado.eu_preciso_aceitar);
+  const aguardandoContinuar =
+    document.getElementById("aguardando-continuar");
+  if (aguardandoContinuar) {
+    const mostrar = pendentesContinuar.length > 0
+      && !estado.eu_preciso_aceitar;
+    aguardandoContinuar.classList.toggle("oculto", !mostrar);
+    aguardandoContinuar.textContent = mostrar
+      ? `Aguardando ${pendentesContinuar.join(", ")} aceitar `
+        + "continuar para a próxima mão…"
+      : "";
+  }
 
   // Só jogadores aguardando gente: card de convite bonito com
   // WhatsApp + copiar link, no lugar do texto solto de erro.
@@ -1054,6 +1114,22 @@ document.addEventListener("DOMContentLoaded", async () => {
       } else erro.textContent = err.message;
     }
   });
+  document.getElementById("btn-continuar-sim")
+    ?.addEventListener("click", async () => {
+      try {
+        desenhar(await apiPost("/api/continuar",
+          { code: codigo, player_id: meuId, continuar: true }));
+      } catch (err) { erro.textContent = err.message; }
+    });
+  document.getElementById("btn-continuar-sair")
+    ?.addEventListener("click", async () => {
+      try {
+        const resp = await apiPost("/api/continuar",
+          { code: codigo, player_id: meuId, continuar: false });
+        localStorage.removeItem("poker-mesa");
+        location.href = resp.redirect || "/lobby";
+      } catch (err) { erro.textContent = err.message; }
+    });
   const copiarLinkMesa = async () => {
     const link = linkMesa();
     try { await navigator.clipboard.writeText(link); toast("Link da sala copiado: " + link); }

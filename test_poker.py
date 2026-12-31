@@ -520,6 +520,92 @@ jogo.showdown(room)
 check("empate divide e centavo ímpar vai à esquerda do dealer",
       room["players"][1]["won"] == 38 and room["players"][2]["won"] == 37)
 
+# resultado explicado: pote lateral não é "dois vencedores iguais"
+room = nova_mesa([1000, 1000, 1000])
+room["players"][0].update(cards=["As", "Ad"], folded=False, total_bet=100,
+                          chips=0, participou=True)
+room["players"][1].update(cards=["Ks", "Kd"], folded=False, total_bet=300,
+                          chips=700, participou=True)
+room["players"][2].update(cards=["Qs", "Qd"], folded=False, total_bet=300,
+                          chips=700, participou=True)
+room["community"] = ["2c", "7h", "9d", "Jc", "3s"]
+room["dealer"] = 0
+jogo.showdown(room)
+_det = room["resultado_detalhe"]
+check("pote lateral explicado: principal p/ melhor mão, lateral separado",
+      _det["tipo"] == "potes_laterais"
+      and _det["titulo"] == "Pote principal e pote lateral"
+      and _det["potes"][0]["rotulo"] == "Pote principal"
+      and _det["potes"][0]["vencedores"][0]["name"] == "J0"
+      and _det["potes"][1]["rotulo"] == "Pote lateral"
+      and "melhor mão" in _det["explicacao"]
+      and "all-in com menos" in _det["explicacao"]
+      and _det["community"] == room["community"])
+check("showdown: cartas da mesa no estado e detalhe p/ overlay",
+      jogo.public_state(room, room["players"][0]["id"])["community"]
+      == ["2c", "7h", "9d", "Jc", "3s"]
+      and jogo.public_state(room, room["players"][0]["id"])
+          ["resultado_detalhe"]["tipo"] == "potes_laterais")
+
+# empate de verdade: título e explicação de pote dividido
+room = nova_mesa([1000, 1000, 1000])
+room["dealer"] = 0
+room["players"][0].update(cards=["2s", "3d"], folded=True, total_bet=25,
+                          chips=975, participou=True)
+room["players"][1].update(cards=["4s", "5d"], folded=False, total_bet=25,
+                          chips=975, participou=True)
+room["players"][2].update(cards=["6s", "7d"], folded=False, total_bet=25,
+                          chips=975, participou=True)
+room["community"] = ["Ts", "Jd", "Qc", "Kh", "As"]
+jogo.showdown(room)
+check("empate explicado como pote dividido",
+      room["resultado_detalhe"]["tipo"] == "empate"
+      and room["resultado_detalhe"]["titulo"] == "Empate — pote dividido"
+      and "mesma força" in room["resultado_detalhe"]["explicacao"])
+
+# fluxo normal rua a rua: flop/turn/river visíveis DURANTE as
+# apostas (não só no fim), conferindo o estado de cada jogador
+room = nova_mesa([1000, 1000])
+room["com_casa"] = False
+check("fluxo normal: mão começa pré-flop sem cartas da mesa",
+      jogo.start_hand(room) is None and room["street"] == "preflop"
+      and room["community"] == [])
+jogo.apply_action(room, room["players"][room["turn"]], "call")
+jogo.apply_action(room, room["players"][room["turn"]], "check")
+check("fluxo normal: flop com 3 cartas visível p/ os dois apostando",
+      room["street"] == "flop" and len(room["community"]) == 3
+      and len(jogo.public_state(room, room["players"][0]["id"])
+              ["community"]) == 3
+      and len(jogo.public_state(room, room["players"][1]["id"])
+              ["community"]) == 3)
+jogo.apply_action(room, room["players"][room["turn"]], "check")
+jogo.apply_action(room, room["players"][room["turn"]], "check")
+check("fluxo normal: turn com 4 cartas visível apostando",
+      room["street"] == "turn" and len(room["community"]) == 4)
+jogo.apply_action(room, room["players"][room["turn"]], "check")
+jogo.apply_action(room, room["players"][room["turn"]], "check")
+check("fluxo normal: river com 5 cartas visível apostando",
+      room["street"] == "river" and len(room["community"]) == 5)
+jogo.apply_action(room, room["players"][room["turn"]], "check")
+jogo.apply_action(room, room["players"][room["turn"]], "check")
+check("fluxo normal: showdown mantém as 5 cartas da mesa",
+      room["street"] == "showdown" and len(room["community"]) == 5
+      and room["resultado_detalhe"]["community"] == room["community"])
+# nova mão com convidado: não começa sem ele aceitar continuar
+check("convidado precisa aceitar continuar p/ nova mão",
+      room["continuar_pendente"] == [room["players"][1]["id"]]
+      and jogo.public_state(room, room["players"][1]["id"])
+          ["eu_preciso_aceitar"] is True
+      and jogo.public_state(room, room["players"][0]["id"])
+          ["continuar_pendente"] == ["J1"])
+_erro_continuar = jogo.start_hand(room)
+check("nova mão recusada sem aceite do convidado, sem mexer na mesa",
+      _erro_continuar is not None and "aceitar continuar" in _erro_continuar
+      and room["street"] == "showdown" and len(room["community"]) == 5)
+room["continuar_pendente"] = []   # convidado aceitou (endpoint)
+check("depois do aceite a próxima mão começa",
+      jogo.start_hand(room) is None and room["street"] == "preflop")
+
 # showdown sem all-in: último agressor mostra, perdedor pode esconder
 room = nova_mesa([1000, 1000, 1000])
 room["dealer"] = 2
@@ -1044,10 +1130,11 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v115-cartas-abrindo" in sw.data
+      sw.status_code == 200 and b"poker-v116-overlay-potes-continuar" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
+_mesa_html = pathlib.Path("telas/mesa.html").read_text(encoding="utf-8")
 check("toque nas minhas cartas amplia e volta (classe preservada)",
       "minhasCartasAmpliadas" in _mesa_js and "ampliadas" in _mesa_js
       and "alternarMinhasCartas" in _mesa_js)
@@ -1056,6 +1143,15 @@ check("toque nas cartas viradas do adversário amplia e volta",
       and "mini-cartas.viradas" in _mesa_js
       and 'p.cards.some((c) => c !== "back")' in _mesa_js
       and "cartas-adversario-ampliadas" in _mesa_js)
+check("overlay mostra cartas da mesa e explicação do resultado",
+      "vencedor-comunitarias" in _mesa_js
+      and "Cartas da mesa" in _mesa_js
+      and "resultado_detalhe" in _mesa_js
+      and "vencedor-explicacao" in _mesa_js
+      and "card-continuar" in _mesa_html
+      and "Continuar para a próxima mão?" in _mesa_html
+      and "Sair da mesa" in _mesa_html
+      and "/api/continuar" in _mesa_js)
 check("vencedor showdown: overlay troféu foto valor, 10s, toque fecha",
       "mostrarVencedorOverlay" in _mesa_js
       and "vencedor-overlay" in _mesa_js and "🏆" in _mesa_js
@@ -1209,7 +1305,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v115-cartas-abrindo" in sw.get_data(as_text=True))
+      and "poker-v116-overlay-potes-continuar" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]

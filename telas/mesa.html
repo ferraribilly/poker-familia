@@ -38,6 +38,18 @@
     <div id="animacoes-mesa" aria-hidden="true"></div>
   </div>
 
+  {# Nova mão com convidado: ele aceita continuar ou sai da mesa;
+     a próxima mão não começa sem ele aceitar (31/12/2026). #}
+  <section id="card-continuar" class="card-continuar oculto" aria-label="Continuar para a próxima mão">
+    <h2>Continuar para a próxima mão?</h2>
+    <p>A nova mão só começa depois que você aceitar.</p>
+    <div class="card-continuar-botoes">
+      <button id="btn-continuar-sim" class="btn-continuar-sim" type="button">Continuar</button>
+      <button id="btn-continuar-sair" class="btn-continuar-sair" type="button">Sair da mesa</button>
+    </div>
+  </section>
+  <p id="aguardando-continuar" class="aguardando-continuar oculto" role="status"></p>
+
   {# Painel Meu saldo: um saldo só em R$ — na mesa, apostado,
      pote e total, mexendo na hora a cada aposta. #}
   <section id="painel-fichas" class="painel-fichas" aria-label="Meu saldo">

@@ -1757,6 +1757,64 @@ def api_iniciar():
         return jsonify(_estado(room, anfitriao["id"], conta["usuario"]))
 
 
+@api.route("/api/continuar", methods=["POST"])
+def api_continuar():
+    """Convidado decide a nova mão: continuar ou sair da mesa.
+
+    A próxima mão não começa sem ele aceitar (trava no start_hand).
+    Sair devolve a pilha inteira pro saldo da conta e libera o
+    lugar — o anfitrião segue com quem ficou (ou aguarda outro).
+    """
+    dados = request.get_json(force=True, silent=True) or {}
+    conta = _conta_da_mesa(dados.get("code"))
+    if not conta:
+        return _erro("Entre na sua conta para jogar.", 401)
+    with jogo.LOCK:
+        room = jogo.get_room(dados.get("code"))
+        if not room:
+            return _erro("Sala não encontrada.", 404)
+        player = _jogador_da_conta(room, dados.get("player_id"), conta)
+        if not player:
+            return _erro("Jogador não encontrado nesta mesa.", 403)
+        if room["street"] not in ("aguardando", "showdown"):
+            return _erro("A mão ainda está em andamento.", 409)
+        pendentes = room.get("continuar_pendente", [])
+        if dados.get("continuar"):
+            if player["id"] in pendentes:
+                pendentes.remove(player["id"])
+            room["message"] = (
+                f"{player['name']} aceitou continuar. "
+                "O anfitrião já pode iniciar a próxima mão.")
+            jogo.log(room, room["message"], player, "mao")
+            return jsonify(_estado(room, player["id"], conta["usuario"]))
+        # Sair da mesa: saldo volta pra conta, lugar libera.
+        _persistir_fim_da_mao(room)
+        perfil = conta["perfil"]
+        perfil["saldo"] = (int(perfil.get("guardado", 0))
+                           + player["chips"]
+                           + player.get("recompra_pendente", 0))
+        banco.get_banco().salvar_conta(conta)
+        carteira.sincronizar(conta)
+        if player["id"] in pendentes:
+            pendentes.remove(player["id"])
+        dealer_id = (room["players"][room["dealer"]]["id"]
+                     if 0 <= room["dealer"] < len(room["players"])
+                     else None)
+        nome = player["name"]
+        room["players"].remove(player)
+        room["dealer"] = next(
+            (i for i, p in enumerate(room["players"])
+             if p["id"] == dealer_id), -1)
+        room["turn"] = -1
+        humanos = [p for p in room["players"] if not p["is_bot"]]
+        if humanos and room["host_id"] == player["id"]:
+            room["host_id"] = humanos[0]["id"]
+        room["message"] = f"{nome} saiu da mesa."
+        jogo.log(room, room["message"], tipo="mao")
+        return jsonify({"saiu": True, "redirect": "/lobby",
+                        "message": room["message"]})
+
+
 @api.route("/api/mesa/modo", methods=["POST"])
 def api_mesa_modo():
     """Anfitrião escolhe entre mãos: com a casa ou só jogadores.

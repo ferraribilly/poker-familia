@@ -2955,29 +2955,55 @@ html,body{height:auto;min-height:0;max-height:none}
 #cartas-adversario-ampliadas>span{font-weight:900;font-size:1.15rem;color:#fff}
 #cartas-adversario-ampliadas>small{color:#ffffffb3}
 
-/* Vencedor do showdown (30/12/2026): overlay 🏆 foto + valor,
-   volta normal em 10s (barra contando), toque fecha antes. */
+/* Vencedor do showdown (30/12/2026; refeito 31/12/2026):
+   painel compacto com título claro (um vencedor / empate /
+   pote principal+lateral), cartas da mesa VISÍVEIS dentro do
+   overlay e explicação em texto simples. Volta em 10s. */
 #vencedor-overlay{position:fixed;inset:0;z-index:85;display:flex;
-  flex-direction:column;align-items:center;justify-content:center;
-  gap:12px;background:#050b18d9;cursor:pointer;padding:20px;
+  align-items:center;justify-content:center;
+  background:#050b18b8;cursor:pointer;padding:14px;box-sizing:border-box;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent;
-  animation:vencedorEntra .35s ease both}
+  animation:vencedorEntra .35s ease both;overflow-y:auto}
 @keyframes vencedorEntra{from{opacity:0}to{opacity:1}}
-#vencedor-overlay .vencedor-trofeu{font-size:3.4rem;line-height:1;
+#vencedor-overlay .vencedor-painel{display:flex;flex-direction:column;
+  align-items:center;gap:10px;width:min(430px,96vw);box-sizing:border-box;
+  background:linear-gradient(180deg,#0d1b36f5,#071426f8);
+  border:2px solid #f2c14e88;border-radius:22px;padding:16px 14px 14px;
+  box-shadow:0 24px 60px #000d;text-align:center}
+#vencedor-overlay .vencedor-trofeu{font-size:2.6rem;line-height:1;
   filter:drop-shadow(0 0 22px #f2c14e)}
+#vencedor-overlay .vencedor-titulo{margin:0;font-size:1.35rem;
+  font-weight:900;color:#fff;line-height:1.2}
+#vencedor-overlay .vencedor-mesa-cartas{display:flex;flex-direction:column;
+  align-items:center;gap:6px}
+#vencedor-overlay .vencedor-mesa-rotulo{color:#f2c14e;font-weight:900;
+  font-size:.78rem;letter-spacing:.08em;text-transform:uppercase}
+#vencedor-overlay .vencedor-comunitarias{display:flex;gap:6px;
+  justify-content:center}
+#vencedor-overlay .vencedor-comunitarias .carta{width:min(58px,15vw);
+  aspect-ratio:5/7;height:auto}
+#vencedor-overlay .vencedor-lista{display:flex;justify-content:center;
+  gap:14px;flex-wrap:wrap;width:100%}
 #vencedor-overlay .vencedor-card{display:flex;flex-direction:column;
-  align-items:center;gap:6px;text-align:center}
-#vencedor-overlay .vencedor-foto{width:132px;height:132px;
+  align-items:center;gap:4px;text-align:center;min-width:0;
+  flex:1 1 130px;max-width:190px}
+#vencedor-overlay .vencedor-foto{width:96px;height:96px;
   border-radius:50%;overflow:hidden;border:4px solid #f2c14e;
   box-shadow:0 0 34px #f2c14e88,0 18px 34px #000c;background:#0b1530}
+#vencedor-overlay .vencedor-lista:not(.varios) .vencedor-foto{
+  width:124px;height:124px}
 #vencedor-overlay .vencedor-foto img{width:100%;height:100%;
   object-fit:cover;display:block}
-#vencedor-overlay .vencedor-nome{font-weight:900;font-size:1.35rem;
+#vencedor-overlay .vencedor-nome{font-weight:900;font-size:1.2rem;
   color:#fff;max-width:88vw;overflow-wrap:anywhere}
-#vencedor-overlay .vencedor-valor{font-weight:900;font-size:1.9rem;
+#vencedor-overlay .vencedor-valor{font-weight:900;font-size:1.65rem;
   color:#f2c14e;text-shadow:0 2px 14px #f2c14e66}
 #vencedor-overlay .vencedor-mao{font-weight:800;color:#ffffffd9}
-#vencedor-overlay>small{color:#ffffffb3}
+#vencedor-overlay .vencedor-pote{font-weight:800;color:#8fd3ff;
+  font-size:.86rem}
+#vencedor-overlay .vencedor-explicacao{margin:2px 0;color:#ffffffeb;
+  font-weight:700;line-height:1.45;font-size:.98rem}
+#vencedor-overlay small{color:#ffffffb3}
 #vencedor-overlay .vencedor-barra{width:min(240px,70vw);height:5px;
   border-radius:99px;background:#ffffff2b;overflow:hidden}
 #vencedor-overlay .vencedor-barra i{display:block;height:100%;
@@ -3137,3 +3163,20 @@ html,body{height:auto;min-height:0;max-height:none}
 .como-joga h2{margin:20px 0 10px}
 @media (max-width:430px){.cj-recursos{grid-template-columns:1fr 1fr;gap:8px}
   .cj-recursos>div{padding:11px}.cj-recursos strong{font-size:.9rem}}
+
+/* Nova mão com convidado (31/12/2026): continuar ou sair. */
+.card-continuar{margin:14px auto;max-width:520px;text-align:center;
+  background:linear-gradient(180deg,#0d1b36,#071426);
+  border:2px solid #f2c14e88;border-radius:18px;padding:16px;
+  box-shadow:0 18px 40px #000a;color:#fff}
+.card-continuar h2{margin:0 0 6px;font-size:1.25rem}
+.card-continuar p{margin:0 0 14px;color:#ffffffcc;font-weight:700}
+.card-continuar-botoes{display:flex;gap:10px}
+.card-continuar-botoes button{flex:1;border:0;border-radius:14px;
+  padding:15px 10px;font-weight:900;font-size:1.02rem;cursor:pointer;
+  touch-action:manipulation}
+.btn-continuar-sim{background:#178a4c;color:#fff}
+.btn-continuar-sair{background:#7f1d2d;color:#fff}
+.aguardando-continuar{text-align:center;color:#f2c14e;font-weight:900;
+  margin:10px auto}
+#btn-iniciar:disabled{opacity:.55;cursor:not-allowed}
