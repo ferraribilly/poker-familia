@@ -1002,7 +1002,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v112-mongo-obrigatorio-mesa" in sw.data
+      sw.status_code == 200 and b"poker-v113-regras-inicio" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1167,7 +1167,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v112-mongo-obrigatorio-mesa" in sw.get_data(as_text=True))
+      and "poker-v113-regras-inicio" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1215,8 +1215,9 @@ check("sem botão repetido: baixar no topo + caminho em Configurações",
       and html_cfg.count('id="btn-baixar-app-config"') == 1
       and 'id="btn-sair-topo"' not in html_lobby
       and html_perfil.count('id="btn-sair-conta"') == 1
-      and 'href="/configuracoes"' not in html_lobby and 'href="/regras"' not in html_lobby
-      and 'href="/configuracoes"' in html_perfil and 'href="/regras"' in html_perfil)
+      and 'href="/configuracoes"' not in html_lobby and 'href="/regras"' in html_lobby
+      and 'id="btn-regras-inicio"' in html_lobby
+      and 'href="/configuracoes"' in html_perfil and 'href="/regras"' not in html_perfil)
 check("footer alinhado: 5 colunas iguais e mesma altura no celular",
       "grid-template-columns:repeat(5,minmax(0,1fr))!important" in css.replace(" ", "")
       and "grid-template-rows:25px auto" in css
