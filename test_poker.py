@@ -27,6 +27,7 @@ from servidor import (banco, carteira, configuracao, contas, criar_app, jogo,
                       salas_salvas)
 
 app = criar_app()
+jogo.PAUSA_RUA_SEGUNDOS = 0  # testes sequenciais sem esperar a pausa visual
 ok = 0
 
 
@@ -1028,6 +1029,8 @@ for _ in range(300):
     if room_f["street"] in ("aguardando", "showdown"):
         break
     room_f["bot_due"] = 0
+    if room_f.get("abrindo"):
+        room_f["abrindo_em"] = 0
     estado_f = fichas_cli.get(
         f"/api/estado?code={code_f}&player_id={host_f}").get_json()
     if estado_f["street"] == "showdown":
@@ -1183,7 +1186,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v117-reentrada-codigo" in sw.data
+      sw.status_code == 200 and b"poker-v118-video-allin-ordem" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1358,7 +1361,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v117-reentrada-codigo" in sw.get_data(as_text=True))
+      and "poker-v118-video-allin-ordem" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2254,6 +2257,37 @@ check("afiliado: botão e campo do código na carteira/checkout",
       "btn-afiliado" in _html_af and "pag-afiliado" in _html_af
       and "50% do valor" in _html_af)
 
+
+
+# vídeo 31/12/2026: all-in 15 contra 44 — pote não salta p/ 59,
+# sem cobertura volta; cartas abrem antes da vez; histórico da mão
+jogo.PAUSA_RUA_SEGUNDOS = 5
+room = nova_mesa([1500, 4400]); room["com_casa"] = False
+jogo.start_hand(room)
+jogo.apply_action(room, room["players"][room["turn"]], "allin")
+jogo.apply_action(room, room["players"][room["turn"]], "allin")
+check("all-in sem cobertura: pote R$ 30, excesso volta pra pilha",
+      jogo.pot(room) == 3000
+      and sum(p["chips"] for p in room["players"]) == 2900
+      and any("sem cobertura" in e["texto"] for e in room["eventos"]))
+check("histórico marcado com o número da mão atual",
+      all(e.get("mao_no") == room["hand_no"] for e in room["eventos"]))
+room = nova_mesa([1000, 1000]); room["com_casa"] = False
+jogo.start_hand(room)
+jogo.apply_action(room, room["players"][0], "call")
+jogo.apply_action(room, room["players"][1], "check")
+check("flop aparece primeiro, vez só depois da pausa",
+      room["street"] == "flop" and len(room["community"]) == 3
+      and room["turn"] == -1 and room.get("pausa_rua_ate")
+      and jogo.apply_action(room, room["players"][1], "check") is not None)
+room["pausa_rua_ate"] = 1
+jogo.processar_pausa_rua(room)
+check("depois da pausa entra a vez de jogar", room["turn"] == 1)
+jogo.PAUSA_RUA_SEGUNDOS = 0
+_mesa_js = (pathlib.Path(__file__).parent / "static/js/mesa.js").read_text()
+check("overlay: vencedor primeiro, perdeu só depois de fechar",
+      "vencedorOverlayFechadoChave === chaveVencedor" in _mesa_js
+      and "ev.mao_no === estado.hand_no" in _mesa_js)
 
 print(f"\n{ok} verificações OK")
 
@@ -3716,6 +3750,37 @@ check("admin entra e vai pra mesa do jogo, não joga pelo painel",
       in _admin_js_adv
       and 'location.assign("/mesa/" + mesa.codigo)' in _admin_js_adv
       and "admin-vai-pra-mesa" in _admin_html_adv)
+
+
+# vídeo 31/12/2026: all-in 15 contra 44 — pote não salta p/ 59,
+# sem cobertura volta; cartas abrem antes da vez; histórico da mão
+jogo.PAUSA_RUA_SEGUNDOS = 5
+room = nova_mesa([1500, 4400]); room["com_casa"] = False
+jogo.start_hand(room)
+jogo.apply_action(room, room["players"][room["turn"]], "allin")
+jogo.apply_action(room, room["players"][room["turn"]], "allin")
+check("all-in sem cobertura: pote R$ 30, excesso volta pra pilha",
+      jogo.pot(room) == 3000
+      and sum(p["chips"] for p in room["players"]) == 2900
+      and any("sem cobertura" in e["texto"] for e in room["eventos"]))
+check("histórico marcado com o número da mão atual",
+      all(e.get("mao_no") == room["hand_no"] for e in room["eventos"]))
+room = nova_mesa([1000, 1000]); room["com_casa"] = False
+jogo.start_hand(room)
+jogo.apply_action(room, room["players"][0], "call")
+jogo.apply_action(room, room["players"][1], "check")
+check("flop aparece primeiro, vez só depois da pausa",
+      room["street"] == "flop" and len(room["community"]) == 3
+      and room["turn"] == -1 and room.get("pausa_rua_ate")
+      and jogo.apply_action(room, room["players"][1], "check") is not None)
+room["pausa_rua_ate"] = 1
+jogo.processar_pausa_rua(room)
+check("depois da pausa entra a vez de jogar", room["turn"] == 1)
+jogo.PAUSA_RUA_SEGUNDOS = 0
+_mesa_js = (pathlib.Path(__file__).parent / "static/js/mesa.js").read_text()
+check("overlay: vencedor primeiro, perdeu só depois de fechar",
+      "vencedorOverlayFechadoChave === chaveVencedor" in _mesa_js
+      and "ev.mao_no === estado.hand_no" in _mesa_js)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 
