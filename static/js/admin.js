@@ -241,7 +241,7 @@ if (caixaJogadores) {
         <div class="admin-config-linha"><strong>Baralho do jogo</strong>
           <span class="admin-estado verde">${({ cardmeister: "CardMeister", webisso: "Webisso" })[configuracao.baralho] || "Atual"}</span></div>
         <p class="texto">Baralho padrão de mesa nova. No convidar jogador, quem cria a mesa pode escolher o baralho dela — vale pra todos daquela mesa e não muda depois.</p>
-        <div class="admin-baralho-opcoes">
+        <div class="admin-baralho-opcoes" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;box-sizing:border-box">
           <label class="admin-baralho-opcao">
             <input type="radio" name="admin-baralho" value="atual" ${["cardmeister", "webisso"].includes(configuracao.baralho) ? "" : "checked"}>
             <span><strong>Atual</strong><small>Desenho próprio do Poker</small></span>

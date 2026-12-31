@@ -268,3 +268,15 @@ html.modo-computador .adm-live-rodape .btn-modo-tela{display:none}
 .admin-baralho-preview playing-card{width:46px;height:64px;display:block}
 .admin-baralho-preview playing-card img{width:100%;height:100%;display:block;border-radius:6px}
 .admin-baralho-preview>img{width:46px;height:64px;display:block;border-radius:6px}
+
+/* Baralho no admin: mesma grade de 3 colunas dentro da tela. */
+.admin-baralho-opcoes{grid-template-columns:repeat(3,minmax(0,1fr));width:100%;box-sizing:border-box}
+.admin-baralho-opcao{flex-direction:column;align-items:center;text-align:center;gap:8px;min-width:0;box-sizing:border-box;padding:10px 4px;overflow:hidden}
+.admin-baralho-opcao strong{font-size:clamp(.72rem,3.4vw,.95rem);white-space:nowrap}
+.admin-baralho-opcao small{font-size:.68rem}
+.admin-baralho-preview{margin-left:0;gap:4px;max-width:100%;justify-content:center}
+.admin-baralho-preview .carta,
+.admin-baralho-preview playing-card,
+.admin-baralho-preview>img{width:min(30px,8vw);height:auto;aspect-ratio:5/7}
+.admin-baralho-preview .carta:nth-child(3),
+.admin-baralho-preview playing-card:nth-child(3){display:none}

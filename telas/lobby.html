@@ -131,7 +131,7 @@ max-width:calc(25% - 6px)!important}}
       <div id="convite-escolha-baralho">
         <p><strong>Escolha o baralho da mesa</strong><br>
         <small>Vale pra todos os jogadores desta mesa.</small></p>
-        <div class="convite-baralhos" role="radiogroup" aria-label="Baralho da mesa">
+        <div class="convite-baralhos" role="radiogroup" aria-label="Baralho da mesa" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;box-sizing:border-box">
           <label class="convite-baralho-opcao">
             <input type="radio" name="convite-baralho" value="atual"{{ ' checked' if baralho_padrao not in ('cardmeister', 'webisso') }}>
             <span class="convite-baralho-preview">
@@ -184,4 +184,4 @@ max-width:calc(25% - 6px)!important}}
   <button type="button" class="atalho atalho-unico" id="btn-bonus"><svg class="icone grande" aria-hidden="true"><use href="#i-gift"></use></svg><strong>Bônus do dia</strong><small>+R$ 2,00 de saldo</small></button>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/lobby.js?v=20261230-baralho-webisso-local"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/lobby.js?v=20261230-baralhos-3colunas"></script>{% endblock %}

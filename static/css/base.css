@@ -2972,3 +2972,14 @@ html,body{height:auto;min-height:0;max-height:none}
   font-size:1.05rem;cursor:pointer;box-shadow:0 10px 26px #000a;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #vencedor-overlay .vencedor-compartilhar:disabled{opacity:.65}
+
+/* Escolha de baralho: 3 cards sempre dentro da tela (30/12/2026).
+   minmax(0,1fr)+min-width:0 impede o conteúdo mínimo de estourar
+   a grade e cortar o Webisso na direita no celular. */
+.convite-baralhos{grid-template-columns:repeat(3,minmax(0,1fr));width:100%;box-sizing:border-box}
+.convite-baralho-opcao{min-width:0;box-sizing:border-box;padding:10px 4px;overflow:hidden}
+.convite-baralho-opcao strong{font-size:clamp(.72rem,3.4vw,.95rem);white-space:nowrap}
+.convite-baralho-preview{gap:4px;max-width:100%}
+.convite-baralho-preview .carta,
+.convite-baralho-preview playing-card,
+.convite-baralho-preview>img{width:min(34px,9vw);height:auto;aspect-ratio:5/7}
