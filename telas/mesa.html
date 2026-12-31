@@ -138,11 +138,9 @@
           title="Som ambiente desligado — toque para ligar, arraste para mover">
     <svg class="icone" aria-hidden="true"><use href="#i-volume"></use></svg>
   </button>
+  {# Live flutuante: só câmera + voz + mudo. Enviar áudio mora
+     dentro do chat/mensagens (31/12/2026), não aqui do lado. #}
   <div class="mesa-acoes-flutuantes">
-    <button type="button" id="btn-chat-audio" class="audio-flutuante"
-            aria-label="Segurar para gravar áudio" aria-pressed="false" title="Segurar para gravar, soltar para enviar (máx. 10s)">
-      <svg class="icone" aria-hidden="true"><use href="#i-mic"></use></svg>
-    </button>
     <button type="button" id="btn-live-mudo" class="live-mudo-flutuante oculto"
             aria-label="Silenciar meu microfone" aria-pressed="false"
             title="Silenciar meu microfone">
@@ -153,7 +151,6 @@
       <span class="live-ponto" aria-hidden="true"></span> Live
     </button>
   </div>
-  <p id="chat-audio-status" class="chat-audio-status audio-status-flutuante" role="status"></p>
   <div id="live-ampliado" class="live-ampliado oculto" role="dialog"
        aria-label="Vídeo ampliado, toque para voltar">
     <div class="live-ampliado-assento">
@@ -183,11 +180,16 @@
         <svg class="icone" aria-hidden="true"><use href="#i-x"></use></svg></button>
     </header>
     <div id="chat-mensagens" class="chat-mensagens" aria-live="polite"></div>
+    <p id="chat-audio-status" class="chat-audio-status" role="status"></p>
     <form id="chat-form" class="chat-form">
       <input id="chat-texto" maxlength="80" placeholder="Escreva sua mensagem…" autocomplete="off" aria-label="Sua mensagem">
+      <button type="button" id="btn-chat-audio" class="chat-audio-btn"
+              aria-label="Segurar para gravar áudio" aria-pressed="false" title="Segurar para gravar, soltar para enviar (máx. 10s)">
+        <svg class="icone" aria-hidden="true"><use href="#i-mic"></use></svg>
+      </button>
       <button type="submit" class="btn-mini dourado" aria-label="Enviar mensagem"><svg class="icone" aria-hidden="true"><use href="#i-send"></use></svg> Enviar</button>
     </form>
   </section>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/mesa.js?v=20261231-saldo-tempo-real"></script><script src="/static/js/live.js?v=20261231-live-audio"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/mesa.js?v=20261231-audio-no-chat"></script><script src="/static/js/live.js?v=20261231-live-audio"></script>{% endblock %}
