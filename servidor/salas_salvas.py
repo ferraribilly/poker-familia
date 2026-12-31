@@ -99,6 +99,7 @@ def _normalizar(sala):
         "current_bet": 0, "min_raise": jogo.MIN_RAISE,
         "aumento_acumulado": 0, "ultimo_agressor": -1,
         "revelados": [], "ordem_showdown": [], "queimadas": 0,
+        "abrindo": False, "abrindo_em": 0,
         "hand_no": 0, "persistido_hand": 0, "message": "",
         "winners": [], "log": [], "chat": [], "eventos": [],
         "history": [], "created_at": time.time(),
@@ -113,6 +114,11 @@ def _normalizar(sala):
     sala["live_sinais"] = []
     sala["turn_since"] = time.time()
     sala["bot_due"] = 0
+    if sala.get("abrindo"):
+        # deploy no meio da abertura all-in: retoma a próxima rua
+        # logo em seguida, sem pular flop/turn/river
+        sala["turn"] = -1
+        sala["abrindo_em"] = time.time() + 0.8
     if sala["street"] not in ("aguardando", "showdown") \
             and 0 <= sala["turn"] < len(players) \
             and players[sala["turn"]].get("is_bot"):

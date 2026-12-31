@@ -667,7 +667,9 @@ function desenhar(estado) {
   document.getElementById("sala-codigo").textContent = estado.code;
   document.getElementById("mesa-nome").textContent = estado.nome_mesa || ("Mesa " + (estado.numero || ""));
   document.getElementById("mao-num").textContent = estado.hand_no || "-";
-  document.getElementById("fase").textContent = FASES[estado.street] || estado.street;
+  document.getElementById("fase").textContent = estado.abrindo
+    ? (FASES[estado.street] || estado.street) + " · abrindo cartas"
+    : (FASES[estado.street] || estado.street);
   const comCasa = estado.com_casa !== false;
   document.getElementById("modo-mesa").textContent =
     comCasa ? "Com a casa" : "Só jogadores";
@@ -922,8 +924,8 @@ function desenhar(estado) {
 function agendarAtualizacao() {
   clearTimeout(timerEstado);
   if (mesaFechada || document.hidden || !meuId) return;
-  const ativa = estadoAtual
-    && !["aguardando", "showdown"].includes(estadoAtual.street);
+  const ativa = estadoAtual && (estadoAtual.abrindo
+    || !["aguardando", "showdown"].includes(estadoAtual.street));
   timerEstado = setTimeout(atualizar, ativa ? 450 : 5000);
 }
 async function atualizar() {

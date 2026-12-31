@@ -251,6 +251,10 @@ clientes = {host: william, guest: prima}
 for _ in range(300):
     if room["street"] in ("aguardando", "showdown"):
         break
+    if room.get("abrindo"):
+        room["abrindo_em"] = 0
+        jogo.processar_abertura(room)
+        continue
     atual = room["players"][room["turn"]]
     if atual["is_bot"]:
         room["bot_due"] = 0
@@ -348,6 +352,38 @@ check("flop abre com queima de carta e big blind fala primeiro",
       and room["queimadas"] == 1 and room["turn"] == 1)
 todas = room["community"] + [c for p in room["players"] for c in p["cards"]]
 check("nenhuma carta repetida entre mãos e mesa", len(todas) == len(set(todas)))
+
+# all-in igualado pré-flop: flop/turn/river abrem EM ETAPAS na tela
+# de todos, nunca as 5 de uma vez só depois de perder (31/12/2026)
+room = nova_mesa([3000, 3000])
+jogo.start_hand(room)
+jogo.apply_action(room, room["players"][room["turn"]], "allin")
+jogo.apply_action(room, room["players"][room["turn"]], "call")
+check("all-in igualado abre só o flop primeiro, sem showdown direto",
+      room["street"] == "flop" and len(room["community"]) == 3
+      and room.get("abrindo") and room["turn"] == -1
+      and not room["winners"])
+_estado_abrindo = jogo.public_state(room, room["players"][0]["id"])
+check("abrindo: cartas de quem disputa viradas p/ todos, flag no estado",
+      _estado_abrindo["abrindo"]
+      and "back" not in _estado_abrindo["players"][1]["cards"]
+      and len(_estado_abrindo["community"]) == 3)
+check("ninguém age enquanto as cartas abrem",
+      jogo.apply_action(room, room["players"][0], "check") is not None)
+room["abrindo_em"] = 0
+jogo.processar_abertura(room)
+check("depois da pausa abre o turn (4 cartas)",
+      room["street"] == "turn" and len(room["community"]) == 4)
+room["abrindo_em"] = 0
+jogo.processar_abertura(room)
+check("depois da pausa abre o river (5 cartas, ainda sem pagar)",
+      room["street"] == "river" and len(room["community"]) == 5
+      and not room["winners"])
+room["abrindo_em"] = 0
+jogo.processar_abertura(room)
+check("só depois do river visível vem o showdown e o pagamento",
+      room["street"] == "showdown" and bool(room["winners"])
+      and sum(p["chips"] for p in room["players"]) == 6000)
 
 # saldo abaixo do big blind: mão nem inicia (print 31/12/2026 —
 # R$ 0,50 zerava no small blind e travava sem desistir)
@@ -636,6 +672,10 @@ jogo.start_hand(room)
 for _ in range(500):
     if room["street"] in ("aguardando", "showdown"):
         break
+    if room.get("abrindo"):
+        room["abrindo_em"] = 0
+        jogo.processar_abertura(room)
+        continue
     atual = room["players"][room["turn"]]
     faltam = room["current_bet"] - atual["bet"]
     escolha = _random.choice(["call", "raise", "fold", "allin"])
@@ -1004,7 +1044,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v114-bonus-2pct" in sw.data
+      sw.status_code == 200 and b"poker-v115-cartas-abrindo" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1169,7 +1209,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v114-bonus-2pct" in sw.get_data(as_text=True))
+      and "poker-v115-cartas-abrindo" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]

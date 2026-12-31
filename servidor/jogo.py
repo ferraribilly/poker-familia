@@ -40,6 +40,11 @@ def brl(centavos):
     return f"{sinal}R$ {reais:,}".replace(",", ".") + f",{cent:02d}"
 
 
+# Pausa entre flop/turn/river quando ninguém mais pode apostar
+# (all-in igualado): as cartas abrem UMA rua por vez na tela de
+# todos, nunca as 5 de uma vez direto no showdown (31/12/2026).
+ABERTURA_SEGUNDOS = 1.4
+
 LOCK = threading.Lock()   # uma trava só: mesas são acessadas por várias pessoas
 ROOMS = {}                # código da sala -> sala (memória; foto salva
                           # no banco por salas_salvas.py a cada mudança)
@@ -184,6 +189,7 @@ def make_room(host_name, chips, usuario="", avatar="", foto="", com_casa=True,
         "hand_no": 0, "persistido_hand": 0,
         "message": f"Mesa {numero} criada! Compartilhe o código com os jogadores e aperte Iniciar mão.",
         "winners": [], "bot_due": 0, "log": [],
+        "abrindo": False, "abrindo_em": 0,
         "chat": [],  # sem mensagem genérica/modelo; só o que a família escrever
         "eventos": [],
         "history": [], "turn_since": 0, "created_at": time.time(),
@@ -455,6 +461,8 @@ def start_hand(room):
     room["revelados"] = []
     room["ordem_showdown"] = []
     room["queimadas"] = 0
+    room["abrindo"] = False
+    room["abrindo_em"] = 0
     room["winners"] = []
     room["hand_no"] += 1
     room["dealer"] = dealer
@@ -488,7 +496,7 @@ def start_hand(room):
     return None
 
 def schedule_bot(room):
-    if room["street"] in ("aguardando", "showdown"):
+    if room.get("abrindo") or room["street"] in ("aguardando", "showdown"):
         room["bot_due"] = 0  # mesa inativa: robô parado, sem demora
     elif 0 <= room["turn"] < len(room["players"]):
         if room["players"][room["turn"]]["is_bot"]:
@@ -636,13 +644,14 @@ def showdown(room):
                           "community": list(room["community"])}]
                         + room["history"])[:10]
 
-def next_street(room):
-    order = ["preflop", "flop", "turn", "river"]
-    idx = order.index(room["street"])
-    if idx == len(order) - 1:
-        showdown(room)
-        return
-    room["street"] = order[idx + 1]
+_RUAS = ["preflop", "flop", "turn", "river"]
+_NOMES_RUA = {"flop": "Flop", "turn": "Turn", "river": "River"}
+
+
+def _abrir_rua(room):
+    """Abre a próxima rua (flop 3 cartas; turn/river 1), queimando
+    uma carta antes, e zera a rodada de apostas."""
+    room["street"] = _RUAS[_RUAS.index(room["street"]) + 1]
     deal = 3 if room["street"] == "flop" else 1
     room["deck"].pop()                       # queima uma carta, como no real
     room["queimadas"] = room.get("queimadas", 0) + 1
@@ -659,19 +668,60 @@ def next_street(room):
         if not p["folded"] and p["chips"] > 0:
             p["last_action"] = ""
         # quem está all-in mantém o selo ALL-IN nas ruas seguintes
-    actors = [p for p in room["players"] if can_act(p)]
-    if len(actors) <= 1:
-        # todo mundo all-in (ou só um com saldo): abre o resto das cartas
-        while room["street"] != "river":
-            room["street"] = order[order.index(room["street"]) + 1]
-            room["deck"].pop()               # queima antes de cada rua
-            room["queimadas"] = room.get("queimadas", 0) + 1
-            need = 5 - len(room["community"])
-            for _ in range(min(need, 3 if room["street"] == "flop" else 1)):
-                room["community"].append(room["deck"].pop())
-            log(room, f"{room['street'].capitalize()} na mesa. "
-                      f"Pote: {brl(pot(room))}.", tipo="rua")
+    room["message"] = (f"{_NOMES_RUA[room['street']]} na mesa. "
+                       f"Pote: {brl(pot(room))}.")
+    log(room, room["message"], tipo="rua")
+
+
+def _agendar_abertura(room):
+    """All-in igualado: ninguém mais aposta, mas as cartas da mesa
+    abrem em etapas (flop -> pausa -> turn -> pausa -> river ->
+    pausa -> showdown), visíveis em tempo real para todos.
+    Antes abria tudo de uma vez e só se via as 5 cartas depois de
+    perder, sem acompanhar a mão (31/12/2026)."""
+    room["abrindo"] = True
+    room["abrindo_em"] = time.time() + ABERTURA_SEGUNDOS
+    room["bot_due"] = 0
+    set_turn(room, -1)
+    nome = _NOMES_RUA.get(room["street"], "Cartas")
+    room["message"] = (f"All-in! {nome} na mesa. "
+                       f"Abrindo as cartas… Pote: {brl(pot(room))}.")
+
+
+def processar_abertura(room):
+    """Avança a abertura em etapas quando a pausa vence. Chamado a
+    cada consulta de estado (polling de qualquer jogador/admin),
+    então flop/turn/river chegam em tempo real em todas as telas."""
+    if not room.get("abrindo"):
+        return
+    if time.time() < float(room.get("abrindo_em") or 0):
+        return
+    if room["street"] == "river" or len(room["community"]) >= 5:
+        room["abrindo"] = False
+        room["abrindo_em"] = 0
         showdown(room)
+        return
+    _abrir_rua(room)
+    _agendar_abertura(room)
+
+
+def next_street(room):
+    if room["street"] == "river":
+        # River fechou: com all-in na mesa, pausa com as 5 cartas
+        # visíveis antes do showdown; sem all-in, fecha na hora.
+        if any(not p["folded"] and p["cards"] and p["chips"] == 0
+               and p["total_bet"] > 0 for p in room["players"]):
+            _agendar_abertura(room)
+        else:
+            showdown(room)
+        return
+    _abrir_rua(room)
+    actors = [p for p in room["players"]
+              if can_act(p) and not p["folded"] and p["cards"]]
+    if len(actors) <= 1:
+        # todo mundo all-in (ou só um com saldo, sem ninguém para
+        # igualar): abre o resto EM ETAPAS, rua por rua
+        _agendar_abertura(room)
         return
     n = len(room["players"])
     for step in range(1, n + 1):
@@ -679,13 +729,11 @@ def next_street(room):
         if can_act(room["players"][cand]):
             set_turn(room, cand)
             break
-    names = {"flop": "Flop", "turn": "Turn", "river": "River"}
-    room["message"] = f"{names[room['street']]} na mesa. Pote: {brl(pot(room))}."
-    log(room, room["message"], tipo="rua")
     schedule_bot(room)
 
-
 def advance(room):
+    if room.get("abrindo"):
+        return
     alive = active_players(room)
     if len(alive) == 1:
         award_single(room, alive[0])
@@ -730,6 +778,8 @@ def _registrar_aumento(room, player, increment):
 def apply_action(room, player, action, amount=0):
     """Aplica a ação de quem está na vez. Retorna erro (str) ou None."""
     idx = room["players"].index(player)
+    if room.get("abrindo"):
+        return "All-in! As cartas da mesa estão abrindo."
     if room["street"] in ("aguardando", "showdown"):
         return "A mão não está em andamento."
     if idx != room["turn"]:
@@ -1212,7 +1262,8 @@ def bot_act(room):
         apply_action(room, bot, "fold")
 
 def process_bot(room):
-    if room["street"] in ("aguardando", "showdown"):
+    processar_abertura(room)
+    if room.get("abrindo") or room["street"] in ("aguardando", "showdown"):
         room["bot_due"] = 0
         return
     if 0 <= room["turn"] < len(room["players"]) and room["players"][room["turn"]]["is_bot"]:
@@ -1235,10 +1286,14 @@ def public_state(room, viewer_id, viewer_usuario=None):
     if viewer_usuario is not None:
         viewer = jogador_da_conta(room, viewer_id, viewer_usuario)
     showdown_now = room["street"] == "showdown"
+    abrindo_now = bool(room.get("abrindo"))
     players = []
     for i, p in enumerate(room["players"]):
         mine = viewer is not None and p is viewer
-        reveal = mine or (showdown_now and p["id"] in room.get("revelados", []))
+        # all-in abrindo: cartas de quem disputa ficam viradas,
+        # como no poker real, enquanto flop/turn/river abrem
+        reveal = mine or (abrindo_now and not p["folded"] and bool(p["cards"])) \
+            or (showdown_now and p["id"] in room.get("revelados", []))
         players.append({
             "id": p["id"], "name": p["name"], "is_bot": p["is_bot"],
             "chips": p["chips"], "bet": p["bet"], "total_bet": p["total_bet"],
@@ -1256,7 +1311,8 @@ def public_state(room, viewer_id, viewer_usuario=None):
         })
     me = viewer
     is_host = bool(me) and me["id"] == room["host_id"]
-    my_turn = bool(me) and room["players"].index(me) == room["turn"] \
+    my_turn = bool(me) and not abrindo_now \
+        and room["players"].index(me) == room["turn"] \
         and room["street"] not in ("aguardando", "showdown")
     return {
         "code": room["code"], "numero": room.get("numero", 1),
@@ -1270,6 +1326,7 @@ def public_state(room, viewer_id, viewer_usuario=None):
         "host_id": room["host_id"] if is_host else "",
         "players": players,
         "community": room["community"], "pot": pot(room), "street": room["street"],
+        "abrindo": abrindo_now,
         "current_bet": room["current_bet"], "min_raise_to": (
             room["current_bet"] + room["min_raise"] if room["current_bet"] else BIG_BLIND),
         "pode_aumentar": bool(me) and not me.get("agiu_desde_aumento_completo"),
