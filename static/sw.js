@@ -7,7 +7,7 @@
    NUNCA entram no cache — sempre rede, direto do servidor. Na
    ativação, qualquer entrada antiga fora dessa lista (HTML/API que
    versões anteriores guardaram) é apagada do aparelho. */
-const CACHE = "poker-v109-loading-botoes";
+const CACHE = "poker-v111-pix-tela-cheia-audio-chat";
 const CASCA = ["/manifest.json",
   "/static/css/base.css?v=20261231-live-audio",
   "/static/js/comum.js?v=20261231-saldo-tempo-real",
