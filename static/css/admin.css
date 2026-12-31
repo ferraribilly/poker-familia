@@ -280,3 +280,8 @@ html.modo-computador .adm-live-rodape .btn-modo-tela{display:none}
 .admin-baralho-preview>img{width:min(30px,8vw);height:auto;aspect-ratio:5/7}
 .admin-baralho-preview .carta:nth-child(3),
 .admin-baralho-preview playing-card:nth-child(3){display:none}
+
+/* Entrar e jogar na mesa ativa com vaga, direto do admin. */
+.adm-btn-entrar-jogar{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 18px;border-radius:10px;background:linear-gradient(135deg,#22c55e,#15803d);color:#fff;font-weight:900;text-decoration:none;box-shadow:0 8px 20px #0008}
+.adm-btn-entrar-jogar.oculto{display:none}
+@media(max-width:720px){.adm-btn-entrar-jogar{flex:1 1 100%}}

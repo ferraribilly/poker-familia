@@ -5,7 +5,7 @@
    saldo/carteira e busca no topo. Jogadores, configuração e
    auditoria continuam aqui, cada função num lugar só. #}
 {% block titulo %}Painel administrador — Poker{% endblock %}
-{% block css_extra %}<link rel="stylesheet" href="/static/css/admin.css?v=20261230-baralhos-3colunas">{% endblock %}
+{% block css_extra %}<link rel="stylesheet" href="/static/css/admin.css?v=20261231-admin-entrar-mesa">{% endblock %}
 {% block conteudo %}
 <div class="adm-shell">
   <header class="adm-topbar">
@@ -63,6 +63,7 @@
         </div>
         <div class="adm-live-rodape">
           <span id="adm-mesa-info"></span>
+          <a id="adm-entrar-jogar" class="adm-btn-entrar-jogar oculto" href="#">▶ Entrar e jogar nesta mesa</a>
           <button class="btn-modo-tela" type="button" data-modo-tela aria-pressed="false">Versão para Computador</button>
         </div>
       </section>
@@ -147,4 +148,4 @@
   </div>
 </div>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/admin.js?v=20261230-baralhos-3colunas"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/admin.js?v=20261231-admin-entrar-mesa"></script>{% endblock %}

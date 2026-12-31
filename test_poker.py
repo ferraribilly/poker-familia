@@ -1002,7 +1002,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v103-saldo-insuficiente" in sw.data
+      sw.status_code == 200 and b"poker-v104-adversarios-mesmo-saldo-admin-entrar" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1159,7 +1159,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v103-saldo-insuficiente" in sw.get_data(as_text=True))
+      and "poker-v104-adversarios-mesmo-saldo-admin-entrar" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -2893,7 +2893,7 @@ check("admin celular sem corte: centro/tabela contidos, AO VIVO/Todas inteiros",
       and ".adm-live-selo{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-abas{flex:none;white-space:nowrap}" in _admin_css
       and ".adm-tabela-wrap{max-width:100%;min-width:0}" in _admin_css
-      and "admin.css?v=20261230-baralho" in
+      and "admin.css?v=20261231-admin-entrar-mesa" in
       pathlib.Path("telas/admin.html").read_text(encoding="utf-8"))
 
 # computador por padrão + mesa inativa para de consultar/encerrar
@@ -3384,6 +3384,33 @@ for _c in list(_mp_met.contas_publicas()):
 os.environ.pop("MP_ACCESS_TOKEN_TESTE", None)
 os.environ.pop("MP_PUBLIC_KEY_TESTE", None)
 
+
+
+# adversários começam com o MESMO saldo do jogador (31/12/2026)
+_room_adv, _host_adv = jogo.make_room(
+    "Magnata", 3066, usuario="magnata@teste.com", com_casa=True,
+    adversarios=["Zé do All-In", "Maria do Pote"])
+check("adversário senta com o mesmo saldo do jogador (R$ 30,66)",
+      all(p["chips"] == 3066 for p in _room_adv["players"] if p["is_bot"]))
+_room_adv["players"][1]["chips"] = 50000  # mesa antiga, pilha maior
+check("primeira mão iguala adversário antigo ao saldo do jogador",
+      jogo.start_hand(_room_adv) is None
+      and _room_adv["players"][1]["chips"] + _room_adv["players"][1]["bet"] == 3066)
+_room_adv["street"] = "showdown"
+_room_adv["players"][0]["chips"] = 1234
+_room_adv["players"][1]["chips"] = 0
+jogo.start_hand(_room_adv)
+check("adversário quebrado recompra no saldo atual do jogador",
+      _room_adv["players"][1]["chips"] + _room_adv["players"][1]["bet"] == 1234)
+jogo.ROOMS.pop(_room_adv["code"], None)
+# admin: mesa ativa com vaga tem botão entrar e jogar
+_admin_js_adv = open("static/js/admin.js", encoding="utf-8").read()
+_admin_html_adv = open("telas/admin.html", encoding="utf-8").read()
+check("admin mesas ativas: botão entrar e jogar só com vaga",
+      'id="adm-entrar-jogar"' in _admin_html_adv
+      and "Entrar e jogar nesta mesa" in _admin_js_adv
+      and '"/mesa/" + encodeURIComponent(mesa.codigo)' in _admin_js_adv
+      and "vagas <= 0" in _admin_js_adv)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 

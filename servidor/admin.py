@@ -1115,6 +1115,8 @@ def _mesa_ao_vivo(room):
         "comunitarias": list(room["community"]),
         "mensagem": room["message"], "vencedores": room["winners"],
         "jogadores": jogadores,
+        "vagas": max(0, configuracao.MAX_PLAYERS - len(room["players"])),
+        "maximo": configuracao.MAX_PLAYERS,
         "chat": room.get("chat", [])[-30:],
         "eventos": room.get("eventos", [])[:20],
         "criada_em": room.get("created_at", 0),

@@ -29,7 +29,7 @@ import uuid
 from collections import Counter
 
 from .configuracao import (AVATARES, BIG_BLIND, BOT_NAMES, MAX_PLAYERS,
-                           MIN_RAISE, BOT_CHIPS, SMALL_BLIND, START_CHIPS,
+                           MIN_RAISE, SMALL_BLIND, START_CHIPS,
                            TURN_SECONDS)
 
 def brl(centavos):
@@ -290,6 +290,21 @@ def needs_action(p, room):
 
 
 # ---------------------------------------------------------------- fluxo da mão
+def saldo_referencia_adversarios(room):
+    """Saldo com que o adversário da casa começa: o MESMO do jogador.
+
+    Referência é o anfitrião humano da mesa (quem montou a mesa
+    contra a casa); sem anfitrião humano, o primeiro jogador humano.
+    Nada de pilha fixa maior que a do jogador (31/12/2026)."""
+    host = find_player(room, room.get("host_id"))
+    if host and not host.get("is_bot"):
+        return max(0, int(host["chips"]) + int(host.get("recompra_pendente", 0)))
+    for p in room["players"]:
+        if not p["is_bot"]:
+            return max(0, int(p["chips"]) + int(p.get("recompra_pendente", 0)))
+    return START_CHIPS
+
+
 def fill_bots(room):
     """Completa a mesa sorteando nome de jogador e avatarzinho dos 60,
     sem repetir nome nem avatar de quem já está sentado.
@@ -317,7 +332,8 @@ def fill_bots(room):
         if avatar in avatars:
             avatars.remove(avatar)
         room["players"].append(make_player(
-            nome, is_bot=True, chips=BOT_CHIPS, avatar=avatar))
+            nome, is_bot=True,
+            chips=saldo_referencia_adversarios(room), avatar=avatar))
 
 
 def post_blind(room, idx, amount, label):
@@ -361,9 +377,17 @@ def start_hand(room):
             log(room, f"{p['name']} colocou {brl(p['recompra_pendente'])} "
                       "de saldo comprado na mesa (entre mãos).", p, "bonus")
             p["recompra_pendente"] = 0
-        if p["is_bot"] and p["chips"] < BIG_BLIND:
-            p["chips"] = BOT_CHIPS   # robô recompra da pilha dele
-            log(room, f"{p['name']} recomprou saldo entre mãos.", p, "bonus")
+    # Adversário começa com o mesmo saldo do jogador: na primeira
+    # mão todos igualam o anfitrião (mesa antiga com pilha maior
+    # também acerta aqui); depois o saldo anda com o jogo, e quem
+    # quebrar recompra no mesmo valor atual do jogador.
+    referencia = saldo_referencia_adversarios(room)
+    for p in players:
+        if p["is_bot"] and (room["hand_no"] == 0 or p["chips"] < BIG_BLIND):
+            if room["hand_no"] > 0:
+                log(room, f"{p['name']} recomprou saldo entre mãos.",
+                    p, "bonus")
+            p["chips"] = referencia
         p.update(cards=[], folded=True, sitting_out=True, bet=0, total_bet=0,
                  acted=False, agiu_desde_aumento_completo=False,
                  participou=False, last_action="", hand_name="", won=0,

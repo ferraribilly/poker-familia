@@ -734,6 +734,7 @@ if (document.getElementById("adm-mesa-oval")) {
       $("#adm-mesa-msg").textContent =
         "Nenhuma mesa aberta agora. Quando um jogador sentar, a mesa aparece aqui ao vivo.";
       $("#adm-mesa-info").textContent = "";
+      $("#adm-entrar-jogar").classList.add("oculto");
       $("#adm-chat-mesa").textContent = "";
       $("#adm-chat-msgs").innerHTML =
         `<p class="adm-chat-vazio">Sem mesa aberta, sem chat.</p>`;
@@ -750,6 +751,14 @@ if (document.getElementById("adm-mesa-oval")) {
     $("#adm-mesa-info").textContent =
       `Mão ${mesa.mao_no} · ${mesa.rua} · ${mesa.com_casa ? "Com a casa" : "Só jogadores"}` +
       (mesa.aposta_atual ? ` · aposta atual ${fmtBRL(mesa.aposta_atual)}` : "");
+    /* Mesa ativa com vaga: o admin entra e joga com a própria
+       conta de jogador (mesma sessão do aparelho) direto na mesa.
+       Lotada: botão some — robô não cede lugar. */
+    const btnEntrar = $("#adm-entrar-jogar");
+    const vagas = mesa.vagas ?? Math.max(0, (mesa.maximo || 6) - mesa.jogadores.length);
+    btnEntrar.classList.toggle("oculto", vagas <= 0);
+    btnEntrar.href = "/mesa/" + encodeURIComponent(mesa.codigo);
+    btnEntrar.textContent = `▶ Entrar e jogar nesta mesa (${vagas} vaga${vagas === 1 ? "" : "s"})`;
     const n = mesa.jogadores.length;
     $("#adm-assentos").innerHTML = mesa.jogadores.map((j, i) => {
       const ang = (i / Math.max(n, 1)) * Math.PI * 2 + Math.PI / 2;

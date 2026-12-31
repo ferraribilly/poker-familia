@@ -16,7 +16,8 @@ BIG_BLIND = 100            # R$ 1,00 = aposta mínima (centavos)
 MIN_RAISE = 100            # aumento mínimo R$ 1,00 (centavos)
 SALDO_INICIAL_CENTAVOS = 1000  # começa com R$ 10,00 de saldo
 START_CHIPS = SALDO_INICIAL_CENTAVOS
-BOT_CHIPS = 50000          # robôs: R$ 500,00 de saldo na mesa
+# Adversário da casa NÃO tem pilha fixa: começa com o MESMO saldo
+# do jogador anfitrião da mesa (ordem 31/12/2026), igual pra todos.
 CARTEIRA_INICIAL_CENTAVOS = SALDO_INICIAL_CENTAVOS
 MAX_PLAYERS = 6            # lugares na mesa (pessoas + robôs)
 TURN_SECONDS = 30          # relógio visual de cada vez
