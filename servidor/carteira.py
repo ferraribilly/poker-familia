@@ -15,8 +15,19 @@ Modelo do William: SALDO em reais brasileiros, um saldo só.
 Simulação de família, sem dinheiro real nem transferência Pix de
 verdade. Valores guardados em centavos
 (inteiro); saldo_carteira_centavos espelha o saldo total do perfil.
+
+Corrida de saldo (saque duplo, depósito × saque, compras juntas):
+toda operação que mexe em saldo relê conta+carteira frescas do
+banco (nunca confia na cópia velha de quem chamou), aplica só o
+delta sobre a versão atual e grava com a trava de versão do
+banco.py. Conflitou no meio, relê e tenta de novo; a chave da
+operação fica marcada na conta (_operacoes) e no histórico da
+carteira, então o retry nunca credita/debita duas vezes.
 """
+import copy
+import random
 import re
+import secrets
 import threading
 import time
 
@@ -26,6 +37,80 @@ from .configuracao import (ABASTECER_MAXIMO_CENTAVOS,
                            CARTEIRA_INICIAL_CENTAVOS)
 
 _LOCK = threading.RLock()
+
+_MAX_TENTATIVAS = 12  # retry de operação de saldo em conflito de versão
+
+
+def _com_retry(operacao):
+    """Roda a operação; em ConflitoVersao relê tudo e tenta de novo.
+
+    A operação tem que ser refeita do zero a cada tentativa (reler
+    conta/carteira frescas e conferir a chave de idempotência), p/
+    o retry não duplicar crédito/débito nem perder o do outro lado.
+    """
+    for tentativa in range(_MAX_TENTATIVAS):
+        try:
+            return operacao()
+        except banco.ConflitoVersao:
+            if tentativa == _MAX_TENTATIVAS - 1:
+                raise
+            time.sleep(min(0.005 * (2 ** tentativa), 0.2)
+                       + random.uniform(0, 0.01))
+
+
+def _conta_fresca(conta):
+    """Conta atual do banco (sem cache), ou cópia da recebida.
+
+    Quem chama pode estar com cópia velha (sessão lida antes de um
+    depósito/saque simultâneo): saldo de operação sai daqui, nunca
+    da cópia. Conta ainda não guardada (teste/montagem) usa a cópia.
+    """
+    fresca = banco.get_banco().buscar_conta(
+        conta["usuario"], fresco=True)
+    return fresca if fresca is not None else copy.deepcopy(conta)
+
+
+def _sincronizar_chamador(destino, fresca):
+    """Atualiza o dict de quem chamou p/ a versão atual da conta.
+
+    No lugar, sem trocar dicts aninhados: a rota de saque segura
+    conta["perfil"] antes de resolver a chave Pix e debita nele
+    depois — trocar o perfil faria o débito sumir ao salvar.
+    """
+    if isinstance(destino, dict) and destino is not fresca:
+        banco._atualizar_no_lugar(destino, fresca)
+    return destino
+
+
+def _operacao_marcada(conta, chave):
+    """Registro da operação já aplicada na conta, ou None."""
+    if not chave:
+        return None
+    for item in conta.get("_operacoes", []) or []:
+        if isinstance(item, dict) and item.get("chave") == chave:
+            return item
+    return None
+
+
+def _marcar_operacao(conta, chave, **extra):
+    """Marca a operação na conta (mesma gravação do saldo).
+
+    Se a carteira conflitar depois da conta gravada, o retry vê a
+    marca e só completa o histórico — não credita de novo.
+    """
+    if not chave or _operacao_marcada(conta, chave):
+        return
+    operacoes = [i for i in (conta.get("_operacoes") or [])
+                 if isinstance(i, dict) and i.get("chave")]
+    operacoes.append({"chave": str(chave)[:80],
+                      "quando": int(time.time()), **extra})
+    conta["_operacoes"] = operacoes[-50:]
+
+
+def _historico_tem_chave(carteira, chave):
+    return bool(chave) and any(
+        i.get("chave") == chave
+        for i in carteira.get("historico", []) or [])
 
 
 def fmt_brl(centavos):
@@ -214,7 +299,7 @@ def _cpf_salvo(salvos):
 
 def cpf_salvo_exibicao(conta):
     """CPF salvo p/ tela/admin: inteiro formatado, sem máscara."""
-    carteira = garantir_carteira(conta)
+    carteira = garantir_carteira(conta, fresco=True)
     dados = _dados_compra_limpos(
         carteira.get("dados_compra"), carteira, conta)
     return dados["cpf_mascarado"]
@@ -304,18 +389,24 @@ def _normalizar(carteira, conta):
                     if c.isalnum() or c in "-_")[:128],
                 "creditado": bool(item.get("creditado")),
                 "estornado": bool(item.get("estornado")),
-                "estorno_id": str(item.get("estorno_id", ""))[:30],
                 "metodo": _metodo_limpo(item.get("metodo")),
-                "conta_mp_id": str(item.get("conta_mp_id", ""))[:40],
-                "conta_mp_nome": str(item.get("conta_mp_nome", ""))[:40],
                 "split_centavos": max(
                     0, _inteiro(item.get("split_centavos"))),
+                # Afiliado do pedido: sem estes campos aqui, salvar
+                # o pedido MP descartava o bônus de 50% no caminho.
+                "afiliado_codigo": "".join(
+                    c for c in str(item.get("afiliado_codigo", ""))
+                    .upper() if c.isalnum())[:12],
+                "afiliado_usuario": str(
+                    item.get("afiliado_usuario", ""))[:120],
+                "afiliado_creditado": bool(
+                    item.get("afiliado_creditado")),
                 "expira_em": max(0, _inteiro(item.get("expira_em"))),
                 "quando": max(0, _inteiro(item.get("quando"))),
             })
     agora = int(time.time())
     criada = max(0, _inteiro(carteira.get("criada_em"), agora)) or agora
-    return {
+    normalizada = {
         "usuario": conta["usuario"],
         "nome": conta.get("nome", ""),
         "saldo_carteira": round(centavos / 100, 2),
@@ -334,10 +425,17 @@ def _normalizar(carteira, conta):
         "atualizada_em_br": carteira.get("atualizada_em_br")
         or _data_hora_br(agora),
     }
+    # Trava de versão: normalizar não pode jogar fora a versão lida,
+    # senão salvar viraria "criação" e conflitaria à toa.
+    versao = carteira.get("_versao")
+    if isinstance(versao, int) and not isinstance(versao, bool) \
+            and versao >= 0:
+        normalizada["_versao"] = versao
+    return normalizada
 
 
-def _salvar(carteira, conta):
-    """Espelha o saldo total (centavos) e o sacado; grava."""
+def _espelhar(carteira, conta):
+    """Espelha saldo total/guardado da conta na carteira (sem gravar)."""
     perfil = conta.get("perfil", {})
     carteira["nome"] = conta.get("nome", carteira.get("nome", ""))
     carteira["modelo"] = "saldo_reais"
@@ -350,32 +448,73 @@ def _salvar(carteira, conta):
     agora = int(time.time())
     carteira["atualizada_em"] = agora
     carteira["atualizada_em_br"] = _data_hora_br(agora)
+    return carteira
+
+
+def _salvar(carteira, conta):
+    """Espelha o saldo total (centavos) e o sacado; grava c/ versão."""
+    _espelhar(carteira, conta)
     banco.get_banco().salvar_carteira(carteira)
     return carteira
 
 
-def garantir_carteira(conta, registrar_cadastro=False):
+def _conta_para_espelho(conta, fresco):
+    """Conta cujo saldo espelha na carteira sem voltar no tempo.
+
+    fresco=True (operação de saldo): relê a conta do banco e
+    sincroniza quem chamou. Leitura comum (polling): usa a cópia
+    recebida, mas se o cache já tem versão mais nova dela (depósito
+    gravado depois da cópia), espelha a mais nova — cópia velha não
+    faz o saldo da carteira andar para trás.
+    """
+    db = banco.get_banco()
+    if fresco:
+        fresca = _conta_fresca(conta)
+        _sincronizar_chamador(conta, fresca)
+        return fresca
+    em_cache = db.buscar_conta(conta["usuario"])
+    if em_cache is not None:
+        versao_cache = em_cache.get("_versao")
+        versao_copia = conta.get("_versao")
+        if isinstance(versao_cache, int) and (
+                not isinstance(versao_copia, int)
+                or versao_cache > versao_copia):
+            return em_cache
+    return conta
+
+
+def garantir_carteira(conta, registrar_cadastro=False, fresco=False):
     """Busca a carteira; conta nova nasce com R$ 10,00 de saldo.
 
     Conta do modelo antigo (ficha + carteira separados) migra uma
     vez só, sem perder valor: fichas viram centavos (1 ficha era
     R$ 0,10) e somam com o que tinha na carteira. Depois disso é
-    um saldo só em R$, sem conversão nenhuma no jogo.
+    um saldo só em R$, sem conversão nenhuma no jogo. A marca
+    _migracao_saldo_reais vai na mesma gravação do saldo migrado:
+    retry em conflito não multiplica o saldo de novo. Criação é
+    insert-only atômica; quem perde a corrida relê a que nasceu.
     """
-    with _LOCK:
+    def tentativa():
         db = banco.get_banco()
-        existente = db.buscar_carteira(conta["usuario"])
+        espelho = _conta_para_espelho(conta, fresco)
+        existente = db.buscar_carteira(conta["usuario"], fresco=fresco)
         if existente:
             if existente.get("modelo") != "saldo_reais":
-                perfil = conta.setdefault("perfil", {})
-                perfil["saldo"] = (
-                    max(0, _inteiro(perfil.get("saldo"))) * 10
-                    + max(0, _inteiro(
-                        existente.get("saldo_carteira_centavos"))))
-                perfil["guardado"] = (
-                    max(0, _inteiro(perfil.get("guardado"))) * 10)
-                db.salvar_conta(conta)
-            carteira = _normalizar(existente, conta)
+                # Migração mexe em saldo: sempre sobre a conta atual.
+                atual = _conta_fresca(conta)
+                if not atual.get("_migracao_saldo_reais"):
+                    perfil = atual.setdefault("perfil", {})
+                    perfil["saldo"] = (
+                        max(0, _inteiro(perfil.get("saldo"))) * 10
+                        + max(0, _inteiro(
+                            existente.get("saldo_carteira_centavos"))))
+                    perfil["guardado"] = (
+                        max(0, _inteiro(perfil.get("guardado"))) * 10)
+                    atual["_migracao_saldo_reais"] = True
+                    db.salvar_conta(atual)
+                _sincronizar_chamador(conta, atual)
+                espelho = atual
+            carteira = _normalizar(existente, espelho)
             # Só grava de volta se fichas/guardado mudaram fora daqui
             # (fim de mão, saque etc.), para não escrever à toa.
             if (existente.get("modelo") != "saldo_reais"
@@ -387,7 +526,7 @@ def garantir_carteira(conta, registrar_cadastro=False):
                     or carteira["dados_saque"]
                     != existente.get("dados_saque")
                     or carteira["nome"] != existente.get("nome")):
-                return _salvar(carteira, conta)
+                return _salvar(carteira, espelho)
             return carteira
         agora = int(time.time())
         carteira = _normalizar({
@@ -399,24 +538,46 @@ def garantir_carteira(conta, registrar_cadastro=False):
                 "fichas": 0,
                 "saldo_carteira_centavos_depois": CARTEIRA_INICIAL_CENTAVOS,
                 "saldo_fichas_depois": max(
-                    0, _inteiro(conta.get("perfil", {}).get("saldo"))),
+                    0, _inteiro(espelho.get("perfil", {}).get("saldo"))),
                 "guardado_depois": max(
-                    0, _inteiro(conta.get("perfil", {}).get("guardado"))),
+                    0, _inteiro(espelho.get("perfil", {}).get("guardado"))),
                 "quando": agora,
                 "quando_br": _data_hora_br(agora),
             }],
             "criada_em": agora,
             "criada_em_br": _data_hora_br(agora),
-        }, conta)
-        return _salvar(carteira, conta)
+        }, espelho)
+        _espelhar(carteira, espelho)
+        if not db.criar_carteira(carteira):
+            # Outra requisição criou no meio: relê a dela no retry,
+            # sem sobrescrever histórico/saldo de ninguém.
+            raise banco.ConflitoVersao(
+                f"carteira de {conta['usuario']} nasceu em outra "
+                "requisição; relendo.")
+        return carteira
 
+    with _LOCK:
+        return _com_retry(tentativa)
 
 def sincronizar(conta, movimento=None):
-    """Espelha o saldo na carteira e registra movimento."""
-    with _LOCK:
-        carteira = garantir_carteira(conta)
-        if movimento:
+    """Espelha o saldo atual na carteira e registra movimento.
+
+    Quem chama já gravou a conta (fim de mão, saque, ajuste): aqui
+    o espelho sai da conta fresca do banco, não da cópia recebida,
+    p/ depósito simultâneo não voltar no tempo. O movimento ganha
+    chave própria: retry em conflito não duplica o histórico.
+    """
+    chave = ""
+    if movimento:
+        chave = str(movimento.get("chave") or "")[:80] \
+            or "mov-" + secrets.token_hex(8)
+
+    def tentativa():
+        fresca = _conta_fresca(conta)
+        carteira = garantir_carteira(fresca, fresco=True)
+        if movimento and not _historico_tem_chave(carteira, chave):
             agora = int(time.time())
+            saldo = max(0, _inteiro(fresca.get("perfil", {}).get("saldo")))
             registro = {
                 "tipo": str(movimento.get("tipo", "movimento"))[:30],
                 "descricao": str(movimento.get("descricao", ""))[:220],
@@ -426,27 +587,32 @@ def sincronizar(conta, movimento=None):
                 "pacote": str(movimento.get("pacote", ""))[:40],
                 "itens": _itens_limpos(movimento.get("itens")),
                 "sala": str(movimento.get("sala", ""))[:12],
-                "chave": str(movimento.get("chave", ""))[:80],
+                "chave": chave,
                 "cpf_mascarado": str(movimento.get("cpf_mascarado", ""))[:20],
                 "telefone_mascarado": str(
                     movimento.get("telefone_mascarado", ""))[:20],
                 "chave_pix_mascarada": str(
                     movimento.get("chave_pix_mascarada", ""))[:80],
                 "saque_id": str(movimento.get("saque_id", ""))[:20],
+                "pagamento_id": str(
+                    movimento.get("pagamento_id", ""))[:30],
                 "status": str(movimento.get("status", ""))[:30],
                 "metodo": _metodo_limpo(movimento.get("metodo")),
-                "saldo_carteira_centavos_depois":
-                    carteira["saldo_carteira_centavos"],
-                "saldo_fichas_depois": max(
-                    0, _inteiro(conta.get("perfil", {}).get("saldo"))),
+                "saldo_carteira_centavos_depois": saldo,
+                "saldo_fichas_depois": saldo,
                 "guardado_depois": max(
-                    0, _inteiro(conta.get("perfil", {}).get("guardado"))),
+                    0, _inteiro(fresca.get("perfil", {}).get("guardado"))),
                 "quando": agora,
                 "quando_br": _data_hora_br(agora),
             }
             carteira["historico"] = (carteira.get("historico", [])
                                      + [registro])[-100:]
-        return _salvar(carteira, conta)
+        resultado = _salvar(carteira, fresca)
+        _sincronizar_chamador(conta, fresca)
+        return resultado
+
+    with _LOCK:
+        return _com_retry(tentativa)
 
 
 def formatar_telefone(telefone):
@@ -463,6 +629,7 @@ def carteira_publica(conta):
     carteira = garantir_carteira(conta)
     publica = dict(carteira)
     publica.pop("pagamentos_mp", None)  # pedidos MP: só servidor
+    publica.pop("_versao", None)  # trava interna, não vai p/ tela
     publica["saldo_carteira_formatado"] = fmt_brl(
         carteira["saldo_carteira_centavos"])
     publica["saldo_formatado"] = publica["saldo_carteira_formatado"]
@@ -531,97 +698,146 @@ def carteira_publica(conta):
     return publica
 
 
-def creditar_bonus_carteira(conta, centavos):
-    """Bônus do dia entra direto no saldo."""
-    with _LOCK:
-        carteira = garantir_carteira(conta)
-        perfil = conta.setdefault("perfil", {})
-        perfil["saldo"] = max(0, _inteiro(perfil.get("saldo"))) + int(centavos)
+def _creditar_delta(conta, centavos, chave, tipo, descricao, metodo="",
+                    fichas=None, status="approved"):
+    """Credita delta no saldo atual, 1x por chave. (carteira, creditou)
+
+    Base do bônus do dia/afiliado: relê conta+carteira frescas,
+    marca a chave na mesma gravação do saldo e só completa o
+    histórico no retry — corrida/repetição não credita duas vezes
+    nem apaga crédito simultâneo.
+    """
+    estado = {"creditou": False}
+
+    def tentativa():
+        fresca = _conta_fresca(conta)
+        carteira = garantir_carteira(fresca, fresco=True)
+        if _operacao_marcada(fresca, chave) \
+                or _historico_tem_chave(carteira, chave):
+            if not _historico_tem_chave(carteira, chave):
+                # Conta já creditada numa tentativa anterior e a
+                # carteira conflitou: só completa o histórico.
+                _anexar_historico(carteira, fresca, tipo, descricao,
+                                  centavos, chave, metodo, fichas, status)
+                carteira = _salvar(carteira, fresca)
+            else:
+                carteira = _salvar(carteira, fresca)
+            _sincronizar_chamador(conta, fresca)
+            return carteira, estado["creditou"]
+        perfil = fresca.setdefault("perfil", {})
+        perfil["saldo"] = max(0, _inteiro(perfil.get("saldo"))) \
+            + int(centavos)
         perfil["guardado"] = (max(0, _inteiro(perfil.get("guardado")))
                               + int(centavos))
-        banco.get_banco().salvar_conta(conta)
-        carteira["saldo_carteira_centavos"] = perfil["saldo"]
-        agora = int(time.time())
-        carteira["historico"] = (carteira.get("historico", []) + [{
-            "tipo": "bonus_dia",
-            "descricao": f"Bônus do dia: +{fmt_brl(centavos)} de saldo "
-                         ".",
-            "valor_carteira_centavos": int(centavos),
-            "fichas": 0,
-            "pacote": "", "itens": [], "sala": "", "chave": "",
-            "saldo_carteira_centavos_depois":
-                carteira["saldo_carteira_centavos"],
-            "saldo_fichas_depois": max(
-                0, _inteiro(conta.get("perfil", {}).get("saldo"))),
-            "guardado_depois": max(
-                0, _inteiro(conta.get("perfil", {}).get("guardado"))),
-            "quando": agora,
-            "quando_br": _data_hora_br(agora),
-        }])[-100:]
-        return _salvar(carteira, conta)
+        _marcar_operacao(fresca, chave)
+        banco.get_banco().salvar_conta(fresca)
+        estado["creditou"] = True
+        _anexar_historico(carteira, fresca, tipo, descricao,
+                          centavos, chave, metodo, fichas, status)
+        carteira = _salvar(carteira, fresca)
+        _sincronizar_chamador(conta, fresca)
+        return carteira, True
+
+    with _LOCK:
+        return _com_retry(tentativa)
+
+
+def _anexar_historico(carteira, conta, tipo, descricao, centavos,
+                      chave, metodo="", fichas=None, status="approved"):
+    agora = int(time.time())
+    saldo = max(0, _inteiro(conta.get("perfil", {}).get("saldo")))
+    carteira["historico"] = (carteira.get("historico", []) + [{
+        "tipo": tipo,
+        "status": status,
+        "metodo": metodo,
+        "descricao": str(descricao or "")[:220],
+        "valor_carteira_centavos": int(centavos),
+        "fichas": int(centavos) if fichas is None else fichas,
+        "pacote": "", "itens": [], "sala": "",
+        "chave": str(chave or "")[:80],
+        "saldo_carteira_centavos_depois": saldo,
+        "saldo_fichas_depois": saldo,
+        "guardado_depois": max(
+            0, _inteiro(conta.get("perfil", {}).get("guardado"))),
+        "quando": agora,
+        "quando_br": _data_hora_br(agora),
+    }])[-100:]
+
+
+def creditar_bonus_carteira(conta, centavos):
+    """Bônus do dia entra direto no saldo, uma vez por dia.
+
+    A chave é o dia do bônus: duas requisições juntas (as duas
+    viram bonus_dia=hoje e salvam sem conflitar, mesmo valor) só
+    creditam uma vez.
+    """
+    dia = str(conta.get("perfil", {}).get("bonus_dia") or "")[:10] \
+        or time.strftime("%Y-%m-%d")
+    carteira, _creditou = _creditar_delta(
+        conta, centavos, f"bonus-dia-{dia}", "bonus_dia",
+        f"Bônus do dia: +{fmt_brl(centavos)} de saldo .",
+        fichas=0, status="")
+    return carteira
 
 
 def creditar_bonus_afiliado(conta, centavos, chave, descricao):
     """Bônus afiliado idempotente por pagamento (chave única)."""
-    with _LOCK:
-        carteira = garantir_carteira(conta)
-        if chave and any(i.get("chave")==chave for i in carteira.get("historico",[])):
-            return carteira, False
-        perfil=conta.setdefault("perfil",{})
-        perfil["saldo"]=max(0,_inteiro(perfil.get("saldo")))+int(centavos)
-        perfil["guardado"]=max(0,_inteiro(perfil.get("guardado")))+int(centavos)
-        banco.get_banco().salvar_conta(conta)
-        carteira["saldo_carteira_centavos"]=perfil["saldo"]
-        agora=int(time.time())
-        carteira["historico"]=(carteira.get("historico",[])+[{
-            "tipo":"bonus_afiliado","status":"approved","metodo":"bonus",
-            "descricao":descricao,"valor_carteira_centavos":int(centavos),
-            "fichas":int(centavos),"pacote":"","itens":[],"sala":"",
-            "chave":str(chave)[:80],
-            "saldo_carteira_centavos_depois":perfil["saldo"],
-            "saldo_fichas_depois":perfil["saldo"],
-            "guardado_depois":perfil["guardado"],
-            "quando":agora,"quando_br":_data_hora_br(agora)}])[-100:]
-        return _salvar(carteira,conta), True
+    chave = str(chave or "")[:80] or "afiliado-" + secrets.token_hex(8)
+    return _creditar_delta(conta, centavos, chave, "bonus_afiliado",
+                           descricao, metodo="bonus")
 
 
 def ajustar_saldo_carteira(conta, delta_centavos, descricao):
     """Ajuste do administrador no saldo da carteira, com registro.
 
     Devolve (carteira, antes, depois, erro). Nunca deixa negativo:
-    retirar mais do que tem devolve erro e não mexe em nada.
+    retirar mais do que tem (no saldo atual, relido) devolve erro
+    e não mexe em nada. Retry em conflito não ajusta duas vezes:
+    a chave interna da chamada fica marcada na conta.
     """
     delta = _inteiro(delta_centavos)
-    with _LOCK:
-        carteira = garantir_carteira(conta)
-        antes = max(0, _inteiro(conta["perfil"].get("saldo")))
+    chave = "ajuste-" + secrets.token_hex(8)
+
+    def tentativa():
+        fresca = _conta_fresca(conta)
+        carteira = garantir_carteira(fresca, fresco=True)
+        marcada = _operacao_marcada(fresca, chave)
+        if marcada or _historico_tem_chave(carteira, chave):
+            antes = _inteiro((marcada or {}).get("antes"),
+                             max(0, _inteiro(
+                                 fresca["perfil"].get("saldo"))) - delta)
+            depois = _inteiro((marcada or {}).get("depois"),
+                              max(0, _inteiro(
+                                  fresca["perfil"].get("saldo"))))
+            if not _historico_tem_chave(carteira, chave):
+                _anexar_historico(carteira, fresca, "ajuste_admin",
+                                  descricao, delta, chave,
+                                  fichas=0, status="")
+            carteira = _salvar(carteira, fresca)
+            _sincronizar_chamador(conta, fresca)
+            return carteira, antes, depois, None
+        antes = max(0, _inteiro(fresca["perfil"].get("saldo")))
         depois = antes + delta
         if depois < 0:
+            _sincronizar_chamador(conta, fresca)
             return carteira, antes, antes, (
                 f"O saldo é {fmt_brl(antes)}; não dá para retirar "
                 f"{fmt_brl(abs(delta))} sem ficar negativo.")
-        conta["perfil"]["saldo"] = depois
-        conta["perfil"]["guardado"] = max(
-            0, min(depois, _inteiro(conta["perfil"].get("guardado"))
+        fresca["perfil"]["saldo"] = depois
+        fresca["perfil"]["guardado"] = max(
+            0, min(depois, _inteiro(fresca["perfil"].get("guardado"))
                    + delta))
-        banco.get_banco().salvar_conta(conta)
-        carteira["saldo_carteira_centavos"] = depois
-        agora = int(time.time())
-        carteira["historico"] = (carteira.get("historico", []) + [{
-            "tipo": "ajuste_admin",
-            "descricao": str(descricao or "")[:220],
-            "valor_carteira_centavos": delta,
-            "fichas": 0, "pacote": "", "itens": [], "sala": "",
-            "chave": "",
-            "saldo_carteira_centavos_depois": depois,
-            "saldo_fichas_depois": max(
-                0, _inteiro(conta.get("perfil", {}).get("saldo"))),
-            "guardado_depois": max(
-                0, _inteiro(conta.get("perfil", {}).get("guardado"))),
-            "quando": agora, "quando_br": _data_hora_br(agora),
-        }])[-100:]
-        return _salvar(carteira, conta), antes, depois, None
+        _marcar_operacao(fresca, chave, antes=antes, depois=depois)
+        banco.get_banco().salvar_conta(fresca)
+        _anexar_historico(carteira, fresca, "ajuste_admin",
+                          descricao, delta, chave,
+                          fichas=0, status="")
+        carteira = _salvar(carteira, fresca)
+        _sincronizar_chamador(conta, fresca)
+        return carteira, antes, depois, None
 
+    with _LOCK:
+        return _com_retry(tentativa)
 
 # ---------------------------------------------------------------- compra
 # Comprar saldo: nome completo, CPF e telefone, pagamento simulado.
@@ -745,7 +961,7 @@ def resolver_chave_pix(conta, chave):
     Digitou chave nova válida, ela vira a cadastrada. Máscara diferente
     da salva não vale: tem que digitar a chave nova inteira.
     """
-    carteira = garantir_carteira(conta)
+    carteira = garantir_carteira(conta, fresco=True)
     salva = _dados_saque_limpos(carteira.get("dados_saque"))
     texto = " ".join(str(chave or "").split()).strip()
     if (not texto or texto == salva["chave_pix_mascarada"]) \
@@ -763,38 +979,54 @@ def registrar_saque_pix(conta, valor_centavos, tipo, mascara, sala="",
                         saque_id=""):
     """Grava chave Pix mascarada + saída no histórico da carteira.
 
-    Quem chama já baixou o saldo do perfil: sacou, saiu. Aqui o
-    movimento entra negativo e o saldo espelhado é o de depois.
+    Quem chama já baixou o saldo do perfil e gravou a conta com a
+    trava de versão (saque em corrida conflita lá e não chega
+    aqui): sacou, saiu. Aqui o movimento entra negativo uma vez
+    só por saque_id e o saldo espelhado é o atual do banco, p/
+    depósito simultâneo não ser apagado pelo espelho.
     """
     valor = max(0, _inteiro(valor_centavos))
-    with _LOCK:
-        carteira = garantir_carteira(conta)
+    saque_id = str(saque_id or "")[:20]
+
+    def tentativa():
+        fresca = _conta_fresca(conta)
+        carteira = garantir_carteira(fresca, fresco=True)
         carteira["dados_saque"] = {
             "chave_pix_mascarada": str(mascara or "")[:80],
             "chave_pix_tipo": str(tipo or "")[:20],
         }
-        agora = int(time.time())
-        saldo_depois = max(0, _inteiro(conta["perfil"].get("saldo")))
-        carteira["historico"] = (carteira.get("historico", []) + [{
-            "tipo": "saque_pix", "status": "saque", "metodo": "pix",
-            "descricao": (
-                f"Saque via Pix: -{fmt_brl(valor)} "
-                f"para a chave {mascara}. "
-                f"Saldo agora: {fmt_brl(saldo_depois)}."),
-            "valor_carteira_centavos": -valor,
-            "fichas": -valor,
-            "pacote": "", "itens": [], "sala": str(sala or "")[:12],
-            "chave": "", "cpf_mascarado": "", "telefone_mascarado": "",
-            "chave_pix_mascarada": str(mascara or "")[:80],
-            "saque_id": str(saque_id or "")[:20],
-            "saldo_carteira_centavos_depois": saldo_depois,
-            "saldo_fichas_depois": saldo_depois,
-            "guardado_depois": max(
-                0, _inteiro(conta["perfil"].get("guardado"))),
-            "quando": agora, "quando_br": _data_hora_br(agora),
-        }])[-100:]
-        return _salvar(carteira, conta)
+        ja_registrado = bool(saque_id) and any(
+            i.get("saque_id") == saque_id
+            for i in carteira.get("historico", []) or [])
+        if not ja_registrado:
+            agora = int(time.time())
+            saldo_depois = max(
+                0, _inteiro(fresca["perfil"].get("saldo")))
+            carteira["historico"] = (carteira.get("historico", []) + [{
+                "tipo": "saque_pix", "status": "saque", "metodo": "pix",
+                "descricao": (
+                    f"Saque via Pix: -{fmt_brl(valor)} "
+                    f"para a chave {mascara}. "
+                    f"Saldo agora: {fmt_brl(saldo_depois)}."),
+                "valor_carteira_centavos": -valor,
+                "fichas": -valor,
+                "pacote": "", "itens": [], "sala": str(sala or "")[:12],
+                "chave": "", "cpf_mascarado": "",
+                "telefone_mascarado": "",
+                "chave_pix_mascarada": str(mascara or "")[:80],
+                "saque_id": saque_id,
+                "saldo_carteira_centavos_depois": saldo_depois,
+                "saldo_fichas_depois": saldo_depois,
+                "guardado_depois": max(
+                    0, _inteiro(fresca["perfil"].get("guardado"))),
+                "quando": agora, "quando_br": _data_hora_br(agora),
+            }])[-100:]
+        resultado = _salvar(carteira, fresca)
+        _sincronizar_chamador(conta, fresca)
+        return resultado
 
+    with _LOCK:
+        return _com_retry(tentativa)
 
 def valor_para_centavos(valor):
     """Aceita centavos (inteiro), reais (número) ou texto '25,50'.
@@ -829,7 +1061,7 @@ def validar_dados_compra(conta, nome, cpf, telefone):
     inteiro do banco manda; sem inteiro, modo teste usa documento
     de teste no servidor e preserva o CPF salvo como está.
     """
-    carteira = garantir_carteira(conta)
+    carteira = garantir_carteira(conta, fresco=True)
     salvos = _dados_compra_limpos(
         carteira.get("dados_compra"), carteira, conta)
     nome_limpo = " ".join(str(nome or "").split())[:80] or salvos["nome"]
@@ -861,15 +1093,23 @@ def validar_dados_compra(conta, nome, cpf, telefone):
 def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
                         dados, device_id="", expira_em=0, metodo="",
                         conta_mp_id="", conta_mp_nome="",
-                        split_centavos=0, afiliado_codigo="", afiliado_usuario=""):
-    """Guarda o pedido MP pendente (sem creditar nada)."""
-    with _LOCK:
-        carteira = garantir_carteira(conta)
+                        split_centavos=0, afiliado_codigo="",
+                        afiliado_usuario=""):
+    """Guarda o pedido MP pendente (sem creditar nada).
+
+    Relê a carteira fresca e grava com versão: pedido simultâneo
+    ou depósito no meio não apaga este pedido (nem o afiliado
+    dele), e retry substitui a mesma referência, sem duplicar.
+    """
+    def tentativa():
+        fresca = _conta_fresca(conta)
+        carteira = garantir_carteira(fresca, fresco=True)
         antigos = _dados_compra_limpos(
-            carteira.get("dados_compra"), carteira, conta)
+            carteira.get("dados_compra"), carteira, fresca)
         carteira["dados_compra"] = {
             "nome": dados["nome"],
-            "cpf": antigos["cpf"] if dados.get("preservar_cpf_salvo") else dados["cpf"],
+            "cpf": antigos["cpf"] if dados.get("preservar_cpf_salvo")
+            else dados["cpf"],
             "cpf_mascarado": dados["cpf_mascara"],
             "cpf_cifrado": (antigos.get("cpf_cifrado", "")
                             if dados.get("preservar_cpf_salvo")
@@ -887,7 +1127,9 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
             "conta_mp_id": str(conta_mp_id or "")[:40],
             "conta_mp_nome": str(conta_mp_nome or "")[:40],
             "split_centavos": int(split_centavos or 0),
-            "afiliado_codigo": str(afiliado_codigo or "")[:12],
+            "afiliado_codigo": "".join(
+                c for c in str(afiliado_codigo or "").upper()
+                if c.isalnum())[:12],
             "afiliado_usuario": str(afiliado_usuario or "")[:120],
             "afiliado_creditado": False,
             "quando": int(time.time()),
@@ -896,16 +1138,26 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
             [p for p in carteira.get("pagamentos_mp", [])
              if p.get("referencia") != pedido["referencia"]]
             + [pedido])[-30:]
-        _salvar(carteira, conta)
-        return pedido
+        _salvar(carteira, fresca)
+        _sincronizar_chamador(conta, fresca)
+        return copy.deepcopy(pedido)
+
+    with _LOCK:
+        return _com_retry(tentativa)
 
 
 def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
                         creditado=None, expira_em=None, metodo=None,
-                        estornado=None, estorno_id=None, afiliado_creditado=None):
-    """Atualiza status/id do pedido MP; devolve o pedido ou None."""
-    with _LOCK:
-        carteira = garantir_carteira(conta)
+                        estornado=None, estorno_id=None,
+                        afiliado_creditado=None):
+    """Atualiza status/id do pedido MP; devolve o pedido ou None.
+
+    Sobre a carteira fresca, com retry: atualizar o pedido nunca
+    apaga afiliado nem crédito que entrou no meio.
+    """
+    def tentativa():
+        fresca = _conta_fresca(conta)
+        carteira = garantir_carteira(fresca, fresco=True)
         achado = None
         for pedido in carteira.get("pagamentos_mp", []):
             if pedido.get("referencia") == referencia:
@@ -927,17 +1179,20 @@ def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
                     pedido["estorno_id"] = str(estorno_id)[:30]
                 achado = pedido
         if achado:
-            _salvar(carteira, conta)
-        return achado
+            _salvar(carteira, fresca)
+        _sincronizar_chamador(conta, fresca)
+        return copy.deepcopy(achado) if achado else None
+
+    with _LOCK:
+        return _com_retry(tentativa)
 
 
 def pedido_mp_por_pagamento(conta, pagamento_id):
-    carteira = garantir_carteira(conta)
+    carteira = garantir_carteira(conta, fresco=True)
     for pedido in carteira.get("pagamentos_mp", []):
         if pedido.get("pagamento_id") == str(pagamento_id):
-            return pedido
+            return copy.deepcopy(pedido)
     return None
-
 
 def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
                          nome, cpf, telefone, chave="", device_id="",
@@ -948,24 +1203,35 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
     Compra uma só, sem ficha nem crédito antes. Simulação, sem
     dinheiro real. CPF salvo mostrado sem máscara.
     Devolve (carteira, erro, status, campo, repetida).
+
+    O crédito soma sobre o saldo ATUAL do banco (conta relida
+    fresca), nunca sobre a cópia de quem chamou: compra simultânea
+    ou saque no meio não apaga crédito. A chave fica marcada na
+    conta na mesma gravação do saldo; se a carteira conflitar, o
+    retry só completa o histórico, sem creditar de novo — e
+    devolve repetida=False, porque quem creditou foi esta chamada
+    (a mesa ainda precisa receber o saldo). Repetida de verdade é
+    a mesma chave chegando numa chamada nova.
     """
-    nome_limpo = " ".join(str(nome or "").split())[:80]
+    nome_digitado = " ".join(str(nome or "").split())[:80]
     preco = max(0, _inteiro(preco_total_centavos))
     total_fichas = max(0, _inteiro(total_fichas))
     itens = _itens_limpos(itens)
-    with _LOCK:
-        carteira = garantir_carteira(conta)
-        chave = str(chave or "")[:80]
-        if chave and any(i.get("chave") == chave for i in carteira.get("historico", [])):
-            return carteira, None, 200, "", True
+    chave_original = str(chave or "")[:80]
+    chave = chave_original or "compra-" + secrets.token_hex(8)
+    estado = {"creditou": False}
+
+    def tentativa():
+        fresca = _conta_fresca(conta)
+        carteira = garantir_carteira(fresca, fresco=True)
         salvos = _dados_compra_limpos(
-        carteira.get("dados_compra"), carteira, conta)
+            carteira.get("dados_compra"), carteira, fresca)
         # Próxima compra preenchida: campo vazio (ou CPF ainda na
         # máscara salva) reaproveita o que está na conta. Digitou
         # dado novo, vale o novo e ele passa a ser o salvo.
-        if not nome_limpo:
-            nome_limpo = salvos["nome"]
+        nome_limpo = nome_digitado or salvos["nome"]
         if len(nome_limpo.split()) < 2:
+            _sincronizar_chamador(conta, fresca)
             return carteira, "Preencha o nome completo.", 400, "nome", False
         if salvos["cpf_mascarado"]:
             cpf_mascara = salvos["cpf_mascarado"]
@@ -976,59 +1242,86 @@ def comprar_saldo_direto(conta, itens, preco_total_centavos, total_fichas,
             cpf_inteiro_salvo = _so_digitos(cpf)
             cpf_cifrado = _cifrar_cpf(cpf)
         else:
-            return carteira, "CPF inválido. Confira os números.", 400, "cpf", False
+            _sincronizar_chamador(conta, fresca)
+            return carteira, "CPF inválido. Confira os números.", 400, \
+                "cpf", False
         tel = telefone_valido(telefone) or (
             salvos["telefone"] if not str(telefone or "").strip() else "")
         if not tel:
-            return carteira, "Telefone inválido. Use DDD + número.", 400, "telefone", False
+            _sincronizar_chamador(conta, fresca)
+            return carteira, "Telefone inválido. Use DDD + número.", 400, \
+                "telefone", False
         carteira["dados_compra"] = {
             "nome": nome_limpo, "cpf": cpf_inteiro_salvo,
             "cpf_mascarado": cpf_mascara,
             "cpf_cifrado": cpf_cifrado,
             "telefone": tel,
         }
-        conta["perfil"]["saldo"] = max(0, _inteiro(conta["perfil"].get("saldo"))) + total_fichas
-        conta["perfil"]["stats"]["compras"] = _inteiro(conta["perfil"].get("stats", {}).get("compras")) + 1
-        banco.get_banco().salvar_conta(conta)
-        agora = int(time.time())
-        detalhe = ", ".join(f"{i['quantidade']}× {i['cor_nome']}" for i in itens)
-        carteira["historico"] = (carteira.get("historico", []) + [{
-            "tipo": "compra_saldo",
-            "status": "approved", "metodo": _metodo_limpo(metodo) or "pix",
-            "descricao": (f"Compra de saldo: {detalhe}. Pagamento "
-                          + ("Pix aprovado " if (_metodo_limpo(metodo) or "pix") == "pix"
-                             else "Cartão aprovado ")
-                          + (f"(pagamento {pagamento_id}) " if pagamento_id else "")
-                          + f"de {fmt_brl(preco)} "
-                          f"({nome_limpo}, CPF {cpf_mascara}, "
-                          f"tel. {mascarar_telefone(tel)}). "
-                          f"Saldo agora: "
-                          f"{fmt_brl(conta['perfil']['saldo'])}."),
-            "valor_carteira_centavos": total_fichas, "fichas": total_fichas,
-            "pacote": ",".join(i["id"] for i in itens)[:40], "itens": itens,
-            "sala": "", "chave": chave,
-            "pagamento_id": str(pagamento_id or "")[:30],
-            "conta_mp_id": str(conta_mp_id or "")[:40],
-            "conta_mp_nome": str(conta_mp_nome or "")[:40],
-            # deviceId Mercado Pago (security.js): guardado p/
-            # antifraude quando o pagamento for real; não aparece
-            # na descrição nem na tela.
-            "device_id": "".join(
-                c for c in str(device_id or "")
-                if c.isalnum() or c in "-_")[:128],
-            "cpf": cpf_mascara, "cpf_mascarado": cpf_mascara,
-            "telefone_mascarado": mascarar_telefone(tel),
-            "saldo_carteira_centavos_depois": carteira["saldo_carteira_centavos"],
-            "saldo_fichas_depois": conta["perfil"]["saldo"],
-            "guardado_depois": max(0, _inteiro(conta["perfil"].get("guardado"))),
-            "quando": agora, "quando_br": _data_hora_br(agora),
-        }])[-100:]
-        return _salvar(carteira, conta), None, 200, "", False
+        ja_feita = _operacao_marcada(fresca, chave) is not None \
+            or _historico_tem_chave(carteira, chave)
+        if not ja_feita:
+            perfil = fresca.setdefault("perfil", {})
+            perfil["saldo"] = max(0, _inteiro(perfil.get("saldo"))) \
+                + total_fichas
+            stats = perfil.setdefault("stats", {})
+            stats["compras"] = _inteiro(stats.get("compras")) + 1
+            _marcar_operacao(fresca, chave)
+            banco.get_banco().salvar_conta(fresca)
+            estado["creditou"] = True
+        if not _historico_tem_chave(carteira, chave):
+            agora = int(time.time())
+            detalhe = ", ".join(
+                f"{i['quantidade']}× {i['cor_nome']}" for i in itens)
+            saldo_depois = max(
+                0, _inteiro(fresca["perfil"].get("saldo")))
+            carteira["historico"] = (carteira.get("historico", []) + [{
+                "tipo": "compra_saldo",
+                "status": "approved",
+                "metodo": _metodo_limpo(metodo) or "pix",
+                "descricao": (f"Compra de saldo: {detalhe}. Pagamento "
+                              + ("Pix aprovado "
+                                 if (_metodo_limpo(metodo) or "pix") == "pix"
+                                 else "Cartão aprovado ")
+                              + (f"(pagamento {pagamento_id}) "
+                                 if pagamento_id else "")
+                              + f"de {fmt_brl(preco)} "
+                              f"({nome_limpo}, CPF {cpf_mascara}, "
+                              f"tel. {mascarar_telefone(tel)}). "
+                              f"Saldo agora: {fmt_brl(saldo_depois)}."),
+                "valor_carteira_centavos": total_fichas,
+                "fichas": total_fichas,
+                "pacote": ",".join(i["id"] for i in itens)[:40],
+                "itens": itens,
+                "sala": "", "chave": chave,
+                "pagamento_id": str(pagamento_id or "")[:30],
+                "conta_mp_id": str(conta_mp_id or "")[:40],
+                "conta_mp_nome": str(conta_mp_nome or "")[:40],
+                # deviceId Mercado Pago (security.js): guardado p/
+                # antifraude quando o pagamento for real; não aparece
+                # na descrição nem na tela.
+                "device_id": "".join(
+                    c for c in str(device_id or "")
+                    if c.isalnum() or c in "-_")[:128],
+                "cpf": cpf_mascara, "cpf_mascarado": cpf_mascara,
+                "telefone_mascarado": mascarar_telefone(tel),
+                "saldo_carteira_centavos_depois": saldo_depois,
+                "saldo_fichas_depois": saldo_depois,
+                "guardado_depois": max(
+                    0, _inteiro(fresca["perfil"].get("guardado"))),
+                "quando": agora, "quando_br": _data_hora_br(agora),
+            }])[-100:]
+        carteira = _salvar(carteira, fresca)
+        _sincronizar_chamador(conta, fresca)
+        repetida = bool(chave_original) and ja_feita \
+            and not estado["creditou"]
+        return carteira, None, 200, "", repetida
 
+    with _LOCK:
+        return _com_retry(tentativa)
 
 def compra_para_estorno(conta, pagamento_id):
     """(carteira, historico_item, pedido) da compra aprovada ou Nones."""
-    carteira = garantir_carteira(conta)
+    carteira = garantir_carteira(conta, fresco=True)
     pid = str(pagamento_id or "")
     item = next((i for i in carteira.get("historico", [])
                  if i.get("tipo") == "compra_saldo"
@@ -1043,13 +1336,22 @@ def registrar_estorno(conta, pagamento_id, estorno_id, valor_centavos,
     """Marca compra/pedido estornados e registra saída no histórico.
 
     Saldo já foi baixado por quem chama. Idempotente: já estornado
-    devolve (carteira, True) sem registrar de novo."""
+    devolve (carteira, True) sem registrar de novo. Sobre a
+    carteira fresca, com retry: estorno em corrida não duplica a
+    saída nem apaga movimento simultâneo.
+    """
     valor = max(0, _inteiro(valor_centavos))
-    with _LOCK:
-        carteira, item, pedido = compra_para_estorno(conta, pagamento_id)
+
+    def tentativa():
+        fresca = _conta_fresca(conta)
+        carteira, item, pedido = compra_para_estorno(
+            fresca, pagamento_id)
         if item is None:
+            _sincronizar_chamador(conta, fresca)
             return carteira, False
-        if item.get("status") == "refunded" or (pedido and pedido.get("estornado")):
+        if item.get("status") == "refunded" \
+                or (pedido and pedido.get("estornado")):
+            _sincronizar_chamador(conta, fresca)
             return carteira, True
         item["status"] = "refunded"
         item["estorno_id"] = str(estorno_id or "")[:30]
@@ -1058,7 +1360,7 @@ def registrar_estorno(conta, pagamento_id, estorno_id, valor_centavos,
             pedido["estornado"] = True
             pedido["estorno_id"] = str(estorno_id or "")[:30]
         agora = int(time.time())
-        saldo_depois = max(0, _inteiro(conta["perfil"].get("saldo")))
+        saldo_depois = max(0, _inteiro(fresca["perfil"].get("saldo")))
         carteira["historico"] = (carteira.get("historico", []) + [{
             "tipo": "estorno", "status": "refunded",
             "metodo": item.get("metodo", ""),
@@ -1071,13 +1373,19 @@ def registrar_estorno(conta, pagamento_id, estorno_id, valor_centavos,
             "pagamento_id": str(pagamento_id)[:30],
             "estorno_id": str(estorno_id or "")[:30],
             "conta_mp_id": item.get("conta_mp_id", ""),
-            "conta_mp_nome": str(conta_mp_nome or item.get("conta_mp_nome", ""))[:40],
+            "conta_mp_nome": str(
+                conta_mp_nome or item.get("conta_mp_nome", ""))[:40],
             "saldo_carteira_centavos_depois": saldo_depois,
             "saldo_fichas_depois": saldo_depois,
-            "guardado_depois": max(0, _inteiro(conta["perfil"].get("guardado"))),
+            "guardado_depois": max(
+                0, _inteiro(fresca["perfil"].get("guardado"))),
             "quando": agora, "quando_br": _data_hora_br(agora),
         }])[-100:]
-        return _salvar(carteira, conta), False
+        carteira = _salvar(carteira, fresca)
+        _sincronizar_chamador(conta, fresca)
+        return carteira, False
 
+    with _LOCK:
+        return _com_retry(tentativa)
 
 comprar_fichas_direto = comprar_saldo_direto

@@ -12,9 +12,15 @@ Segurança:
   ninguém. Não há criação de senha no primeiro acesso nem
   troca de senha pelo painel.
 - Sessão do admin é separada (cookie poker_admin_sessao), guarda só
-  o hash do token e dura 12 horas.
+  o hash do token e dura 12 horas. Cookie HttpOnly + SameSite=Lax e
+  Secure sempre que a conexão é HTTPS (atrás do proxy do Render o
+  protocolo real vem do ProxyFix em servidor/__init__.py; no Render
+  o Secure é forçado, pois lá só existe HTTPS).
 - Senha errada repetida bloqueia novas tentativas por 10 minutos
-  (5 erros), para ninguém ficar chutando a senha.
+  (5 erros, contando login e confirmação de senha do estorno), para
+  ninguém ficar chutando a senha. A contagem é pelo IP real
+  (ip_real): X-Forwarded-For forjado não muda a contagem — só o IP
+  que o proxy confiável do Render acrescentou vale.
 - Toda alteração de saldo/conta gera registro na coleção
   auditoria_admin, com data e hora no modelo brasileiro. Nenhuma
   ficha é criada ou retirada sem registro.
@@ -32,7 +38,7 @@ import time
 from flask import Blueprint, jsonify, make_response, request
 
 from . import (banco, bitly, carteira, cloudinary_audio,
-               configuracao, contas, jogo, mercadopago)
+               configuracao, contas, ip_real, jogo, mercadopago)
 
 admin_api = Blueprint("admin_api", __name__)
 
@@ -99,12 +105,31 @@ def _iniciar_sessao_admin():
     return token
 
 
+def _cookie_seguro():
+    """Secure no cookie do admin sempre que houver HTTPS de verdade.
+
+    request.is_secure já enxerga o HTTPS atrás do Render (ProxyFix
+    x_proto em servidor/__init__.py). No Render força Secure mesmo se
+    o proxy não estiver configurado, porque lá o acesso é só HTTPS.
+    POKER_COOKIE_SECURE=1/0 força ligado/desligado (0 só p/ teste
+    local em http). O cookie do jogador fica em rotas_api.py.
+    """
+    forcado = os.environ.get("POKER_COOKIE_SECURE", "").strip().lower()
+    if forcado in ("1", "true", "sim"):
+        return True
+    if forcado in ("0", "false", "nao", "não"):
+        return False
+    return bool(request.is_secure
+                or os.environ.get("RENDER")
+                or os.environ.get("RENDER_EXTERNAL_URL"))
+
+
 def _resposta_admin(token=None, dados=None, status=200):
     resp = make_response(jsonify(dados or {"ok": True}), status)
     if token:
         resp.set_cookie("poker_admin_sessao", token,
                         max_age=SESSAO_ADMIN_HORAS * 3600, httponly=True,
-                        samesite="Lax", secure=request.is_secure, path="/")
+                        samesite="Lax", secure=_cookie_seguro(), path="/")
     return resp
 
 
@@ -114,22 +139,39 @@ def _exigir_admin():
 
 # ------------------------------------------------------- bloqueio por erro
 def _ip():
-    return request.headers.get("X-Forwarded-For", request.remote_addr or "?") \
-        .split(",")[0].strip()
+    # IP real já resolvido pelo ProxyFix (servidor/__init__.py): no
+    # Render é o último IP do X-Forwarded-For, o que o proxy
+    # confiável acrescentou. Ler o primeiro IP do cabeçalho aqui
+    # deixaria qualquer visitante forjar X-Forwarded-For e escapar
+    # do bloqueio trocando o valor a cada tentativa.
+    return ip_real()
 
 
 def _segundos_bloqueado():
-    registro = _ERROS.get(_ip(), {})
-    restante = int(registro.get("bloqueado_ate", 0) - time.time())
+    with _LOCK:
+        registro = _ERROS.get(_ip(), {})
+        restante = int(registro.get("bloqueado_ate", 0) - time.time())
     return max(0, restante)
 
 
 def _registrar_erro():
     with _LOCK:
+        agora = time.time()
+        if len(_ERROS) > 10000:   # limpa registros vencidos, mapa finito
+            for ip in [i for i, r in _ERROS.items()
+                       if r.get("bloqueado_ate", 0) <= agora
+                       and agora - r.get("ultimo", 0) > BLOQUEIO_SEGUNDOS]:
+                _ERROS.pop(ip, None)
         registro = _ERROS.setdefault(_ip(), {"vezes": 0, "bloqueado_ate": 0})
+        # Erro velho (fora da janela) não conta mais: são 5 erros
+        # dentro de 10 minutos que bloqueiam, não 5 erros para sempre.
+        if agora - registro.get("ultimo", 0) > BLOQUEIO_SEGUNDOS \
+                and registro.get("bloqueado_ate", 0) <= agora:
+            registro["vezes"] = 0
+        registro["ultimo"] = agora
         registro["vezes"] += 1
         if registro["vezes"] >= MAX_ERROS:
-            registro["bloqueado_ate"] = time.time() + BLOQUEIO_SEGUNDOS
+            registro["bloqueado_ate"] = agora + BLOQUEIO_SEGUNDOS
             registro["vezes"] = 0
 
 
@@ -287,7 +329,8 @@ def api_admin_sair():
     if token:
         banco.get_banco().apagar_sessao_admin(contas.hash_token(token))
     resp = make_response(jsonify({"ok": True}))
-    resp.delete_cookie("poker_admin_sessao", path="/")
+    resp.delete_cookie("poker_admin_sessao", path="/", httponly=True,
+                       samesite="Lax", secure=_cookie_seguro())
     return resp
 
 

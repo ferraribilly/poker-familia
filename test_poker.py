@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v100-afiliado" in sw.data
+      sw.status_code == 200 and b"poker-v101-blindagem-pentest" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1091,7 +1091,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v100-afiliado" in sw.get_data(as_text=True))
+      and "poker-v101-blindagem-pentest" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -3213,9 +3213,9 @@ _mutada["perfil"]["saldo"] = 1  # mexeu sem salvar: não pode vazar
 check("cache: mexer na cópia sem salvar não contamina o saldo",
       _db_cache.buscar_conta("cache@familia.com")["perfil"]["saldo"]
       == 7777)
-_token_cache = _cache_cli.post("/api/conta/entrar", json={
-    "usuario": "cache@familia.com", "senha": "segredo123"}
-).get_json()["token"]
+_cache_cli.post("/api/conta/entrar", json={
+    "usuario": "cache@familia.com", "senha": "segredo123"})
+_token_cache = _cache_cli.get_cookie("poker_sessao").value
 _cache_cli.post("/api/conta/sair", json={})
 check("cache: sair apaga a sessão na hora (sem esperar TTL)",
       _cache_cli.get("/api/conta/saldo", headers={

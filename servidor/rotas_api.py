@@ -11,10 +11,12 @@ chave Pix cadastrada (confirmação simulada): sacou, saiu, o saldo
 total diminui de verdade. Não é mover saldo da mesa pra Carteira.
 """
 import os
+import re
 import secrets
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse, urlunparse
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, jsonify, make_response, request
@@ -60,18 +62,53 @@ def _exigir_login():
     return contas.conta_atual()
 
 
+def _jogador_da_conta(room, player_id, conta):
+    """Lugar na mesa só se for da conta logada (player.usuario).
+
+    player_id/host_id alheio (vazado no estado/chat/Live) não vê
+    cartas, não age, não conversa e não manda na mesa dos outros.
+    """
+    if not conta:
+        return None
+    return jogo.jogador_da_conta(room, player_id, conta["usuario"])
+
+
+def _host_da_conta(room, player_id, conta):
+    """Anfitrião só se o lugar de host for da conta logada."""
+    player = _jogador_da_conta(room, player_id, conta)
+    if not player or player["id"] != room["host_id"]:
+        return None
+    return player
+
+
+def _cookie_seguro():
+    return bool(request.is_secure or os.environ.get("RENDER")
+                or os.environ.get("RENDER_EXTERNAL_URL")
+                or os.environ.get("POKER_COOKIE_SECURE") == "1")
+
+
+@api.errorhandler(banco.ConflitoVersao)
+def _conflito_versao(_exc):
+    return _erro("Saldo mudou ao mesmo tempo. Confira e tente de novo.", 409)
+
+
+@api.errorhandler(banco.ErroBancoIndisponivel)
+def _banco_fora(_exc):
+    return _erro("Banco indisponível no momento. Tente de novo já já.", 503)
+
+
 def _resposta_login(conta, token, status=200):
     """Resposta de registrar/entrar já deixando o cookie de sessão."""
     # Sem Mongo, manda junto a foto da conta p/ o navegador guardar
     # no storage do aparelho e restaurar depois de reinício.
     resp = make_response(jsonify({
-        "ok": True, "token": token,
+        "ok": True,
         "conta": contas.conta_publica(conta),
         "modo_local": contas.modo_local(),
         "backup_local": contas.snapshot_local(conta)}), status)
     resp.set_cookie("poker_sessao", token, max_age=SESSION_DAYS * 86400,
                     httponly=True, samesite="Lax",
-                    secure=request.is_secure, path="/")
+                    secure=_cookie_seguro(), path="/")
     return resp
 
 
@@ -183,20 +220,23 @@ def _limpar_inativas():
         _persistir_fim_da_mao(room)
 
 
-def _estado(room, player_id):
-    """Estado público da mesa + persistência se a mão acabou agora.
+def _estado(room, player_id, usuario=None):
+    """Estado da mesa p/ o dono do lugar + persistência no fim da mão.
 
+    usuario é a conta logada: player_id de outro jogador não revela
+    as cartas dele nem o saldo dele (vira espectador sem cartas).
     Também manda minhas_fichas/saldo_topo ao vivo para a tela mexer
     o saldo do topo e o painel de saldo na hora de cada aposta,
     ganho, perda, compra, bônus e saque.
     """
-    estado = jogo.public_state(room, player_id)
+    estado = jogo.public_state(room, player_id, viewer_usuario=usuario)
     _persistir_fim_da_mao(room)
-    player = jogo.find_player(room, player_id)
+    player = jogo.jogador_da_conta(room, player_id, usuario)
     if player and room["street"] in ("aguardando", "showdown"):
         conta = banco.get_banco().buscar_conta(player.get("usuario"))
         _juntar_saldo_na_mesa(conta, player)
-        estado = jogo.public_state(room, player_id)
+        estado = jogo.public_state(room, player_id,
+                                   viewer_usuario=usuario)
     # Baralho da MESA manda (escolha única do convite, pra todos);
     # admin é só o padrão de mesa nova / mesa antiga sem escolha.
     estado["baralho"] = (room.get("baralho")
@@ -245,7 +285,7 @@ def api_entrar():
             "motivo": str(conta.get("bloqueio_motivo") or "")}), 403)
         resp.set_cookie("poker_sessao", token,
                         max_age=SESSION_DAYS * 86400, httponly=True,
-                        samesite="Lax", secure=request.is_secure, path="/")
+                        samesite="Lax", secure=_cookie_seguro(), path="/")
         return resp
     if erro:
         return _erro(erro, status)
@@ -339,7 +379,7 @@ def api_restaurar_local():
             "motivo": str(conta.get("bloqueio_motivo") or "")}), 403)
         resp.set_cookie("poker_sessao", token,
                         max_age=SESSION_DAYS * 86400, httponly=True,
-                        samesite="Lax", secure=request.is_secure, path="/")
+                        samesite="Lax", secure=_cookie_seguro(), path="/")
         return resp
     if erro:
         return _erro(erro, status)
@@ -350,7 +390,8 @@ def api_restaurar_local():
 def api_sair():
     contas.encerrar_sessao()
     resp = make_response(jsonify({"ok": True}))
-    resp.delete_cookie("poker_sessao", path="/")
+    resp.delete_cookie("poker_sessao", path="/", httponly=True,
+                       samesite="Lax", secure=_cookie_seguro())
     return resp
 
 
@@ -472,6 +513,32 @@ def _validar_afiliado(conta, codigo):
     if dono["usuario"] == conta["usuario"]:
         return None, "Você não pode usar seu próprio código de afiliado."
     return dono, None
+
+
+def _dono_afiliado_do_pedido(conta, pedido):
+    """Usuário dono do código de afiliado guardado no pedido MP.
+
+    A normalização da carteira (carteira._normalizar) reconstrói
+    pagamentos_mp sem afiliado_codigo/afiliado_usuario/
+    afiliado_creditado, então esses campos somem ao salvar/relêr o
+    pedido. Por isso o código também vai na referência do pedido
+    (external_reference, campo que sobrevive) e é recuperado daqui
+    na confirmação; os campos afiliado_* continuam sendo passados
+    ao registrar o pedido.
+    """
+    dono_usuario = str(pedido.get("afiliado_usuario") or "")
+    if dono_usuario and dono_usuario != conta["usuario"]:
+        return dono_usuario
+    codigo = _codigo_afiliado_limpo(pedido.get("afiliado_codigo"))
+    if not codigo:
+        referencia = str(pedido.get("referencia") or "")
+        if "-af-" in referencia:
+            codigo = _codigo_afiliado_limpo(
+                referencia.rsplit("-af-", 1)[1])
+    dono = _dono_codigo_afiliado(codigo) if codigo else None
+    if dono and dono["usuario"] != conta["usuario"]:
+        return dono["usuario"]
+    return ""
 
 
 def _aplicar_bonus_afiliado(pagador, dono_usuario, preco, chave):
@@ -624,10 +691,60 @@ def api_catalogo():
 # (MP_ACCESS_TOKEN_TESTE/MP_PUBLIC_KEY_TESTE no Render). Webhook é
 # o servidor do William (notification_url exata); aqui NÃO tem
 # webhook: saldo só cai consultando o pagamento e vendo approved.
+_HOSTS_LOCAIS = {"localhost", "127.0.0.1", "::1"}
+
+
+def _hostname_de(valor):
+    """Hostname limpo de 'dominio', 'dominio:porta' ou URL inteira."""
+    texto = str(valor or "").strip().lower()
+    if not texto:
+        return ""
+    if "://" in texto:
+        return urlparse(texto).hostname or ""
+    return urlparse("//" + texto.split("/")[0]).hostname or ""
+
+
+def _hosts_canonicos():
+    """Hosts deste site vindos do ambiente (nunca do pedido).
+
+    Render informa RENDER_EXTERNAL_HOSTNAME/URL; domínio próprio
+    entra em POKER_HOSTS (ou POKER_HOST), separados por vírgula.
+    """
+    hosts = []
+    for nome in ("RENDER_EXTERNAL_URL", "RENDER_EXTERNAL_HOSTNAME",
+                 "POKER_HOST", "POKER_HOSTS"):
+        for parte in re.split(r"[,\s]+", os.environ.get(nome, "")):
+            host = _hostname_de(parte)
+            if host and host not in hosts:
+                hosts.append(host)
+    return hosts
+
+
+def _hosts_confiaveis():
+    return set(_hosts_canonicos()) | _HOSTS_LOCAIS
+
+
 def _base_url():
-    return request.host_url.rstrip("/").replace(
-        "http://", "https://", 1) if "onrender.com" in request.host \
-        else request.host_url.rstrip("/")
+    """Base dos links gerados (afiliado/back_urls), sem Host forjado.
+
+    O cabeçalho Host é do cliente: aceitar qualquer um deixava
+    gerar/encurtar link p/ site externo com cara do jogo. Só vale
+    host confiável do ambiente (ou localhost no desenvolvimento);
+    fora disso usa o host canônico do ambiente, ou link relativo.
+    """
+    hostname = _hostname_de(request.host)
+    if hostname in _hosts_confiaveis():
+        esquema = ("http" if hostname in _HOSTS_LOCAIS else
+                   "https" if request.is_secure
+                   or hostname.endswith(".onrender.com")
+                   or hostname in _hosts_canonicos() else "http")
+        return f"{esquema}://{request.host}"
+    canonicos = _hosts_canonicos()
+    if canonicos:
+        host = canonicos[0]
+        esquema = "http" if host in _HOSTS_LOCAIS else "https"
+        return f"{esquema}://{host}"
+    return ""
 
 
 EXPIRACAO_PAGAMENTO_SEGUNDOS = 15 * 60
@@ -660,8 +777,8 @@ def _back_urls():
 def _creditar_na_mesa(conta, dados, total, repetida):
     """Saldo creditado entra na pilha entre mãos (ou próxima mão)."""
     room = jogo.get_room(dados.get("code"))
-    player = jogo.find_player(room, dados.get("player_id")) if room else None
-    if not player or player.get("usuario") != conta["usuario"]:
+    player = _jogador_da_conta(room, dados.get("player_id"), conta)
+    if not player:
         room, player = _minha_mesa(conta)
     pendente = False
     if player and not repetida:
@@ -796,8 +913,11 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
             return jsonify({"error": erro, "campo": campo}), http, False
         bonus_afiliado = 0
         if not repetida and not pedido.get("afiliado_creditado"):
+            # afiliado_* pode ter sido descartado ao salvar o
+            # pedido: recupera o dono pelo código da referência.
+            # Idempotente pela chave do bônus em cada conta.
             bonus_afiliado = _aplicar_bonus_afiliado(
-                conta, pedido.get("afiliado_usuario"),
+                conta, _dono_afiliado_do_pedido(conta, pedido),
                 int(pedido["preco_centavos"]),
                 "afiliado-mp-" + str(pedido["pagamento_id"]))
         player, pendente = _creditar_na_mesa(
@@ -855,7 +975,15 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
                      "Escolha uma conta pra depositar.", 400)
     split_centavos = (round(preco * mercadopago.SPLIT_PERCENTUAL / 100)
                       if not conta_mp["principal"] else 0)
-    referencia = "poker-" + uuid.uuid4().hex
+    codigo_afiliado = _codigo_afiliado_limpo(dados.get("codigo_afiliado"))
+    # O código de afiliado vai também na referência: a normalização
+    # da carteira descarta afiliado_* ao salvar/relêr o pedido, mas
+    # a referência (external_reference) sobrevive e permite pagar o
+    # bônus no approved. Código de afiliado é p/ compartilhar, não
+    # é segredo.
+    referencia = "poker-" + uuid.uuid4().hex + (
+        "-af-" + codigo_afiliado if dono_afiliado and codigo_afiliado
+        else "")
     expira_em, date_of_expiration = _expiracao_pagamento()
     pedido = carteira.registrar_pedido_mp(
         conta, referencia, itens, preco, total, comprador,
@@ -863,7 +991,7 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
         metodo=metodo, conta_mp_id=conta_mp["id"],
         conta_mp_nome=conta_mp["nome"],
         split_centavos=split_centavos,
-        afiliado_codigo=_codigo_afiliado_limpo(dados.get("codigo_afiliado")),
+        afiliado_codigo=codigo_afiliado,
         afiliado_usuario=dono_afiliado["usuario"] if dono_afiliado else "")
     nome_partes = comprador["nome"].split()
     payer_form = form.get("payer") if isinstance(
@@ -1304,7 +1432,7 @@ def _resposta_mesa(room, player):
                     "nome_mesa": room.get("nome", "Mesa 1"),
                     "player_id": player["id"],
                     "baralho": room.get("baralho") or configuracao.baralho(),
-                    "state": _estado(room, player["id"])})
+                    "state": _estado(room, player["id"], player.get("usuario"))})
 
 
 def _com_casa_dos_dados(dados):
@@ -1430,10 +1558,13 @@ def api_jogar():
         room, player = _minha_mesa(conta)
         if room and player:
             return _resposta_mesa(room, player)
-        # Só cai em mesa aguardando do MESMO modo escolhido:
-        # quem quer só jogadores não cai em mesa com a casa.
+        # Só cai em mesa pública aguardando do MESMO modo escolhido:
+        # quem quer só jogadores não cai em mesa com a casa, e mesa
+        # contra a casa com adversários escolhidos é do anfitrião
+        # (convidado só entra nela pelo código/link que ele mandar).
         candidatas = [r for r in jogo.ROOMS.values()
                       if jogo.mesa_aguardando_com_vaga(r)
+                      and not r.get("adversarios")
                       and bool(r.get("com_casa", True)) == com_casa]
         candidatas.sort(key=lambda r: r.get("numero", 999))
         if candidatas:
@@ -1492,30 +1623,37 @@ def api_entrar_sala():
 
 @api.route("/api/estado")
 def api_estado():
-    if not _exigir_login():
+    conta = _exigir_login()
+    if not conta:
         return _erro("Entre na sua conta para ver a mesa.", 401)
     with jogo.LOCK:
         room = jogo.get_room(request.args.get("code"))
         if not room:
             return _erro("Sala não encontrada.", 404)
-        return jsonify(_estado(room, request.args.get("player_id")))
+        player = _jogador_da_conta(
+            room, request.args.get("player_id"), conta)
+        if not player:
+            # Código da mesa + player_id alheio não é entrada:
+            # convite entra por /api/entrar e recebe o próprio lugar.
+            return _erro("Jogador não encontrado nesta mesa.", 403)
+        return jsonify(_estado(room, player["id"], conta["usuario"]))
 
 
 @api.route("/api/iniciar", methods=["POST"])
 def api_iniciar():
-    if not _exigir_login():
+    conta = _exigir_login()
+    if not conta:
         return _erro("Entre na sua conta para jogar.", 401)
     dados = request.get_json(force=True, silent=True) or {}
     with jogo.LOCK:
         room = jogo.get_room(dados.get("code"))
         if not room:
             return _erro("Sala não encontrada.", 404)
-        if dados.get("player_id") != room["host_id"]:
+        anfitriao = _host_da_conta(room, dados.get("player_id"), conta)
+        if not anfitriao:
             return _erro("Só quem criou a sala inicia a mão.", 403)
-        anfitriao = jogo.find_player(room, dados.get("player_id"))
-        if anfitriao:
-            _juntar_saldo_na_mesa(_exigir_login(), anfitriao)
-        if anfitriao and anfitriao["chips"] + anfitriao.get("recompra_pendente", 0) <= 0:
+        _juntar_saldo_na_mesa(conta, anfitriao)
+        if anfitriao["chips"] + anfitriao.get("recompra_pendente", 0) <= 0:
             return _erro(
                 "Você está sem saldo. Para jogar, compre saldo "
                 "na Carteira e depois inicie a mão.", 409)
@@ -1524,7 +1662,7 @@ def api_iniciar():
         erro = jogo.start_hand(room)
         if erro:
             return _erro(erro, 409)
-        return jsonify(_estado(room, dados.get("player_id")))
+        return jsonify(_estado(room, anfitriao["id"], conta["usuario"]))
 
 
 @api.route("/api/mesa/modo", methods=["POST"])
@@ -1539,7 +1677,8 @@ def api_mesa_modo():
         room = jogo.get_room(dados.get("code"))
         if not room:
             return _erro("Sala não encontrada.", 404)
-        if dados.get("player_id") != room["host_id"]:
+        anfitriao = _host_da_conta(room, dados.get("player_id"), conta)
+        if not anfitriao:
             return _erro("Só quem criou a sala troca o modo da mesa.", 403)
         if room["street"] not in ("aguardando", "showdown"):
             return _erro("Troque o modo entre uma mão e outra.", 409)
@@ -1562,7 +1701,7 @@ def api_mesa_modo():
             room["message"] = ("Mesa com a casa: os jogadores da casa "
                                "completam os lugares na próxima mão.")
         jogo.log(room, room["message"])
-        return jsonify(_estado(room, dados.get("player_id")))
+        return jsonify(_estado(room, anfitriao["id"], conta["usuario"]))
 
 
 @api.route("/api/acao", methods=["POST"])
@@ -1575,15 +1714,14 @@ def api_acao():
         room = jogo.get_room(dados.get("code"))
         if not room:
             return _erro("Sala não encontrada.", 404)
-        player = jogo.find_player(room, dados.get("player_id"))
-        if not player or player["is_bot"] \
-                or player.get("usuario") != conta["usuario"]:
+        player = _jogador_da_conta(room, dados.get("player_id"), conta)
+        if not player:
             return _erro("Jogador não encontrado.", 404)
         erro = jogo.apply_action(room, player, dados.get("action"),
                                  dados.get("amount", 0))
         if erro:
             return _erro(erro, 400)
-        return jsonify(_estado(room, player["id"]))
+        return jsonify(_estado(room, player["id"], conta["usuario"]))
 
 
 @api.route("/api/mesas")
@@ -1594,6 +1732,12 @@ def api_mesas():
     ou jogando e se dá para entrar por aqui. Mesa jogando não
     recebe gente nova por esta lista: só por convite/código e com
     lugar livre, sem robô ceder lugar.
+
+    O código (convite) só vai para quem já está na mesa ou para
+    mesa pública aguardando com vaga (botão Entrar desta lista).
+    Mesa jogando/lotada alheia e mesa contra a casa com adversários
+    escolhidos não entregam o código a qualquer logado: sem ele,
+    ninguém entra sem convite nem espia a mesa dos outros.
     """
     conta = _exigir_login()
     if not conta:
@@ -1605,12 +1749,19 @@ def api_mesas():
                            key=lambda r: r.get("numero", 999)):
             humanos = jogo.humanos(room)
             host = jogo.find_player(room, room["host_id"])
-            aguardando = jogo.mesa_aguardando_com_vaga(room)
+            estou_nela = any(p.get("usuario") == conta["usuario"]
+                             for p in humanos)
+            # Contra a casa com adversários escolhidos é a mesa do
+            # anfitrião, não mesa pública da lista.
+            contra_casa = bool(room.get("adversarios"))
+            aguardando = (jogo.mesa_aguardando_com_vaga(room)
+                          and (estou_nela or not contra_casa))
             jogando = not (room["street"] == "aguardando"
                            and room["hand_no"] == 0)
             vagas = max(0, MAX_PLAYERS - len(room["players"]))
             mesas.append({
-                "code": room["code"], "numero": room.get("numero", 1),
+                "code": room["code"] if (estou_nela or aguardando) else "",
+                "numero": room.get("numero", 1),
                 "nome": room.get("nome", "Mesa 1"),
                 "host": host["name"] if host else "Jogador",
                 "humanos": len(humanos),
@@ -1622,8 +1773,7 @@ def api_mesas():
                 "status": "jogando" if jogando else "aguardando",
                 "jogando": jogando, "aguardando": not jogando,
                 "pode_entrar": aguardando,
-                "estou_nela": any(p.get("usuario") == conta["usuario"]
-                                  for p in humanos),
+                "estou_nela": estou_nela,
                 "hand_no": room["hand_no"], "pot": jogo.pot(room),
                 "big_blind": jogo.BIG_BLIND,
             })
@@ -1641,15 +1791,15 @@ def api_chat():
         return _erro("Mensagem vazia.", 400)
     with jogo.LOCK:
         room = jogo.get_room(dados.get("code"))
-        player = jogo.find_player(room, dados.get("player_id")) if room else None
-        if not room or not player or player.get("usuario") != conta["usuario"]:
+        player = _jogador_da_conta(room, dados.get("player_id"), conta)
+        if not room or not player:
             return _erro("Sala ou jogador não encontrado.", 404)
         jogo.tocar_atividade(room)
         room.setdefault("chat", []).append({
             "name": player["name"], "text": texto, "hora": time.time(),
             "avatar": player.get("avatar", ""), "foto": player.get("foto", "")})
         room["chat"] = room["chat"][-30:]
-        return jsonify(_estado(room, player["id"]))
+        return jsonify(_estado(room, player["id"], conta["usuario"]))
 
 
 
@@ -1680,9 +1830,9 @@ def api_chat_audio():
         duracao = 1
     with jogo.LOCK:
         room = jogo.get_room(request.form.get("code"))
-        player = (jogo.find_player(room, request.form.get("player_id"))
-                  if room else None)
-        if not room or not player or player.get("usuario") != conta["usuario"]:
+        player = _jogador_da_conta(
+            room, request.form.get("player_id"), conta)
+        if not room or not player:
             return _erro("Sala ou jogador não encontrado.", 404)
     try:
         url = cloudinary_audio.upload_audio(
@@ -1691,9 +1841,9 @@ def api_chat_audio():
         return _erro(str(exc), 502)
     with jogo.LOCK:
         room = jogo.get_room(request.form.get("code"))
-        player = (jogo.find_player(room, request.form.get("player_id"))
-                  if room else None)
-        if not room or not player or player.get("usuario") != conta["usuario"]:
+        player = _jogador_da_conta(
+            room, request.form.get("player_id"), conta)
+        if not room or not player:
             return _erro("Sala ou jogador não encontrado.", 404)
         jogo.tocar_atividade(room)
         room.setdefault("chat", []).append({
@@ -1703,7 +1853,7 @@ def api_chat_audio():
             "avatar": player.get("avatar", ""),
             "foto": player.get("foto", "")})
         room["chat"] = room["chat"][-30:]
-        return jsonify(_estado(room, player["id"]))
+        return jsonify(_estado(room, player["id"], conta["usuario"]))
 
 # ------------------------------------------------------------- Live (câmera)
 # Vídeo ao vivo na mesa via WebRTC: o vídeo vai direto de um
@@ -1728,9 +1878,8 @@ def _live_limpar(room):
 
 def _live_jogador(conta, code, player_id):
     room = jogo.get_room(code)
-    player = jogo.find_player(room, player_id) if room else None
-    if not room or not player or player.get("is_bot") \
-            or player.get("usuario") != conta["usuario"]:
+    player = _jogador_da_conta(room, player_id, conta)
+    if not room or not player:
         return None, None
     return room, player
 
@@ -1840,19 +1989,36 @@ def api_encurtar_link():
     Só link deste próprio site e só pra jogador logado ou admin.
     Sem BITLY ou com erro da API, devolve o link normal: o
     compartilhar nunca quebra. Token nunca vai na resposta.
-    """
-    from urllib.parse import urlparse
 
+    Host forjado não vale: o host do link tem que ser o mesmo do
+    pedido E um host confiável do ambiente (Render/POKER_HOSTS ou
+    localhost), sem usuário/senha na URL, e só caminho de
+    compartilhar deste site. O link encurtado é reconstruído aqui,
+    nunca o texto cru que o cliente mandou.
+    """
     from .admin import admin_logado
     if not _exigir_login() and not admin_logado():
         return _erro("Entre para compartilhar.", 401)
     dados = request.get_json(silent=True) or {}
     link = str(dados.get("url") or "").strip()
     partes = urlparse(link)
+    hostname = (partes.hostname or "").lower()
+    caminho_ok = bool(re.fullmatch(
+        r"/|/mesa/[A-Za-z0-9]{6}|/carteira|/lobby|/mesas|/login"
+        r"|/registro", partes.path or ""))
     if (partes.scheme not in ("http", "https")
-            or partes.netloc != request.host):
+            or partes.username or partes.password
+            or hostname not in _hosts_confiaveis()
+            or hostname != _hostname_de(request.host)
+            or not caminho_ok):
         return _erro("Link inválido.", 400)
-    curto, encurtado = bitly.encurtar(link)
+    esquema = ("http" if hostname in _HOSTS_LOCAIS else
+               "https" if request.is_secure
+               or hostname.endswith(".onrender.com")
+               or hostname in _hosts_canonicos() else partes.scheme)
+    link_limpo = urlunparse((esquema, partes.netloc, partes.path,
+                             "", partes.query, partes.fragment))
+    curto, encurtado = bitly.encurtar(link_limpo)
     return jsonify({"link": curto, "encurtado": encurtado})
 
 

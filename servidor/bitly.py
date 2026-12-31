@@ -10,6 +10,12 @@ O valor nunca aparece em tela, resposta, log ou Git — só
 Configurada/Faltando e a fonte. Sem token, com erro da API ou
 link fora do padrão, devolve o link normal (fallback):
 compartilhar nunca quebra por causa do encurtador.
+
+Só encurta link do PRÓPRIO host (o host da requisição atual ou, fora
+de requisição, o de RENDER_EXTERNAL_URL/POKER_URL_PUBLICA): o token
+do Bitly não vira encurtador público de link de terceiros. Link de
+outro host, com usuário/senha embutidos ou sem host próprio conhecido
+volta sem encurtar.
 """
 import json
 import os
@@ -18,6 +24,9 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
+
+from flask import has_request_context, request
 
 from . import mercadopago
 
@@ -121,10 +130,52 @@ def apagar_token_salvo():
     return status_configuracao()
 
 
+def _host_normalizado(netloc, scheme=""):
+    host = str(netloc or "").strip().lower().rstrip(".")
+    for porta, esquema in ((":443", "https"), (":80", "http")):
+        if host.endswith(porta) and scheme == esquema:
+            return host[:-len(porta)]
+    return host
+
+
+def _host_proprio():
+    """Host deste site: o da requisição ou o público configurado."""
+    if has_request_context():
+        return _host_normalizado(request.host, request.scheme)
+    for variavel in ("RENDER_EXTERNAL_URL", "POKER_URL_PUBLICA"):
+        bruto = (os.environ.get(variavel) or "").strip()
+        if bruto:
+            partes = urlparse(bruto)
+            if partes.netloc:
+                return _host_normalizado(partes.netloc, partes.scheme)
+    return ""
+
+
+def _link_do_proprio_host(link):
+    if any(c in link for c in " \t\r\n\\"):
+        return False
+    try:
+        partes = urlparse(link)
+        _ = partes.port            # porta inválida levanta ValueError
+    except ValueError:
+        return False
+    if partes.scheme not in ("http", "https") or not partes.hostname:
+        return False
+    if partes.username or partes.password:
+        return False               # https://dono@outro-host/... não passa
+    proprio = _host_proprio()
+    return bool(proprio) and _host_normalizado(
+        partes.netloc, partes.scheme) == proprio
+
+
 def encurtar(link_longo):
-    """Devolve (link, encurtado). Fallback: (link_longo, False)."""
+    """Devolve (link, encurtado). Fallback: (link_longo, False).
+
+    Só link do próprio host é encurtado (ver docstring do módulo);
+    qualquer outro volta como veio, sem chamar a API do Bitly.
+    """
     link_longo = str(link_longo or "").strip()
-    if not link_longo.startswith(("http://", "https://")):
+    if not _link_do_proprio_host(link_longo):
         return link_longo, False
     token = _token()
     if not token:

@@ -207,6 +207,22 @@ def find_player(room, player_id):
     return None
 
 
+def jogador_da_conta(room, player_id, usuario):
+    """Jogador humano da mesa SÓ se o lugar for da conta logada.
+
+    player_id sozinho não é credencial: quem souber o id de outro
+    jogador (estado da mesa, chat, Live) não pode ver as cartas dele
+    nem agir/iniciar/conversar no lugar dele. Robô nunca é da conta.
+    """
+    if not room or not usuario:
+        return None
+    player = find_player(room, player_id)
+    if not player or player.get("is_bot") \
+            or player.get("usuario") != usuario:
+        return None
+    return player
+
+
 def tocar_atividade(room):
     """Marca uso de verdade da mesa (ação/chat/iniciar/entrar).
     Consulta de estado (polling) NÃO marca: mesa só olhada e
@@ -1004,12 +1020,22 @@ def process_bot(room):
 
 
 # ---------------------------------------------------------------- serialização
-def public_state(room, viewer_id):
+def public_state(room, viewer_id, viewer_usuario=None):
+    """Estado da mesa para quem olha.
+
+    Com viewer_usuario (caminho das rotas, conta logada), só vê as
+    próprias cartas quem é dono do lugar: player_id alheio vira
+    espectador sem cartas, sem is_host e sem host_id. Sem
+    viewer_usuario é uso interno/teste do motor, sem conta.
+    """
     process_bot(room)
+    viewer = find_player(room, viewer_id)
+    if viewer_usuario is not None:
+        viewer = jogador_da_conta(room, viewer_id, viewer_usuario)
     showdown_now = room["street"] == "showdown"
     players = []
     for i, p in enumerate(room["players"]):
-        mine = p["id"] == viewer_id
+        mine = viewer is not None and p is viewer
         reveal = mine or (showdown_now and p["id"] in room.get("revelados", []))
         players.append({
             "id": p["id"], "name": p["name"], "is_bot": p["is_bot"],
@@ -1026,7 +1052,8 @@ def public_state(room, viewer_id):
             "won": p["won"] if showdown_now else 0, "mine": mine,
             "avatar": p.get("avatar",""), "foto": p.get("foto",""),
         })
-    me = find_player(room, viewer_id)
+    me = viewer
+    is_host = bool(me) and me["id"] == room["host_id"]
     my_turn = bool(me) and room["players"].index(me) == room["turn"] \
         and room["street"] not in ("aguardando", "showdown")
     return {
@@ -1036,7 +1063,10 @@ def public_state(room, viewer_id):
         "com_casa": bool(room.get("com_casa", True)),
         "baralho": room.get("baralho") if room.get("baralho") in ("atual", "cardmeister", "webisso") else None,
         "vagas": max(0, MAX_PLAYERS - len(room["players"])),
-        "host_id": room["host_id"], "players": players,
+        # host_id só para o próprio anfitrião: id de outro jogador
+        # não é credencial p/ iniciar/trocar o modo da mesa dele
+        "host_id": room["host_id"] if is_host else "",
+        "players": players,
         "community": room["community"], "pot": pot(room), "street": room["street"],
         "current_bet": room["current_bet"], "min_raise_to": (
             room["current_bet"] + room["min_raise"] if room["current_bet"] else BIG_BLIND),
@@ -1053,7 +1083,7 @@ def public_state(room, viewer_id):
         "my_total_bet": me["total_bet"] if me else 0,
         "my_resultado_mao": me.get("resultado_mao", 0) if me else 0,
         "my_investido_mao": me.get("investido_mao", 0) if me else 0,
-        "is_host": viewer_id == room["host_id"],
+        "is_host": is_host,
         "chat": room.get("chat", [])[-30:],
         "history": room.get("history", []),
         "turn_seconds": TURN_SECONDS,

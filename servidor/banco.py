@@ -25,7 +25,18 @@ Dois modos, escolhidos automaticamente:
    da conta/saldo no localStorage do jogador; se a hospedagem
    apagar o disco no reinício, entrar com a senha restaura a conta
    do aparelho. Com MONGO_URI, o Mongo manda e aparelho não guarda
-   cópia nenhuma.
+   cópia nenhuma. MONGO_URI presente mas Mongo fora do ar NÃO cai
+   para demonstração: falha fechado com erro claro (senão produção
+   aceitaria conta/saldo restaurável do aparelho por cima do banco
+   de verdade).
+
+Conta e carteira têm trava de versão otimista (_versao): salvar só
+aceita a versão que foi lida (Mongo: replace condicionado à versão;
+local: lock + conferência da versão no arquivo). Cópia velha não
+sobrescreve saldo novo: campos que só um lado mexeu são mesclados
+(ex.: ultima_atividade × depósito) e campo mexido pelos dois lados
+(ex.: saldo em saque × depósito) levanta ConflitoVersao p/ quem
+chama reler e tentar de novo sem duplicar nem perder crédito.
 
 Nenhuma credencial fica escrita no código nem no zip: a MONGO_URI vem
 sempre do ambiente (veja o README).
@@ -56,6 +67,118 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE_TTL_SEGUNDOS = 5.0
 CACHE_TTL_VAZIO_SEGUNDOS = 2.0  # "não achou" dura menos
 
+# Quantas bases (foto da versão lida) guardar p/ mesclar cópia velha.
+_MAX_BASES = 400
+# Tentativas de salvar mesclando antes de desistir com conflito.
+_MAX_TENTATIVAS_SALVAR = 8
+
+
+class ConflitoVersao(Exception):
+    """Cópia velha tentou sobrescrever conta/carteira mais nova.
+
+    Quem chama deve reler a versão atual e refazer a operação
+    (as operações da carteira fazem isso sozinhas, com idempotência).
+    Nunca é sinal de que algo foi gravado pela metade nesta chamada.
+    """
+
+
+class ErroBancoIndisponivel(RuntimeError):
+    """MONGO_URI configurada mas o MongoDB não respondeu.
+
+    Falha fechado: nada de cair p/ demonstração local restaurável
+    em produção. A mensagem nunca leva a URI (pode ter credencial).
+    """
+
+
+def _versao_de(doc):
+    """_versao inteira >= 0 do documento, ou None (legado/sem versão)."""
+    if isinstance(doc, dict):
+        versao = doc.get("_versao")
+        if isinstance(versao, int) and not isinstance(versao, bool) \
+                and versao >= 0:
+            return versao
+    return None
+
+
+_AUSENTE = object()  # marca "campo não existia" no merge
+
+
+def _atualizar_no_lugar(destino, origem):
+    """Atualiza destino p/ origem sem trocar dicts aninhados.
+
+    Quem chama costuma segurar referência p/ conta["perfil"] antes
+    da operação (rota de saque debita nesse perfil depois de
+    resolver a chave Pix): trocar o dict faria o débito cair num
+    objeto órfão e sumir ao salvar. Dict dentro de dict é
+    atualizado no lugar; o resto é substituído por cópia.
+    """
+    for chave in list(destino):
+        if chave not in origem:
+            del destino[chave]
+    for chave, valor in origem.items():
+        if isinstance(destino.get(chave), dict) \
+                and isinstance(valor, dict):
+            _atualizar_no_lugar(destino[chave], valor)
+        else:
+            destino[chave] = copy.deepcopy(valor)
+    return destino
+
+
+def _mesclar(base, meu, atual, caminho=""):
+    """Merge de 3 vias: aplica em `atual` o que `meu` mudou da `base`.
+
+    Devolve (mesclado, conflitos). Campo mudado só por mim entra;
+    mudado só pelo outro fica; mudado pelos dois p/ o mesmo valor
+    fica; mudado pelos dois p/ valores diferentes (saldo, histórico)
+    é conflito — quem chama relê e refaz, nunca chuta um vencedor.
+    Dicts mesclam campo a campo; lista é folha (append × append
+    conflita, p/ saque/compra não se duplicarem nem se perderem).
+    """
+    if meu == base:
+        return copy.deepcopy(atual), []
+    if atual == base or meu == atual:
+        return copy.deepcopy(meu), []
+    if isinstance(base, dict) and isinstance(meu, dict) \
+            and isinstance(atual, dict):
+        # Campos ligados pelo dinheiro não mesclam separados: saldo
+        # debitado p/ o mesmo valor final + registro de saque novo
+        # pareceria compatível campo a campo, mas é saque duplo no
+        # registro. Mexeu no grupo dos dois lados, conflita inteiro
+        # e quem chama relê/refaz (carteira) ou falha fechado (rota).
+        chaves = set(base) | set(meu) | set(atual)
+        grupos = []
+        if {"saldo", "saques"} <= chaves:
+            grupos.append(("saldo", "guardado", "saques"))
+        if {"historico", "pagamentos_mp"} <= chaves:
+            grupos.append(("historico", "pagamentos_mp",
+                           "saldo_carteira_centavos", "saldo_fichas",
+                           "guardado"))
+        for grupo in grupos:
+            meu_mudou = any(meu.get(k, _AUSENTE) != base.get(k, _AUSENTE)
+                            for k in grupo)
+            atual_mudou = any(
+                atual.get(k, _AUSENTE) != base.get(k, _AUSENTE)
+                for k in grupo)
+            if meu_mudou and atual_mudou and any(
+                    meu.get(k, _AUSENTE) != atual.get(k, _AUSENTE)
+                    for k in grupo):
+                return copy.deepcopy(atual), [
+                    f"{caminho}.saldo" if caminho else "saldo"]
+        mesclado = {}
+        conflitos = []
+        for chave in set(base) | set(meu) | set(atual):
+            if chave == "_versao":
+                continue
+            valor, sub = _mesclar(base.get(chave, _AUSENTE),
+                                  meu.get(chave, _AUSENTE),
+                                  atual.get(chave, _AUSENTE),
+                                  f"{caminho}.{chave}" if caminho else chave)
+            conflitos.extend(sub)
+            if valor is not _AUSENTE:
+                mesclado[chave] = valor
+        return mesclado, conflitos
+    return copy.deepcopy(atual), [caminho or "(documento)"]
+
 
 class _CacheSessaoConta:
     """Cache em memória de sessão/conta/carteira p/ os dois bancos.
@@ -71,31 +194,58 @@ class _CacheSessaoConta:
         self._cache = {"sessao": {}, "conta": {}, "carteira": {},
                        "sessao_admin": {}}
         self._cache_stats = {"acertos": 0, "idas_ao_banco": 0}
+        # Foto da versão lida de cada conta/carteira, p/ mesclar
+        # cópia velha sem sobrescrever o que mudou no meio.
+        self._bases = {}
 
     def _trava_cache(self):
         # Preguiçoso: mock de teste monta o banco sem __init__.
         if not hasattr(self, "_cache_lock"):
             self._iniciar_cache()
+        if not hasattr(self, "_bases"):
+            self._bases = {}
         return self._cache_lock
 
-    def _cache_buscar(self, tipo, chave, buscar_banco):
+    def _registrar_base(self, tipo, doc):
+        if tipo in ("conta", "carteira") and isinstance(doc, dict) \
+                and doc.get("usuario"):
+            chave = (tipo, doc["usuario"], _versao_de(doc))
+            self._bases.pop(chave, None)
+            self._bases[chave] = copy.deepcopy(doc)
+            while len(self._bases) > _MAX_BASES:
+                self._bases.pop(next(iter(self._bases)))
+
+    def _cache_buscar(self, tipo, chave, buscar_banco, fresco=False):
         agora = time.monotonic()
         with self._trava_cache():
             item = self._cache[tipo].get(chave)
-            if item and item[0] > agora:
+            if not fresco and item and item[0] > agora:
                 self._cache_stats["acertos"] += 1
+                self._registrar_base(tipo, item[1])
                 return copy.deepcopy(item[1])
-            # Miss: busca segurando a trava p/ uma gravação
-            # simultânea não ser sobrescrita por leitura velha.
+            # Miss (ou leitura fresca p/ retry de operação de saldo):
+            # busca segurando a trava p/ uma gravação simultânea não
+            # ser sobrescrita por leitura velha.
             valor = buscar_banco(chave)
             self._cache_stats["idas_ao_banco"] += 1
             ttl = (CACHE_TTL_SEGUNDOS if valor is not None
                    else CACHE_TTL_VAZIO_SEGUNDOS)
             self._cache[tipo][chave] = (agora + ttl, copy.deepcopy(valor))
+            self._registrar_base(tipo, valor)
             return copy.deepcopy(valor)
 
     def _cache_guardar(self, tipo, chave, valor):
         with self._trava_cache():
+            if tipo in ("conta", "carteira") and isinstance(valor, dict):
+                # Listagem/leitura que começou antes de uma gravação
+                # não pode fazer o cache andar p/ trás no saldo.
+                item = self._cache[tipo].get(chave)
+                versao_cache = _versao_de(item[1]) if item else None
+                versao_nova = _versao_de(valor)
+                if versao_cache is not None and (
+                        versao_nova is None
+                        or versao_cache > versao_nova):
+                    return
             self._cache[tipo][chave] = (
                 time.monotonic() + CACHE_TTL_SEGUNDOS,
                 copy.deepcopy(valor))
@@ -107,38 +257,113 @@ class _CacheSessaoConta:
             else:
                 self._cache[tipo].pop(chave, None)
 
-    # -- conta --
-    def buscar_conta(self, usuario):
+    # -- conta/carteira com trava de versão otimista --
+    def _salvar_com_versao(self, tipo, doc, buscar_banco, salvar_banco):
+        """Salva só se a versão no banco for a que foi lida.
+
+        Sucesso: _versao sobe 1 (no banco e no dict de quem chamou,
+        p/ a próxima gravação encadear). Cópia velha: mescla os
+        campos que só ela mexeu sobre a versão atual e tenta de
+        novo; campo mexido pelos dois (saldo/histórico) levanta
+        ConflitoVersao sem gravar nada — nada se perde nem duplica.
+        Documento sem _versao é criação ou legado: só entra se ainda
+        não existir ou se o guardado também não tiver versão.
+        """
+        usuario = doc["usuario"]
+        with self._trava_cache():
+            for _tentativa in range(_MAX_TENTATIVAS_SALVAR):
+                esperada = _versao_de(doc)
+                novo = copy.deepcopy(doc)
+                novo["_versao"] = (esperada or 0) + 1
+                try:
+                    salvar_banco(novo, esperada)
+                except ConflitoVersao:
+                    atual = buscar_banco(usuario)
+                    self._cache_guardar(tipo, usuario, atual)
+                    self._registrar_base(tipo, atual)
+                    base = self._bases.get((tipo, usuario, esperada))
+                    if atual is None or base is None:
+                        raise ConflitoVersao(
+                            f"{tipo} de {usuario} mudou no meio da "
+                            "operação; releia e tente de novo.")
+                    mesclado, conflitos = _mesclar(base, doc, atual)
+                    if conflitos:
+                        raise ConflitoVersao(
+                            f"{tipo} de {usuario} mudou no meio da "
+                            f"operação ({', '.join(conflitos[:4])}); "
+                            "releia e tente de novo.")
+                    mesclado["_versao"] = _versao_de(atual)
+                    # Quem chamou passa a enxergar o documento
+                    # mesclado (saldo atual + a mudança dele), sem
+                    # trocar dicts aninhados que ele já segura.
+                    _atualizar_no_lugar(doc, mesclado)
+                    continue
+                doc["_versao"] = novo["_versao"]
+                # Write-through: saldo/perfil novo vale já na próxima
+                # consulta, sem esperar o TTL.
+                self._cache_guardar(tipo, usuario, doc)
+                self._registrar_base(tipo, doc)
+                return doc
+            raise ConflitoVersao(
+                f"{tipo} de {usuario} está disputada; tente de novo.")
+
+    def _criar_com_versao(self, tipo, doc, criar_banco):
+        """Insert-only atômico: True se criou, False se já existia.
+
+        É o que barra registro/restauração em corrida com o mesmo
+        e-mail: um cria, o outro recebe False e não ganha sessão
+        nem sobrescreve a conta do primeiro.
+        """
+        with self._trava_cache():
+            novo = copy.deepcopy(doc)
+            novo["_versao"] = 1
+            if not criar_banco(novo):
+                return False
+            doc["_versao"] = 1
+            self._cache_guardar(tipo, doc["usuario"], doc)
+            self._registrar_base(tipo, doc)
+            return True
+
+    def buscar_conta(self, usuario, fresco=False):
         if not usuario:
             return None
         return self._cache_buscar("conta", usuario,
-                                  self._buscar_conta_banco)
+                                  self._buscar_conta_banco, fresco=fresco)
 
     def salvar_conta(self, conta):
-        with self._trava_cache():
-            self._salvar_conta_banco(conta)
-            # Write-through: saldo/perfil novo vale já na próxima
-            # consulta, sem esperar o TTL.
-            self._cache_guardar("conta", conta["usuario"], conta)
+        return self._salvar_com_versao(
+            "conta", conta, self._buscar_conta_banco,
+            self._salvar_conta_banco)
+
+    def criar_conta(self, conta):
+        return self._criar_com_versao(
+            "conta", conta, self._criar_conta_banco)
 
     def listar_contas(self):
         contas = self._listar_contas_banco()
         for conta in contas:
             if isinstance(conta, dict) and conta.get("usuario"):
                 self._cache_guardar("conta", conta["usuario"], conta)
+                with self._trava_cache():
+                    self._registrar_base("conta", conta)
         return copy.deepcopy(contas)
 
     # -- carteira (saldo) --
-    def buscar_carteira(self, usuario):
+    def buscar_carteira(self, usuario, fresco=False):
         if not usuario:
             return None
         return self._cache_buscar("carteira", usuario,
-                                  self._buscar_carteira_banco)
+                                  self._buscar_carteira_banco,
+                                  fresco=fresco)
 
     def salvar_carteira(self, carteira):
-        with self._trava_cache():
-            self._salvar_carteira_banco(carteira)
-            self._cache_guardar("carteira", carteira["usuario"], carteira)
+        return self._salvar_com_versao(
+            "carteira", carteira, self._buscar_carteira_banco,
+            self._salvar_carteira_banco)
+
+    def criar_carteira(self, carteira):
+        return self._criar_com_versao(
+            "carteira", carteira, self._criar_carteira_banco)
 
     # -- sessão do jogador --
     def criar_sessao(self, token_hash, sessao):
@@ -195,6 +420,8 @@ class _CacheSessaoConta:
             # ficam (limpar banco não desloga ninguém).
             self._cache_apagar("conta")
             self._cache_apagar("carteira")
+            self._bases = {k: v for k, v in self._bases.items()
+                           if k[0] not in ("conta", "carteira")}
             return resultado
 
 
@@ -244,11 +471,39 @@ class BancoDemonstracao(_CacheSessaoConta):
         with _LOCK:
             return self._ler()["contas"].get(usuario)
 
-    def _salvar_conta_banco(self, conta):
+    @staticmethod
+    def _confere_versao(atual, esperada):
+        """Trava local: só grava sobre a versão que foi lida.
+
+        esperada None = criação/legado: só entra se não existir ou
+        se o guardado também não tiver _versao (migração 1x).
+        """
+        if atual is None:
+            return esperada is None
+        versao_atual = _versao_de(atual)
+        if esperada is None:
+            return versao_atual is None
+        return versao_atual == esperada
+
+    def _salvar_conta_banco(self, conta, versao_esperada):
         with _LOCK:
             dados = self._ler()
+            atual = dados["contas"].get(conta["usuario"])
+            if not self._confere_versao(atual, versao_esperada):
+                raise ConflitoVersao(
+                    f"conta de {conta['usuario']} mudou no meio da "
+                    "operação; releia e tente de novo.")
             dados["contas"][conta["usuario"]] = conta
             self._gravar(dados)
+
+    def _criar_conta_banco(self, conta):
+        with _LOCK:
+            dados = self._ler()
+            if conta["usuario"] in dados["contas"]:
+                return False
+            dados["contas"][conta["usuario"]] = conta
+            self._gravar(dados)
+            return True
 
     def _listar_contas_banco(self):
         with _LOCK:
@@ -258,11 +513,27 @@ class BancoDemonstracao(_CacheSessaoConta):
         with _LOCK:
             return self._ler().get("carteira_poker", {}).get(usuario)
 
-    def _salvar_carteira_banco(self, carteira):
+    def _salvar_carteira_banco(self, carteira, versao_esperada):
         with _LOCK:
             dados = self._ler()
-            dados.setdefault("carteira_poker", {})[carteira["usuario"]] = carteira
+            carteiras = dados.setdefault("carteira_poker", {})
+            atual = carteiras.get(carteira["usuario"])
+            if not self._confere_versao(atual, versao_esperada):
+                raise ConflitoVersao(
+                    f"carteira de {carteira['usuario']} mudou no meio "
+                    "da operação; releia e tente de novo.")
+            carteiras[carteira["usuario"]] = carteira
             self._gravar(dados)
+
+    def _criar_carteira_banco(self, carteira):
+        with _LOCK:
+            dados = self._ler()
+            carteiras = dados.setdefault("carteira_poker", {})
+            if carteira["usuario"] in carteiras:
+                return False
+            carteiras[carteira["usuario"]] = carteira
+            self._gravar(dados)
+            return True
 
     def _criar_sessao_banco(self, token_hash, sessao):
         with _LOCK:
@@ -387,10 +658,15 @@ class BancoDemonstracao(_CacheSessaoConta):
                 if perfil.get("saques"):
                     historicos += len(perfil["saques"])
                     perfil["saques"] = []
+                    # Versão sobe: cópia velha não ressuscita o
+                    # histórico apagado ao salvar por cima.
+                    conta["_versao"] = (_versao_de(conta) or 0) + 1
             for cart in dados.get("carteira_poker", {}).values():
                 if isinstance(cart, dict):
                     historicos += len(cart.get("historico", []) or [])
                     historicos += len(cart.get("pagamentos_mp", []) or [])
+                    if cart.get("historico") or cart.get("pagamentos_mp"):
+                        cart["_versao"] = (_versao_de(cart) or 0) + 1
                     cart["historico"] = []
                     cart["pagamentos_mp"] = []
             dados["salas_poker"] = {}
@@ -436,9 +712,67 @@ class BancoMongo(_CacheSessaoConta):
         conta = self.contas.find_one({"usuario": usuario}, {"_id": 0})
         return conta
 
-    def _salvar_conta_banco(self, conta):
-        self.contas.replace_one({"usuario": conta["usuario"]},
-                                dict(conta), upsert=True)
+    @staticmethod
+    def _eh_duplicado(exc):
+        return exc.__class__.__name__ == "DuplicateKeyError"
+
+    def _salvar_doc_mongo(self, colecao, doc, versao_esperada, tipo):
+        """Replace condicionado à versão lida (atômico no Mongo).
+
+        Versão lida: filtro {usuario, _versao} sem upsert — se outro
+        processo gravou no meio, matched_count 0 e nada é tocado.
+        Sem versão (criação/legado): filtro só casa documento sem
+        _versao, com upsert; se já existe documento versionado, o
+        upsert tenta inserir e o índice único de usuario barra com
+        DuplicateKeyError. Nos dois casos: ConflitoVersao, sem
+        sobrescrever saldo novo com cópia velha.
+        """
+        if versao_esperada is None:
+            filtro = {"usuario": doc["usuario"],
+                      "_versao": {"$exists": False}}
+            try:
+                colecao.replace_one(filtro, dict(doc), upsert=True)
+            except Exception as exc:
+                if self._eh_duplicado(exc):
+                    raise ConflitoVersao(
+                        f"{tipo} de {doc['usuario']} mudou no meio da "
+                        "operação; releia e tente de novo.") from None
+                raise
+            return
+        resultado = colecao.replace_one(
+            {"usuario": doc["usuario"], "_versao": versao_esperada},
+            dict(doc), upsert=False)
+        # Mock antigo de teste devolve None: só matched_count 0 é
+        # conflito de verdade.
+        if getattr(resultado, "matched_count", None) == 0:
+            raise ConflitoVersao(
+                f"{tipo} de {doc['usuario']} mudou no meio da "
+                "operação; releia e tente de novo.")
+
+    def _criar_doc_mongo(self, colecao, doc, campo_obrigatorio):
+        """Insert-only atômico via upsert que nunca casa existente.
+
+        O filtro exige ausência de um campo que todo documento
+        guardado tem; se o usuario já existe (legado ou versionado),
+        nada casa, o upsert tenta inserir e o índice único barra.
+        """
+        filtro = {"usuario": doc["usuario"],
+                  campo_obrigatorio: {"$exists": False}}
+        try:
+            colecao.replace_one(filtro, dict(doc), upsert=True)
+        except Exception as exc:
+            if self._eh_duplicado(exc):
+                return False
+            raise
+        return True
+
+    def _salvar_conta_banco(self, conta, versao_esperada):
+        self._salvar_doc_mongo(self.contas, conta, versao_esperada,
+                               "conta")
+
+    def _criar_conta_banco(self, conta):
+        # Conta guardada sempre tem senha_hash (registro/restauração).
+        return self._criar_doc_mongo(self.contas, conta, "senha_hash")
 
     def _listar_contas_banco(self):
         return list(self.contas.find({}, {"_id": 0}))
@@ -446,9 +780,14 @@ class BancoMongo(_CacheSessaoConta):
     def _buscar_carteira_banco(self, usuario):
         return self.carteira_poker.find_one({"usuario": usuario}, {"_id": 0})
 
-    def _salvar_carteira_banco(self, carteira):
-        self.carteira_poker.replace_one(
-            {"usuario": carteira["usuario"]}, dict(carteira), upsert=True)
+    def _salvar_carteira_banco(self, carteira, versao_esperada):
+        self._salvar_doc_mongo(self.carteira_poker, carteira,
+                               versao_esperada, "carteira")
+
+    def _criar_carteira_banco(self, carteira):
+        # Carteira guardada sempre tem historico (garantir_carteira).
+        return self._criar_doc_mongo(self.carteira_poker, carteira,
+                                     "historico")
 
     def _criar_sessao_banco(self, token_hash, sessao):
         self.sessoes.replace_one({"_id": token_hash},
@@ -529,44 +868,86 @@ class BancoMongo(_CacheSessaoConta):
         salas = self.salas_poker.delete_many({}).deleted_count
         auditoria = self.auditoria_admin.delete_many({}).deleted_count
         historicos = 0
-        for conta in self.contas.find({}, {"_id": 0}):
-            perfil = conta.get("perfil", {}) or {}
-            if perfil.get("saques"):
-                historicos += len(perfil["saques"])
-                perfil["saques"] = []
-                self.contas.replace_one(
-                    {"usuario": conta["usuario"]}, conta)
-        for cart in self.carteira_poker.find({}, {"_id": 0}):
-            if cart.get("historico") or cart.get("pagamentos_mp"):
-                historicos += len(cart.get("historico", []) or [])
-                historicos += len(cart.get("pagamentos_mp", []) or [])
-                cart["historico"] = []
-                cart["pagamentos_mp"] = []
-                self.carteira_poker.replace_one(
-                    {"usuario": cart["usuario"]}, cart)
+        # Replace condicionado à versão lida (e _versao sobe): uma
+        # operação de saldo no meio não é sobrescrita pela limpeza
+        # nem ressuscita histórico apagado; conflitou, relê e limpa
+        # a versão nova.
+        for _volta in range(_MAX_TENTATIVAS_SALVAR):
+            pendente = False
+            for conta in self.contas.find({}, {"_id": 0}):
+                perfil = conta.get("perfil", {}) or {}
+                if perfil.get("saques"):
+                    quantos = len(perfil["saques"])
+                    perfil["saques"] = []
+                    versao = _versao_de(conta)
+                    conta["_versao"] = (versao or 0) + 1
+                    try:
+                        self._salvar_doc_mongo(self.contas, conta,
+                                               versao, "conta")
+                        historicos += quantos
+                    except ConflitoVersao:
+                        pendente = True
+            if not pendente:
+                break
+        for _volta in range(_MAX_TENTATIVAS_SALVAR):
+            pendente = False
+            for cart in self.carteira_poker.find({}, {"_id": 0}):
+                if cart.get("historico") or cart.get("pagamentos_mp"):
+                    quantos = (len(cart.get("historico", []) or [])
+                               + len(cart.get("pagamentos_mp", []) or []))
+                    versao = _versao_de(cart)
+                    cart["historico"] = []
+                    cart["pagamentos_mp"] = []
+                    cart["_versao"] = (versao or 0) + 1
+                    try:
+                        self._salvar_doc_mongo(self.carteira_poker, cart,
+                                               versao, "carteira")
+                        historicos += quantos
+                    except ConflitoVersao:
+                        pendente = True
+            if not pendente:
+                break
         return {"salas": salas, "auditoria": auditoria,
                 "historicos": historicos}
+
+
+# Falha recente do Mongo: não martela a conexão a cada requisição
+# durante a queda, mas tenta de novo depois de poucos segundos.
+_MONGO_FALHA = {"quando": 0.0, "mensagem": ""}
+_MONGO_FALHA_ESPERA_SEGUNDOS = 10.0
 
 
 def get_banco():
     """Devolve o banco em uso (MongoDB se houver MONGO_URI, senão demo).
 
-    Se a MONGO_URI existir mas o MongoDB não responder, cai para o modo
-    demonstração e guarda o erro em banco.erro_mongo, para a tela de
-    saúde (/api/saude) mostrar o problema em vez de esconder.
+    MONGO_URI presente mas Mongo fora do ar (URI errada, rede,
+    pymongo ausente, índice único barrando duplicado) FALHA FECHADO
+    com ErroBancoIndisponivel: nunca cai p/ demonstração local,
+    senão produção aceitaria conta/saldo restaurável do aparelho
+    por cima do banco de verdade. A instância não fica guardada:
+    quando o Mongo voltar, a próxima chamada conecta.
     """
     global _BANCO
     if _BANCO is None:
         uri = os.environ.get("MONGO_URI", "").strip()
         if uri:
+            agora = time.monotonic()
+            if _MONGO_FALHA["mensagem"] and agora - _MONGO_FALHA["quando"] \
+                    < _MONGO_FALHA_ESPERA_SEGUNDOS:
+                raise ErroBancoIndisponivel(_MONGO_FALHA["mensagem"])
             try:
                 _BANCO = BancoMongo(uri)
-                _BANCO.erro_mongo = ""
-                return _BANCO
-            except Exception as exc:  # pymongo ausente, URI errada, rede...
-                _BANCO = BancoDemonstracao()
-                _BANCO.erro_mongo = f"MongoDB não conectou ({exc}); usando demonstração local."
-                print("[Poker]", _BANCO.erro_mongo)
+            except Exception as exc:  # sem URI na mensagem: tem credencial
+                mensagem = (
+                    "MongoDB configurado (MONGO_URI) mas não conectou "
+                    f"({exc.__class__.__name__}). O servidor NÃO caiu "
+                    "para demonstração local: confira a MONGO_URI e o "
+                    "MongoDB e tente de novo.")
+                _MONGO_FALHA.update(quando=agora, mensagem=mensagem)
+                print("[Poker]", mensagem)
+                raise ErroBancoIndisponivel(mensagem) from None
+            _MONGO_FALHA.update(quando=0.0, mensagem="")
+            _BANCO.erro_mongo = ""
         else:
             _BANCO = BancoDemonstracao()
             _BANCO.erro_mongo = ""
@@ -577,3 +958,4 @@ def reiniciar_banco():
     """Esquece a instância atual (usado pelos testes para trocar o modo)."""
     global _BANCO
     _BANCO = None
+    _MONGO_FALHA.update(quando=0.0, mensagem="")

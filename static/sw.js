@@ -1,10 +1,14 @@
 /* sw.js — Service worker do PWA (baixar/instalar o app no aparelho).
    Junto do static/manifest.json, faz o navegador reconhecer o Poker
-   da Família como aplicativo instalável. Guarda só a "casca" pública
-   (abertura, login, registro, CSS, JS e ícones); o jogo em tempo real
-   (/api/) sempre vem da rede, nunca do cache. */
-const CACHE = "poker-v100-afiliado";
-const CASCA = ["/", "/login", "/registro", "/manifest.json",
+   da Família como aplicativo instalável.
+
+   Cache SÓ de asset público (/static/ e /manifest.json): HTML
+   (logado ou não), /api/ e qualquer resposta com conta/saldo/CPF
+   NUNCA entram no cache — sempre rede, direto do servidor. Na
+   ativação, qualquer entrada antiga fora dessa lista (HTML/API que
+   versões anteriores guardaram) é apagada do aparelho. */
+const CACHE = "poker-v101-blindagem-pentest";
+const CASCA = ["/manifest.json",
   "/static/css/base.css?v=20261230-baralhos-3colunas",
   "/static/js/comum.js?v=20261230-painel-fechado",
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
@@ -12,6 +16,12 @@ const CASCA = ["/", "/login", "/registro", "/manifest.json",
   "/static/icons/icon-maskable-512.png",
   "/static/icons/apple-touch-icon.png",
   "/static/icons/pix-192.png"];
+
+function ehAssetPublico(url) {
+  return url.origin === self.location.origin
+    && (url.pathname === "/manifest.json"
+        || url.pathname.startsWith("/static/"));
+}
 
 self.addEventListener("install", (e) => {
   /* Assume na hora: precache é só reserva offline e um item
@@ -25,23 +35,33 @@ self.addEventListener("message", (e) => {
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((chaves) =>
-    Promise.all(chaves.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    Promise.all(chaves.filter((k) => k !== CACHE)
+      .map((k) => caches.delete(k))))
+    /* Expurgo: apaga do cache atual tudo que não é asset público
+       (HTML autenticado/API guardados por versão antiga do SW). */
+    .then(() => caches.open(CACHE))
+    .then((c) => c.keys().then((pedidos) => Promise.all(
+      pedidos.filter((p) => !ehAssetPublico(new URL(p.url)))
+        .map((p) => c.delete(p)))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (url.pathname.startsWith("/api/") || e.request.method !== "GET") return;
-  /* Rede primeiro SEM cache HTTP (no-store): HTML/JS/CSS novos
-     chegam na hora após o deploy, sem o aparelho segurar a
-     versão velha. O cache do SW é só reserva offline. */
+  /* HTML, /api/, POST e outro site: sem interceptar, sem cachear.
+     Só asset público da própria origem passa por aqui. */
+  if (e.request.method !== "GET" || !ehAssetPublico(url)) return;
+  /* Rede primeiro SEM cache HTTP (no-store): JS/CSS novos chegam na
+     hora após o deploy, sem o aparelho segurar a versão velha.
+     O cache do SW é só reserva offline do asset público. */
   e.respondWith(
     fetch(e.request, { cache: "no-store" }).then((resp) => {
-      if (resp.ok) {
+      const tipo = resp.headers.get("content-type") || "";
+      if (resp.ok && !tipo.includes("text/html")) {
         const copia = resp.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copia));
       }
       return resp;
-    }).catch(() => caches.match(e.request).then((r) => r || caches.match("/")))
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
 });
 
@@ -65,7 +85,11 @@ self.addEventListener("push", (e) => {
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const destino = (e.notification.data && e.notification.data.url) || "/carteira";
+  /* Destino só dentro do próprio site: caminho começando com uma
+     barra só (nada de //outro-site nem URL externa do payload). */
+  const bruto = (e.notification.data && e.notification.data.url) || "/carteira";
+  const destino = (typeof bruto === "string" && bruto.startsWith("/")
+    && !bruto.startsWith("//")) ? bruto : "/carteira";
   e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true })
     .then((janelas) => {
       for (const janela of janelas) {

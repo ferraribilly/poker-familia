@@ -10,10 +10,15 @@ Telas que exigem login:      /lobby, /mesas, /mesa/<código>, /carteira,
                              nas seções da própria Carteira)
 Quem está deslogado e tenta abrir uma tela protegida é mandado para
 /login (guardando para onde queria ir). Não existe visitante.
+
+Tela logada/admin sai com Cache-Control private/no-store (além do
+header geral de servidor/__init__.py): HTML com conta, saldo ou
+histórico não fica em cache de navegador, proxy nem service worker.
 """
 from urllib.parse import quote
 
-from flask import Blueprint, redirect, render_template, request, send_from_directory
+from flask import (Blueprint, make_response, redirect, render_template,
+                   request, send_from_directory)
 
 from . import admin, banco, carteira, configuracao, contas, mercadopago
 from .configuracao import AVATARES, BOT_NAMES, FICHAS_LOJA
@@ -34,6 +39,15 @@ def _contexto(tela, conta=None, **extra):
     return ctx
 
 
+def _privado(html):
+    """HTML autenticado/admin: nunca em cache compartilhado nem do SW."""
+    resp = make_response(html)
+    resp.headers["Cache-Control"] = \
+        "private, no-store, no-cache, must-revalidate"
+    resp.headers["Vary"] = "Cookie"
+    return resp
+
+
 def _protegida(tela, **extra):
     """Renderiza a tela só se estiver logado; senão manda para o login.
 
@@ -45,7 +59,8 @@ def _protegida(tela, **extra):
     conta = contas.conta_atual()
     if not conta:
         return redirect("/login?proxima=" + request.path)
-    return render_template(tela + ".html", **_contexto(tela, conta, **extra))
+    return _privado(render_template(tela + ".html",
+                                    **_contexto(tela, conta, **extra)))
 
 
 # ---------------------------------------------------------- telas públicas
@@ -56,8 +71,10 @@ def abertura():
         return redirect("/bloqueio")
     conta = contas.conta_atual()
     destino = "/lobby" if conta else "/login"
-    return render_template("abertura.html", **_contexto("abertura", conta,
-                                                        destino=destino))
+    # Logado, a abertura carrega os dados da conta: privada também.
+    return _privado(render_template("abertura.html",
+                                    **_contexto("abertura", conta,
+                                                destino=destino)))
 
 
 @paginas.route("/login")
@@ -149,14 +166,14 @@ def carteira_pagina():
     conta = contas.conta_atual()
     if not conta:
         return redirect("/login?proxima=/carteira")
-    return render_template(
+    return _privado(render_template(
         "carteira.html",
         **_contexto("carteira", conta, fichas=_fichas_para_comprar(conta),
                     mp_ativo=mercadopago.ativo(),
                     mp_metodos=mercadopago.metodos(),
                     mp_contas=mercadopago.contas_publicas(),
                     mp_public_key=mercadopago.public_key()
-                    if mercadopago.ativo() else ""))
+                    if mercadopago.ativo() else "")))
 
 
 @paginas.route("/loja")   # link antigo: seção Comprar saldo da Carteira
@@ -202,13 +219,13 @@ def bloqueio():
         if contas.conta_atual():
             return redirect("/lobby")
         return redirect("/login")
-    return render_template(
+    return _privado(render_template(
         "bloqueio.html",
         **_contexto("bloqueio", None,
                     nome=bloqueada.get("nome", ""),
                     motivo=str(bloqueada.get("bloqueio_motivo") or ""),
                     bloqueado_em_br=str(
-                        bloqueada.get("bloqueio_em_br") or "")))
+                        bloqueada.get("bloqueio_em_br") or ""))))
 
 
 @paginas.route("/admin")
@@ -219,8 +236,10 @@ def painel_admin():
     fixa. Com sessão, mostra o painel.
     """
     if admin.admin_logado():
-        return render_template("admin.html", **_contexto("admin"))
-    return render_template("admin_login.html", **_contexto("admin"))
+        return _privado(render_template("admin.html",
+                                        **_contexto("admin")))
+    return _privado(render_template("admin_login.html",
+                                    **_contexto("admin")))
 
 
 # ---------------------------------------------------------- PWA
