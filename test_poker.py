@@ -1188,7 +1188,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v120-blinds-botoes-showdown" in sw.data
+      sw.status_code == 200 and b"poker-v121-desktop-notebook" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1367,7 +1367,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v120-blinds-botoes-showdown" in sw.get_data(as_text=True))
+      and "poker-v121-desktop-notebook" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -3810,6 +3810,18 @@ check("mensagem do BB não diz 'ninguém apostou'; rodada zerada é Apostar",
 check("showdown mostra as cartas do vencedor no overlay",
       "vencedor-cartas" in _mesa_js
       and 'p.cards.filter((c) => c !== "back").map(cartaHtml)' in _mesa_js)
+
+# Notebook 31/12/2026: mesa menor à esquerda, histórico ao vivo
+# e chat fixos à direita em tela larga; celular intacto.
+_css_desktop = open("static/css/base.css", encoding="utf-8").read()
+check("desktop: mesa + histórico/chat do lado, sem modo computador",
+      "@media(min-width:1024px)" in _css_desktop
+      and '"mesa historico"' in _css_desktop
+      and '"controles chat"' in _css_desktop
+      and "html:not(.modo-computador) #mesa-wrap .painel-chat-flutuante"
+      in _css_desktop
+      and "poker-v121-desktop-notebook" in open(
+          "static/sw.js", encoding="utf-8").read())
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 
