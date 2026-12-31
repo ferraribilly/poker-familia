@@ -349,6 +349,30 @@ check("flop abre com queima de carta e big blind fala primeiro",
 todas = room["community"] + [c for p in room["players"] for c in p["cards"]]
 check("nenhuma carta repetida entre mãos e mesa", len(todas) == len(set(todas)))
 
+# saldo abaixo do big blind: mão nem inicia (print 31/12/2026 —
+# R$ 0,50 zerava no small blind e travava sem desistir)
+room = nova_mesa([50, 1000])
+erro_curto = jogo.start_hand(room)
+check("R$ 0,50 não inicia a mão: saldo insuficiente",
+      erro_curto is not None and "Saldo insuficiente" in erro_curto
+      and room["street"] == "aguardando"
+      and all(not p["cards"] and p["bet"] == 0 for p in room["players"]))
+room = nova_mesa([100, 1000])
+check("exatamente o big blind joga (small blind + igualar all-in)",
+      jogo.start_hand(room) is None and room["turn"] == 0
+      and jogo.apply_action(room, room["players"][0], "call") is None
+      and room["players"][0]["chips"] == 0)
+# desistir sempre funciona, mesmo all-in com pilha zerada;
+# all-in de R$ 0,00 nunca (estado travado do print, sala restaurada)
+room["players"][0].update(chips=0, bet=50, total_bet=50)
+room["turn"] = 0
+room["current_bet"] = 100
+check("all-in de R$ 0,00 recusado",
+      jogo.apply_action(room, room["players"][0], "allin") is not None)
+check("desistir funciona com a pilha zerada (all-in)",
+      jogo.apply_action(room, room["players"][0], "fold") is None
+      and room["street"] == "showdown")
+
 # 4 jogadores: posições, UTG, opção do big blind, primeiro pós-flop
 room = nova_mesa([1000] * 4)
 jogo.start_hand(room)
@@ -978,7 +1002,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v102-robos-dificeis" in sw.data
+      sw.status_code == 200 and b"poker-v103-saldo-insuficiente" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1135,7 +1159,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v102-robos-dificeis" in sw.get_data(as_text=True))
+      and "poker-v103-saldo-insuficiente" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]

@@ -361,7 +361,7 @@ def start_hand(room):
             log(room, f"{p['name']} colocou {brl(p['recompra_pendente'])} "
                       "de saldo comprado na mesa (entre mãos).", p, "bonus")
             p["recompra_pendente"] = 0
-        if p["is_bot"] and p["chips"] <= 0:
+        if p["is_bot"] and p["chips"] < BIG_BLIND:
             p["chips"] = BOT_CHIPS   # robô recompra da pilha dele
             log(room, f"{p['name']} recomprou saldo entre mãos.", p, "bonus")
         p.update(cards=[], folded=True, sitting_out=True, bet=0, total_bet=0,
@@ -369,8 +369,13 @@ def start_hand(room):
                  participou=False, last_action="", hand_name="", won=0,
                  resultado_mao=0, investido_mao=0)
 
-    com_saldo = lambda p: p["chips"] > 0
-    ativo = lambda p: p["chips"] > 0 and not p.get("esperando_blind")
+    # Saldo menor que o big blind NÃO entra na mão: com R$ 0,50 a
+    # pessoa postava o small blind, zerava a pilha e a vez caía
+    # nela sem poder igualar nem desistir (print 31/12/2026).
+    # Mínimo para jogar é o big blind; abaixo disso fica de fora
+    # com aviso de saldo insuficiente até comprar saldo.
+    com_saldo = lambda p: p["chips"] >= BIG_BLIND
+    ativo = lambda p: p["chips"] >= BIG_BLIND and not p.get("esperando_blind")
     if not room.get("com_casa", True) and \
             sum(1 for p in players if ativo(p) and not p["is_bot"]) < 2:
         return ("Mesa só de jogadores: precisa de pelo menos 2 "
@@ -387,7 +392,9 @@ def start_hand(room):
     if sb == dealer:  # só um ativo: precisa de um esperando no big blind
         bb = _proximo_lugar(room, dealer, com_saldo)
         if bb == dealer:
-            return "Precisa de pelo menos 2 jogadores com saldo."
+            return (f"Saldo insuficiente para iniciar a mão: precisa de "
+                    f"dois jogadores com {brl(BIG_BLIND)} ou mais "
+                    f"(o big blind). Compre saldo na Carteira e tente de novo.")
         sb = dealer
     else:
         bb = _proximo_lugar(room, sb, com_saldo)
@@ -397,7 +404,9 @@ def start_hand(room):
             players[bb], "mao")
     participantes = [p for p in players if ativo(p)]
     if len(participantes) < 2:
-        return "Precisa de pelo menos 2 jogadores com saldo."
+        return (f"Saldo insuficiente para iniciar a mão: precisa de "
+                f"dois jogadores com {brl(BIG_BLIND)} ou mais "
+                f"(o big blind). Compre saldo na Carteira e tente de novo.")
     if len(participantes) == 2:
         # heads-up: dealer é o small blind, o outro é o big blind
         sb = dealer
@@ -408,8 +417,9 @@ def start_hand(room):
             p.update(folded=False, sitting_out=False, participou=True)
         elif p.get("esperando_blind"):
             p["last_action"] = "Esperando o big blind"
-        elif p["chips"] <= 0:
-            p["last_action"] = "Sem saldo — comprar saldo"
+        elif p["chips"] < BIG_BLIND:
+            p["last_action"] = (f"Saldo insuficiente — mínimo "
+                                f"{brl(BIG_BLIND)} para jogar")
 
     room["deck"] = new_deck()
     room["community"] = []
@@ -445,6 +455,11 @@ def start_hand(room):
     set_turn(room, primeiro)
     room["message"] = f"Mão #{room['hand_no']} começou. Aposta mínima: {brl(BIG_BLIND)}."
     log(room, room["message"], tipo="mao")
+    if not needs_action(players[primeiro], room):
+        # Primeiro a falar já está all-in no blind (pilha = blind):
+        # a vez pula para quem pode agir — nunca fica travada em
+        # quem não tem pilha para igualar/aumentar.
+        advance(room)
     schedule_bot(room)
     return None
 
@@ -697,7 +712,11 @@ def apply_action(room, player, action, amount=0):
         return "Não é a sua vez."
     if player["folded"] or not player["cards"]:
         return "Você não está nesta mão."
-    if player["chips"] <= 0:
+    # Desistir SEMPRE funciona, mesmo com a pilha zerada no blind:
+    # barrar o fold de quem está all-in travava a mão inteira
+    # (print 31/12/2026). All-in de R$ 0,00 nunca existe: sem
+    # pilha, qualquer outra ação é recusada.
+    if player["chips"] <= 0 and action != "fold":
         return "Você já está all-in."
     to_call = room["current_bet"] - player["bet"]
     if action == "fold":

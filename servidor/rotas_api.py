@@ -1653,10 +1653,17 @@ def api_iniciar():
         if not anfitriao:
             return _erro("Só quem criou a sala inicia a mão.", 403)
         _juntar_saldo_na_mesa(conta, anfitriao)
-        if anfitriao["chips"] + anfitriao.get("recompra_pendente", 0) <= 0:
+        if anfitriao["chips"] + anfitriao.get("recompra_pendente", 0) \
+                < jogo.BIG_BLIND:
+            # Abaixo do big blind a mão nem inicia: com R$ 0,50 a
+            # pessoa zerava no small blind e travava sem poder
+            # igualar nem desistir (print 31/12/2026).
             return _erro(
-                "Você está sem saldo. Para jogar, compre saldo "
-                "na Carteira e depois inicie a mão.", 409)
+                f"Saldo insuficiente para iniciar a mão: você tem "
+                f"{carteira.fmt_brl(anfitriao['chips'] + anfitriao.get('recompra_pendente', 0))} "
+                f"e o mínimo para jogar é {carteira.fmt_brl(jogo.BIG_BLIND)} "
+                f"(o big blind). Compre saldo na Carteira e depois "
+                f"inicie a mão.", 409)
         if room["street"] not in ("aguardando", "showdown"):
             return _erro("Já tem uma mão em andamento.", 409)
         erro = jogo.start_hand(room)

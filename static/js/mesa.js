@@ -756,20 +756,26 @@ function desenhar(estado) {
     // Sem saldo para cobrir a aposta NÃO é "igualar" o valor cheio:
     // só dá all-in com o que tem (concorrendo à parte do pote que
     // cobriu) ou desistir. Nunca paga além do saldo.
-    const curtoParaIgualar = estado.to_call > estado.my_chips;
-    const igualarEhAllin = estado.to_call > 0
+    // Pilha zerada (all-in no blind): all-in de R$ 0,00 nunca
+    // aparece; só desistir continua clicável.
+    const semPilha = estado.my_chips <= 0;
+    const curtoParaIgualar = !semPilha && estado.to_call > estado.my_chips;
+    const igualarEhAllin = !semPilha && estado.to_call > 0
       && estado.to_call >= estado.my_chips;
+    document.getElementById("btn-fold").disabled = false;
     document.getElementById("sua-vez").textContent =
-      `Sua vez! ${curtoParaIgualar
+      `Sua vez! ${semPilha
+        ? "Você já está all-in nesta mão: pode desistir."
+        : curtoParaIgualar
         ? `A aposta é ${fmtBRL(estado.to_call)} e você só tem `
           + `${fmtBRL(estado.my_chips)}: all-in de `
           + `${fmtBRL(estado.my_chips)} ou desistir.`
         : estado.to_call > 0
           ? `Para continuar, iguale ${fmtBRL(estado.to_call)}.`
           : "Ninguém apostou: pode passar ou apostar (mínimo R$ 1,00)."}`;
-    document.getElementById("btn-check").disabled = estado.to_call > 0;
+    document.getElementById("btn-check").disabled = semPilha || estado.to_call > 0;
     const btnCall = document.getElementById("btn-call");
-    btnCall.disabled = estado.to_call === 0;
+    btnCall.disabled = semPilha || estado.to_call === 0;
     btnCall.textContent = igualarEhAllin
       ? `ALL-IN ${fmtBRL(estado.my_chips)}`
       : estado.to_call > 0 ? `Igualar ${fmtBRL(estado.to_call)}` : "Igualar";
@@ -789,7 +795,7 @@ function desenhar(estado) {
     campo.disabled = semAumentar;
     // Igualar já sendo all-in: o botão ALL-IN separado seria o
     // mesmo valor repetido, então fica desligado.
-    document.getElementById("btn-allin").disabled = igualarEhAllin
+    document.getElementById("btn-allin").disabled = semPilha || igualarEhAllin
       || (semAumentar && meuTotalAllin > estado.current_bet);
     if (estado.pode_aumentar === false && !curtoParaIgualar) {
       document.getElementById("sua-vez").textContent +=
@@ -1032,7 +1038,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (err) {
       // Falta jogador na mesa só de jogadores: quem avisa é o
       // card de convite, sem texto solto de erro.
-      if (err.message.includes("pelo menos 2")) {
+      if (estadoAtual?.com_casa === false && err.message.includes("pelo menos 2")) {
         erro.textContent = "";
         document.getElementById("card-convite")
           ?.classList.remove("oculto");
