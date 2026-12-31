@@ -3073,3 +3073,59 @@ html,body{height:auto;min-height:0;max-height:none}
 @media (max-width:430px){.cj-maos .cj-cartas{padding-left:42px}}
 .cj-blind{bottom:24px}.cj-blind.sb{left:24px}.cj-blind.bb{right:24px}
 @media (min-width:900px){.cj-blind{bottom:38px}.cj-blind.sb{left:13%}.cj-blind.bb{right:13%}}
+
+/* ===== Sequência do poker: a tabela (31/12/2026) — modelo dos
+   prints de Ferrari, nas cores do jogo dele (escuro/dourado).
+   Linha: número em círculo, nome+chance, 5 cartas à direita. ===== */
+.como-joga h1{font-size:clamp(1.5rem,6vw,2.2rem);line-height:1.15;margin:2px 0 8px}
+.cj-titulo-destaque{color:#35b6e8}
+.como-joga .cj-sub{font-size:1rem;line-height:1.45;opacity:.85;margin:0 0 14px;
+  padding-bottom:14px;border-bottom:4px solid #35b6e8;border-radius:2px}
+.como-joga .cj-maos{gap:8px}
+.como-joga .cj-maos li{flex-wrap:nowrap;align-items:center;gap:10px;
+  background:linear-gradient(170deg,#101a30,#070b16);
+  border:1px solid #ffffff1a;border-radius:16px;padding:10px 12px}
+.como-joga .cj-maos li:first-child{border:2px solid #35b6e8;
+  background:linear-gradient(170deg,#0d2b3d,#070b16)}
+.como-joga .cj-rank{width:40px;height:40px;background:#1299c9;border:0;color:#fff;
+  font-size:1.05rem}
+.como-joga .cj-maos li>div.cj-mao-info{flex:1 1 auto;min-width:0}
+.como-joga .cj-maos strong{display:block;font-size:clamp(.95rem,4vw,1.25rem);margin:0}
+.como-joga .cj-chance{display:block;color:#35b6e8;font-weight:900;
+  font-size:clamp(.85rem,3.6vw,1.05rem);opacity:1}
+.como-joga .cj-maos .cj-cartas{flex:none;width:auto;padding-left:0;gap:4px}
+.como-joga .cj-maos .cj-carta{width:clamp(30px,8.2vw,46px)}
+@media (max-width:430px){
+  .como-joga .cj-maos li{gap:7px;padding:8px}
+  .como-joga .cj-rank{width:32px;height:32px;font-size:.92rem}
+  .como-joga .cj-maos .cj-carta{width:clamp(26px,7.6vw,34px)}
+  .como-joga .cj-maos strong{font-size:.88rem}
+  .como-joga .cj-chance{font-size:.78rem}
+}
+@media (min-width:900px){
+  .como-joga .cj-maos{grid-template-columns:1fr}
+  .como-joga .cj-maos li:first-child{grid-column:auto}
+  .como-joga .cj-maos .cj-carta{width:52px}
+  .como-joga .cj-maos li:first-child .cj-carta{width:52px}
+}
+/* Regras: mesa modelo com adversários, avatares e recursos */
+.cj-adversarios{display:flex;justify-content:center;gap:clamp(8px,4vw,28px);margin:2px 0 14px}
+.cj-assento{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.cj-assento img{width:clamp(52px,15vw,72px);height:clamp(52px,15vw,72px);object-fit:cover;
+  border-radius:50%;border:3px solid #f2c14e;box-shadow:0 8px 20px #000a;background:#0b1220}
+.cj-assento.live img{border-color:#e5486c;box-shadow:0 0 0 3px #e5486c55,0 8px 20px #000a}
+.cj-assento small{font-weight:900;font-size:.78rem;color:#fff;text-shadow:0 2px 6px #000;white-space:nowrap}
+.cj-assento b{color:#f2c14e;font-size:.82rem;text-shadow:0 2px 6px #000}
+.cj-assento em{font-style:normal;background:#c81e3a;color:#fff;font-weight:900;
+  font-size:.68rem;padding:2px 9px;border-radius:999px}
+.cj-avatares{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:0 0 6px}
+.cj-avatares img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%;
+  border:2px solid #f2c14e88;background:#0b1220}
+.cj-recursos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 6px}
+.cj-recursos>div{background:linear-gradient(170deg,#101a30,#070b16);
+  border:1px solid #ffffff1a;border-radius:16px;padding:13px 14px}
+.cj-recursos strong{display:block;font-size:1rem;margin-bottom:5px}
+.cj-recursos small{opacity:.85;font-weight:600;line-height:1.4;display:block}
+.como-joga h2{margin:20px 0 10px}
+@media (max-width:430px){.cj-recursos{grid-template-columns:1fr 1fr;gap:8px}
+  .cj-recursos>div{padding:11px}.cj-recursos strong{font-size:.9rem}}

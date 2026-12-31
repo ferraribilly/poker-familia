@@ -1,111 +1,83 @@
 {% extends "base.html" %}
-{# regras.html — Como joga VISUAL (31/12/2026): modelo de mesa com
-   as cartas do baralho e exemplo de cada mão. Sem textão: só
-   rótulos curtos. #}
+{# regras.html — Sequência do poker: a tabela (31/12/2026, modelo
+   dos prints que Ferrari mandou): 10 mãos da melhor à pior, número,
+   nome, chance até o river e exemplo de 5 cartas. Tema escuro do
+   Poker, sem marca alheia. #}
 {% block titulo %}Como joga — Poker{% endblock %}
 {% macro carta(arquivo, rotulo) -%}
 <span class="cj-carta"><img src="/static/cartas-webisso/{{ arquivo }}.svg" alt="{{ rotulo }}" loading="lazy"></span>
 {%- endmacro %}
 {% block conteudo %}
 <section class="painel como-joga">
-  <h1><svg class="icone" aria-hidden="true"><use href="#i-cards"></use></svg> Como joga</h1>
+  <h1>Sequência do poker: <span class="cj-titulo-destaque">a tabela</span></h1>
+  <p class="cj-sub">Texas Hold'em, da melhor mão à pior, com sua chance de fazer cada uma até o river. Suas 2 cartas combinam com as 5 da mesa — vale a melhor mão de 5.</p>
 
-  {# Mesa modelo: suas 2 cartas + 5 da mesa (flop/turn/river) #}
+  {# Mesa modelo: adversários sentados, saldo, Live e suas cartas #}
   <div class="cj-mesa" aria-label="Mesa de exemplo">
-    <span class="cj-pote">🏆 Pote</span>
+    <span class="cj-pote">🏆 Pote R$ 30,00</span>
+    <div class="cj-adversarios">
+      <span class="cj-assento"><img src="/static/img/avatares/avatar-05.png" alt="Adversário"><small>Zé do All-In</small><b>R$ 30,00</b></span>
+      <span class="cj-assento live"><img src="/static/img/avatares/avatar-09.png" alt="Adversária ao vivo"><small>Dona Sorte</small><b>R$ 30,00</b><em>● Live</em></span>
+      <span class="cj-assento"><img src="/static/img/avatares/avatar-13.png" alt="Adversário"><small>Rei do Blefe</small><b>R$ 30,00</b></span>
+    </div>
     <div class="cj-comunitarias">
-      <div class="cj-grupo">
-        <div class="cj-cartas">
-          {{ carta("10_of_diamonds", "10 de ouros") }}
-          {{ carta("jack_of_diamonds", "Valete de ouros") }}
-          {{ carta("queen_of_diamonds", "Dama de ouros") }}
-        </div>
-        <small>Flop · 3</small>
-      </div>
-      <div class="cj-grupo">
-        <div class="cj-cartas">{{ carta("king_of_diamonds", "Rei de ouros") }}</div>
-        <small>Turn · 1</small>
-      </div>
-      <div class="cj-grupo">
-        <div class="cj-cartas">{{ carta("ace_of_diamonds", "Ás de ouros") }}</div>
-        <small>River · 1</small>
-      </div>
+      <div class="cj-grupo"><div class="cj-cartas">{{ carta("10_of_diamonds", "10 de ouros") }}{{ carta("jack_of_diamonds", "Valete de ouros") }}{{ carta("queen_of_diamonds", "Dama de ouros") }}</div><small>Flop · 3</small></div>
+      <div class="cj-grupo"><div class="cj-cartas">{{ carta("king_of_diamonds", "Rei de ouros") }}</div><small>Turn · 1</small></div>
+      <div class="cj-grupo"><div class="cj-cartas">{{ carta("ace_of_diamonds", "Ás de ouros") }}</div><small>River · 1</small></div>
     </div>
     <div class="cj-suas">
-      <div class="cj-cartas grandes">
-        {{ carta("ace_of_spades", "Ás de espadas") }}
-        {{ carta("king_of_spades", "Rei de espadas") }}
-      </div>
-      <small>Suas 2 cartas</small>
+      <div class="cj-cartas grandes">{{ carta("ace_of_spades", "Ás de espadas") }}{{ carta("king_of_spades", "Rei de espadas") }}</div>
+      <small>Suas 2 cartas · Saldo R$ 30,00</small>
     </div>
     <span class="cj-blind sb">SB<br>R$ 0,50</span>
     <span class="cj-blind bb">BB<br>R$ 1,00</span>
   </div>
 
-  {# Fluxo em 4 passos, só rótulo #}
-  <ol class="cj-passos">
-    <li><strong>1</strong><span>Suas 2 cartas</span></li>
-    <li><strong>2</strong><span>Flop · Turn · River</span></li>
-    <li><strong>3</strong><span>Aposte ou desista</span></li>
-    <li><strong>4</strong><span>Melhor mão de 5 vence 🏆</span></li>
-  </ol>
+  <h2>Escolha seu avatar</h2>
+  <div class="cj-avatares"><img src="/static/img/avatares/avatar-01.png" alt="Avatar 1" loading="lazy"><img src="/static/img/avatares/avatar-05.png" alt="Avatar 5" loading="lazy"><img src="/static/img/avatares/avatar-09.png" alt="Avatar 9" loading="lazy"><img src="/static/img/avatares/avatar-13.png" alt="Avatar 13" loading="lazy"><img src="/static/img/avatares/avatar-17.png" alt="Avatar 17" loading="lazy"><img src="/static/img/avatares/avatar-21.png" alt="Avatar 21" loading="lazy"><img src="/static/img/avatares/avatar-25.png" alt="Avatar 25" loading="lazy"><img src="/static/img/avatares/avatar-29.png" alt="Avatar 29" loading="lazy"><img src="/static/img/avatares/avatar-33.png" alt="Avatar 33" loading="lazy"><img src="/static/img/avatares/avatar-37.png" alt="Avatar 37" loading="lazy"><img src="/static/img/avatares/avatar-41.png" alt="Avatar 41" loading="lazy"><img src="/static/img/avatares/avatar-45.png" alt="Avatar 45" loading="lazy"></div>
 
-  <div class="cj-acoes" aria-label="Ações na sua vez">
-    <span class="cj-acao desistir">Desistir</span>
-    <span class="cj-acao passar">Passar</span>
-    <span class="cj-acao igualar">Igualar</span>
-    <span class="cj-acao aumentar">Aumentar</span>
-    <span class="cj-acao allin">All-in 🔥</span>
+  <h2>Como funciona</h2>
+  <div class="cj-recursos">
+    <div><strong>🃏 Jogue com amigos</strong><small>Convide pelo link ou jogue contra a casa — adversários começam com o mesmo saldo que você.</small></div>
+    <div><strong>💰 Saldo em R$</strong><small>Um saldo só, direto em reais. Compre na Carteira via Pix ou cartão e saque quando quiser.</small></div>
+    <div><strong>🔴 Live com voz</strong><small>Ligue a câmera e fale com a mesa em tempo real, igual chamada de vídeo.</small></div>
+    <div><strong>🎤 Áudio na mesa</strong><small>Segure o microfone, fale e solte — sua voz chega pra todo mundo da mesa.</small></div>
+    <div><strong>🤝 Afiliado 50%</strong><small>Compartilhe seu código: no depósito aprovado, você e seu amigo ganham 50% cada um.</small></div>
+    <div><strong>🎴 3 baralhos</strong><small>Escolha o visual das cartas da mesa ao convidar: Atual, CardMeister ou Webisso.</small></div>
   </div>
 
-  <h2><svg class="icone" aria-hidden="true"><use href="#i-medal"></use></svg> Força das mãos</h2>
-  <p class="cj-sub">Da maior pra menor — exemplo de cada uma:</p>
+  <h2>Força das mãos</h2>
   <ol class="cj-maos">
     <li><span class="cj-rank">1</span>
-      <div><strong>Straight Flush</strong><small>sequência do mesmo naipe</small></div>
-      <div class="cj-cartas">
-        {{ carta("9_of_hearts", "9 de copas") }}{{ carta("10_of_hearts", "10 de copas") }}{{ carta("jack_of_hearts", "Valete de copas") }}{{ carta("queen_of_hearts", "Dama de copas") }}{{ carta("king_of_hearts", "Rei de copas") }}
-      </div></li>
+      <div class="cj-mao-info"><strong>Royal Flush</strong><small class="cj-chance">1 em 30 940</small></div>
+      <div class="cj-cartas">{{ carta("ace_of_spades", "Ás de espadas") }}{{ carta("king_of_spades", "Rei de espadas") }}{{ carta("queen_of_spades", "Dama de espadas") }}{{ carta("jack_of_spades", "Valete de espadas") }}{{ carta("10_of_spades", "10 de espadas") }}</div></li>
     <li><span class="cj-rank">2</span>
-      <div><strong>Quadra</strong><small>4 cartas iguais</small></div>
-      <div class="cj-cartas">
-        {{ carta("ace_of_spades", "Ás de espadas") }}{{ carta("ace_of_hearts", "Ás de copas") }}{{ carta("ace_of_diamonds", "Ás de ouros") }}{{ carta("ace_of_clubs", "Ás de paus") }}{{ carta("king_of_spades", "Rei de espadas") }}
-      </div></li>
+      <div class="cj-mao-info"><strong>Straight Flush</strong><small class="cj-chance">1 em 3 591</small></div>
+      <div class="cj-cartas">{{ carta("9_of_hearts", "9 de copas") }}{{ carta("8_of_hearts", "8 de copas") }}{{ carta("7_of_hearts", "7 de copas") }}{{ carta("6_of_hearts", "6 de copas") }}{{ carta("5_of_hearts", "5 de copas") }}</div></li>
     <li><span class="cj-rank">3</span>
-      <div><strong>Full House</strong><small>trinca + par</small></div>
-      <div class="cj-cartas">
-        {{ carta("king_of_spades", "Rei de espadas") }}{{ carta("king_of_hearts", "Rei de copas") }}{{ carta("king_of_diamonds", "Rei de ouros") }}{{ carta("9_of_clubs", "9 de paus") }}{{ carta("9_of_spades", "9 de espadas") }}
-      </div></li>
+      <div class="cj-mao-info"><strong>Quadra</strong><small class="cj-chance">1 em 595</small></div>
+      <div class="cj-cartas">{{ carta("7_of_clubs", "7 de paus") }}{{ carta("7_of_diamonds", "7 de ouros") }}{{ carta("7_of_hearts", "7 de copas") }}{{ carta("7_of_spades", "7 de espadas") }}{{ carta("king_of_hearts", "Rei de copas") }}</div></li>
     <li><span class="cj-rank">4</span>
-      <div><strong>Flush</strong><small>5 do mesmo naipe</small></div>
-      <div class="cj-cartas">
-        {{ carta("ace_of_diamonds", "Ás de ouros") }}{{ carta("jack_of_diamonds", "Valete de ouros") }}{{ carta("8_of_diamonds", "8 de ouros") }}{{ carta("5_of_diamonds", "5 de ouros") }}{{ carta("2_of_diamonds", "2 de ouros") }}
-      </div></li>
+      <div class="cj-mao-info"><strong>Full House</strong><small class="cj-chance">1 em 38,5</small></div>
+      <div class="cj-cartas">{{ carta("queen_of_spades", "Dama de espadas") }}{{ carta("queen_of_hearts", "Dama de copas") }}{{ carta("queen_of_diamonds", "Dama de ouros") }}{{ carta("8_of_clubs", "8 de paus") }}{{ carta("8_of_spades", "8 de espadas") }}</div></li>
     <li><span class="cj-rank">5</span>
-      <div><strong>Sequência</strong><small>5 em ordem</small></div>
-      <div class="cj-cartas">
-        {{ carta("5_of_clubs", "5 de paus") }}{{ carta("6_of_diamonds", "6 de ouros") }}{{ carta("7_of_spades", "7 de espadas") }}{{ carta("8_of_hearts", "8 de copas") }}{{ carta("9_of_clubs", "9 de paus") }}
-      </div></li>
+      <div class="cj-mao-info"><strong>Flush</strong><small class="cj-chance">1 em 33</small></div>
+      <div class="cj-cartas">{{ carta("ace_of_clubs", "Ás de paus") }}{{ carta("jack_of_clubs", "Valete de paus") }}{{ carta("7_of_clubs", "7 de paus") }}{{ carta("6_of_clubs", "6 de paus") }}{{ carta("2_of_clubs", "2 de paus") }}</div></li>
     <li><span class="cj-rank">6</span>
-      <div><strong>Trinca</strong><small>3 cartas iguais</small></div>
-      <div class="cj-cartas">
-        {{ carta("queen_of_spades", "Dama de espadas") }}{{ carta("queen_of_hearts", "Dama de copas") }}{{ carta("queen_of_diamonds", "Dama de ouros") }}{{ carta("7_of_clubs", "7 de paus") }}{{ carta("2_of_spades", "2 de espadas") }}
-      </div></li>
+      <div class="cj-mao-info"><strong>Sequência</strong><small class="cj-chance">1 em 21,6</small></div>
+      <div class="cj-cartas">{{ carta("8_of_diamonds", "8 de ouros") }}{{ carta("7_of_spades", "7 de espadas") }}{{ carta("6_of_hearts", "6 de copas") }}{{ carta("5_of_clubs", "5 de paus") }}{{ carta("4_of_diamonds", "4 de ouros") }}</div></li>
     <li><span class="cj-rank">7</span>
-      <div><strong>Dois Pares</strong><small>2 + 2</small></div>
-      <div class="cj-cartas">
-        {{ carta("jack_of_spades", "Valete de espadas") }}{{ carta("jack_of_hearts", "Valete de copas") }}{{ carta("8_of_diamonds", "8 de ouros") }}{{ carta("8_of_clubs", "8 de paus") }}{{ carta("ace_of_spades", "Ás de espadas") }}
-      </div></li>
+      <div class="cj-mao-info"><strong>Trinca</strong><small class="cj-chance">1 em 20,7</small></div>
+      <div class="cj-cartas">{{ carta("9_of_hearts", "9 de copas") }}{{ carta("9_of_diamonds", "9 de ouros") }}{{ carta("9_of_clubs", "9 de paus") }}{{ carta("queen_of_spades", "Dama de espadas") }}{{ carta("4_of_hearts", "4 de copas") }}</div></li>
     <li><span class="cj-rank">8</span>
-      <div><strong>Um Par</strong><small>2 cartas iguais</small></div>
-      <div class="cj-cartas">
-        {{ carta("10_of_spades", "10 de espadas") }}{{ carta("10_of_hearts", "10 de copas") }}{{ carta("king_of_diamonds", "Rei de ouros") }}{{ carta("7_of_clubs", "7 de paus") }}{{ carta("2_of_spades", "2 de espadas") }}
-      </div></li>
+      <div class="cj-mao-info"><strong>Dois Pares</strong><small class="cj-chance">1 em 4,3</small></div>
+      <div class="cj-cartas">{{ carta("jack_of_diamonds", "Valete de ouros") }}{{ carta("jack_of_spades", "Valete de espadas") }}{{ carta("4_of_hearts", "4 de copas") }}{{ carta("4_of_spades", "4 de espadas") }}{{ carta("ace_of_clubs", "Ás de paus") }}</div></li>
     <li><span class="cj-rank">9</span>
-      <div><strong>Carta Alta</strong><small>vale a maior</small></div>
-      <div class="cj-cartas">
-        {{ carta("ace_of_spades", "Ás de espadas") }}{{ carta("king_of_diamonds", "Rei de ouros") }}{{ carta("9_of_clubs", "9 de paus") }}{{ carta("6_of_hearts", "6 de copas") }}{{ carta("3_of_spades", "3 de espadas") }}
-      </div></li>
+      <div class="cj-mao-info"><strong>Um Par</strong><small class="cj-chance">1 em 2,3</small></div>
+      <div class="cj-cartas">{{ carta("10_of_spades", "10 de espadas") }}{{ carta("10_of_clubs", "10 de paus") }}{{ carta("king_of_hearts", "Rei de copas") }}{{ carta("7_of_diamonds", "7 de ouros") }}{{ carta("3_of_spades", "3 de espadas") }}</div></li>
+    <li><span class="cj-rank">10</span>
+      <div class="cj-mao-info"><strong>Carta Alta</strong><small class="cj-chance">1 em 5,7</small></div>
+      <div class="cj-cartas">{{ carta("ace_of_hearts", "Ás de copas") }}{{ carta("queen_of_clubs", "Dama de paus") }}{{ carta("9_of_diamonds", "9 de ouros") }}{{ carta("6_of_spades", "6 de espadas") }}{{ carta("3_of_clubs", "3 de paus") }}</div></li>
   </ol>
   <p class="cj-rodape">Jogo de família, sem valor em dinheiro.</p>
 </section>
