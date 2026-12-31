@@ -22,7 +22,7 @@ CARTEIRA_INICIAL_CENTAVOS = SALDO_INICIAL_CENTAVOS
 MAX_PLAYERS = 6            # lugares na mesa (pessoas + robôs)
 TURN_SECONDS = 30          # relógio visual de cada vez
 SESSION_DAYS = 90          # quantos dias o login fica lembrado no aparelho
-BONUS_DIA_CENTAVOS = 200   # bônus diário: +R$ 2,00 na carteira simulada
+BONUS_DIA_PERCENTUAL = 2   # bônus diário: 2% do saldo (sem saldo, sem bônus)
 ABASTECER_MINIMO_CENTAVOS = 1000  # abastecer carteira: mínimo R$ 10,00
 ABASTECER_MAXIMO_CENTAVOS = 10000000  # teto de sanidade: R$ 100.000,00
 

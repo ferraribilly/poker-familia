@@ -31,7 +31,7 @@ cartas para adultos (+18), só por diversão.
   nível/XP e estatísticas ficam salvos e voltam em qualquer aparelho.
 - **Carteira (`/carteira`)**: um saldo só em R$, com comprar saldo,
   sacar via Pix e histórico com data e hora no modelo brasileiro —
-  sem abas nem botões repetidos. Bônus do dia: +R$ 2,00 de saldo.
+  sem abas nem botões repetidos. Bônus do dia: +2% do saldo (sem saldo, sem bônus).
 - **Comprar saldo**: pacote de saldo, nome completo, CPF (validado)
   e telefone com DDD, botão Gerar pagamento e comprar. Simulação,
   sem cobrança: aprovou, o saldo cai na conta. CPF

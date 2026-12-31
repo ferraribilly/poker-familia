@@ -23,7 +23,7 @@ from flask import Blueprint, jsonify, make_response, request
 
 from . import (admin, banco, bitly, carteira, cloudinary_audio,
                configuracao, contas, jogo, mercadopago)
-from .configuracao import (BONUS_DIA_CENTAVOS, BOT_NAMES, COMPRA_MAXIMA_CENTAVOS,
+from .configuracao import (BONUS_DIA_PERCENTUAL, BOT_NAMES, COMPRA_MAXIMA_CENTAVOS,
                            COMPRA_MINIMA_CENTAVOS, FICHA_POR_ID,
                            FICHAS_LOJA, MAX_PLAYERS, SESSION_DAYS,
                            avatar_valido)
@@ -463,22 +463,48 @@ def api_atualizar_perfil():
 
 @api.route("/api/conta/bonus-dia", methods=["POST"])
 def api_bonus_dia():
-    """Bônus diário de saldo (1x por dia), direto no saldo."""
+    """Bônus do dia: 2% do saldo atual, 1x por dia (31/12/2026).
+
+    Sem saldo não tem bônus — e não queima o bônus do dia: a pessoa
+    pode depositar e pegar no mesmo dia. Saldo é o total vivo
+    (na mesa: guardado + pilha + apostado + recompra pendente).
+    """
     conta = _exigir_login()
     if not conta:
         return _erro("Entre na sua conta para pegar o bônus.", 401)
     hoje = time.strftime("%Y-%m-%d")
     if conta["perfil"].get("bonus_dia") == hoje:
         return _erro("Você já pegou o bônus de hoje. Amanhã tem mais!", 409)
+    with jogo.LOCK:
+        room, player = _minha_mesa(conta)
+        if room:
+            _persistir_fim_da_mao(room)
+            fichas = _minhas_fichas(room, player)
+            saldo = fichas["total"] if fichas else 0
+        else:
+            saldo = max(0, int(conta["perfil"].get("saldo", 0)))
+    if saldo <= 0:
+        return _erro("Sem saldo, sem bônus: o bônus do dia é 2% do "
+                     "seu saldo. Deposite na Carteira e pegue o bônus "
+                     "de hoje.", 409)
+    bonus = saldo * BONUS_DIA_PERCENTUAL // 100
+    if bonus <= 0:
+        return _erro("Seu saldo de "
+                     f"{carteira.fmt_brl(saldo)} gera menos de "
+                     "R$ 0,01 de bônus (2%). Deposite mais e pegue o "
+                     "bônus de hoje.", 409)
     conta["perfil"]["bonus_dia"] = hoje
     banco.get_banco().salvar_conta(conta)
-    carteira.creditar_bonus_carteira(conta, BONUS_DIA_CENTAVOS)
+    carteira.creditar_bonus_carteira(conta, bonus)
     return jsonify({
-        "ok": True, "bonus_centavos": BONUS_DIA_CENTAVOS,
-        "bonus_formatado": carteira.fmt_brl(BONUS_DIA_CENTAVOS),
+        "ok": True, "bonus_centavos": bonus,
+        "bonus_formatado": carteira.fmt_brl(bonus),
+        "bonus_percentual": BONUS_DIA_PERCENTUAL,
+        "saldo_base_centavos": saldo,
+        "saldo_base_formatado": carteira.fmt_brl(saldo),
         "conta": contas.conta_publica(conta),
-        "mensagem": f"Bônus do dia: +{carteira.fmt_brl(BONUS_DIA_CENTAVOS)} "
-                    "de saldo."})
+        "mensagem": f"Bônus do dia: +{carteira.fmt_brl(bonus)} "
+                    f"(2% do seu saldo de {carteira.fmt_brl(saldo)})."})
 
 
 @api.route("/api/carteira")

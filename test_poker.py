@@ -892,17 +892,19 @@ check("histórico registra meu ganho/perda da mão",
       and any("resultado da mão" in ev["texto"]
               for ev in estado_f["eventos"]))
 pilha_antes_compra = mf["pilha"]
-fichas_cli.post("/api/conta/bonus-dia", json={})   # +R$ 2,00 de saldo
+_bonus_resp = fichas_cli.post("/api/conta/bonus-dia", json={}).get_json()
+_bonus_dia = mf["total"] * 2 // 100   # bônus = 2% do saldo (31/12/2026)
+check("bônus do dia é 2% do saldo", _bonus_resp["bonus_centavos"] == _bonus_dia)
 compra_f = fichas_cli.post("/api/loja/comprar", json={**DADOS_COMPRA, 
     "itens": {"saldo-20": 1}, "code": code_f, "player_id": host_f}).get_json()
 estado_f = fichas_cli.get(
     f"/api/estado?code={code_f}&player_id={host_f}").get_json()
 check("comprar R$ 20,00 entre mãos aumenta saldo na mesa",
-      compra_f["saldo"] == mf["total"] + 2000 + 200
-      # bônus de R$ 2,00 junta na pilha entre mãos: nada fica fora
-      and estado_f["minhas_fichas"]["pilha"] == pilha_antes_compra + 2200
-      and estado_f["saldo_topo"] == mf["total"] + 2200)
-total_antes_saque_f = mf["total"] + 2200
+      compra_f["saldo"] == mf["total"] + 2000 + _bonus_dia
+      # bônus de 2% junta na pilha entre mãos: nada fica fora
+      and estado_f["minhas_fichas"]["pilha"] == pilha_antes_compra + 2000 + _bonus_dia
+      and estado_f["saldo_topo"] == mf["total"] + 2000 + _bonus_dia)
+total_antes_saque_f = mf["total"] + 2000 + _bonus_dia
 est_f = fichas_cli.post("/api/saque", json={
     "code": code_f, "valor": 1000,
     "chave_pix": "(16) 99999-8888"}).get_json()
@@ -1002,7 +1004,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v113-regras-inicio" in sw.data
+      sw.status_code == 200 and b"poker-v114-bonus-2pct" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1167,7 +1169,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v113-regras-inicio" in sw.get_data(as_text=True))
+      and "poker-v114-bonus-2pct" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
