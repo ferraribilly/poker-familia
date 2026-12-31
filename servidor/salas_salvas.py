@@ -90,16 +90,19 @@ def _normalizar(sala):
                for p in players):
         return None  # sala só de robôs não volta: ninguém é dono dela
     sala = {k: v for k, v in sala.items()
-            if k not in _EFEMEROS and k != "_salva_em"}
+            if k not in _EFEMEROS and k not in ("_salva_em", "_id")}
     sala["code"] = code
     padroes = {
         "numero": 1, "nome": f"Mesa {sala.get('numero', 1)}",
-        "com_casa": True, "deck": [], "community": [],
+        "com_casa": True, "adversarios": [], "baralho": "atual",
+        "deck": [], "community": [],
         "street": "aguardando", "dealer": -1, "turn": -1,
         "current_bet": 0, "min_raise": jogo.MIN_RAISE,
         "aumento_acumulado": 0, "ultimo_agressor": -1,
         "revelados": [], "ordem_showdown": [], "queimadas": 0,
         "abrindo": False, "abrindo_em": 0,
+        "pausa_rua_ate": 0, "resultado_detalhe": None,
+        "continuar_pendente": [],
         "hand_no": 0, "persistido_hand": 0, "message": "",
         "rake_mao": 0, "pote_bruto_mao": 0, "rake_persistido_hand": 0,
         "winners": [], "log": [], "chat": [], "eventos": [],
@@ -109,6 +112,51 @@ def _normalizar(sala):
     }
     for chave, valor in padroes.items():
         sala.setdefault(chave, valor)
+    # Mesa salva por versão antiga do código: jogador sem campo
+    # novo (rake_mao, resultado_mao...) NÃO pode derrubar o
+    # estado nem travar voltar/criar outra mesa (31/12/2026:
+    # "algo deu errado" nos dois depois do deploy do rake).
+    # Completa cada jogador e força o tipo dos números.
+    def _inteiro(valor, padrao=0):
+        try:
+            return int(valor)
+        except (TypeError, ValueError):
+            return padrao
+    jogadores = []
+    for p in players:
+        if not isinstance(p, dict) or not p.get("id"):
+            continue
+        p = dict(p)
+        for chave, valor in {
+                "usuario": "", "name": "Jogador", "is_bot": False,
+                "avatar": "", "foto": "", "cards": [],
+                "folded": True, "sitting_out": True, "acted": False,
+                "agiu_desde_aumento_completo": False,
+                "esperando_blind": False, "participou": False,
+                "last_action": "", "hand_name": ""}.items():
+            p.setdefault(chave, valor)
+        for chave in ("chips", "bet", "total_bet", "recompra_pendente",
+                      "won", "resultado_mao", "investido_mao", "rake_mao"):
+            p[chave] = _inteiro(p.get(chave))
+        if not isinstance(p["cards"], list):
+            p["cards"] = []
+        jogadores.append(p)
+    if not jogadores or not any(not p["is_bot"] for p in jogadores):
+        return None
+    sala["players"] = jogadores
+    players = jogadores
+    for chave in ("current_bet", "min_raise", "aumento_acumulado",
+                  "hand_no", "persistido_hand", "rake_mao",
+                  "pote_bruto_mao", "rake_persistido_hand", "queimadas"):
+        sala[chave] = _inteiro(sala.get(chave), padroes.get(chave, 0))
+    for chave in ("deck", "community", "revelados", "ordem_showdown",
+                  "winners", "log", "chat", "eventos", "history",
+                  "continuar_pendente", "adversarios"):
+        if not isinstance(sala.get(chave), list):
+            sala[chave] = []
+    if sala.get("host_id") not in {p["id"] for p in players}:
+        humanos = [p for p in players if not p["is_bot"]]
+        sala["host_id"] = humanos[0]["id"]
     # relógios do momento recomeçam: vez não nasce vencida e robô
     # na vez joga logo em seguida, como se nada tivesse caído
     sala["live"] = {}

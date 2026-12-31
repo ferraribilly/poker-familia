@@ -124,10 +124,25 @@ function rolarParaCardDeJogar() {
     const controles = document.getElementById("controles");
     if (!controles || controles.classList.contains("oculto")) return;
     const menuCelular = document.querySelector(".menu-celular");
-    const alturaRodape = menuCelular
-      && getComputedStyle(menuCelular).display !== "none"
-      ? menuCelular.offsetHeight : 0;
+    /* Notebook: mesa em cima e apostar embaixo já cabem — o
+       rodapé do celular não pode empurrar a rolagem e cortar
+       o topo da mesa (31/12/2026). */
+    const alturaRodape = window.innerWidth > 1024 ? 0
+      : menuCelular
+        && getComputedStyle(menuCelular).display !== "none"
+        ? menuCelular.offsetHeight : 0;
     const caixa = controles.getBoundingClientRect();
+    if (window.innerWidth > 1024) {
+      /* Notebook: mesa em cima, apostar embaixo, sem rolar.
+         Se o clique em Iniciar rolou a página, volta pro topo. */
+      const mesa = document.getElementById("mesa");
+      if (mesa && window.scrollY > 0
+          && mesa.getBoundingClientRect().top + window.scrollY >= 0
+          && caixa.bottom + window.scrollY <= window.innerHeight) {
+        rolarPaginaPara(0);
+      }
+      return;
+    }
     if (caixa.top >= 0
         && caixa.bottom <= window.innerHeight - alturaRodape) return;
     const fimDosControles = caixa.bottom + window.scrollY;

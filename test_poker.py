@@ -1188,7 +1188,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v123-rake-5pct" in sw.data
+      sw.status_code == 200 and b"poker-v124-erro-mesa-notebook" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1367,7 +1367,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v123-rake-5pct" in sw.get_data(as_text=True))
+      and "poker-v124-erro-mesa-notebook" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -3820,7 +3820,7 @@ check("desktop: mesa + histórico/chat do lado, sem modo computador",
       and '"controles chat"' in _css_desktop
       and "html:not(.modo-computador) #mesa-wrap .painel-chat-flutuante"
       in _css_desktop
-      and "poker-v123-rake-5pct" in open(
+      and "poker-v124-erro-mesa-notebook" in open(
           "static/sw.js", encoding="utf-8").read())
 
 # Rake 5% da casa (31/12/2026): só jogadores entre si.
@@ -3858,6 +3858,36 @@ check("total da casa acumula no banco p/ mostrar no admin",
       and "Casa · rake 5%" in open(
           "static/js/admin.js", encoding="utf-8").read()
       and "vencedor-rake" in _mesa_js)
+
+# Erro 31/12/2026 noite: voltar pra mesa e criar outra deram
+# "algo deu errado" depois do deploy do rake. Mesa antiga
+# restaurada sem campos novos não pode derrubar estado/criar,
+# rake falhando não trava a mesa e API nunca devolve HTML.
+_sala_antiga = {
+    "code": "VELHA1", "street": "showdown", "hand_no": 3,
+    "host_id": "sumiu", "players": [
+        {"id": "p1", "usuario": "velho@teste.com", "name": "Velho",
+         "chips": "1500"},
+        {"id": "p2", "usuario": "outro@teste.com", "name": "Outro"}],
+    "community": ["As", "Kd", "Qh", "Jc", "Ts"],
+    "winners": [{"id": "p1", "name": "Velho", "amount": 100}],
+    "rake_mao": 50, "pote_bruto_mao": 1000}
+_norm = salas_salvas._normalizar(dict(_sala_antiga))
+check("mesa antiga restaurada completa campos e não derruba estado",
+      _norm is not None and _norm["host_id"] == "p1"
+      and _norm["players"][0]["rake_mao"] == 0
+      and _norm["players"][0]["chips"] == 1500
+      and jogo.public_state(_norm, "p1",
+                            viewer_usuario="velho@teste.com")["code"]
+      == "VELHA1")
+_comum_js = open("static/js/comum.js", encoding="utf-8").read()
+check("janela de deploy: entrar/criar/jogar tentam de novo sozinhos",
+      "apiUmaVez" in _comum_js and "transitorio" in _comum_js
+      and "/api/criar-sala" in _comum_js
+      and "Servidor atualizando" in _comum_js)
+_css = open("static/css/base.css", encoding="utf-8").read()
+check("notebook: mesa em cima e apostar visível sem rolar",
+      "max-height:920px" in _css and "position:sticky;bottom:6px" in _css)
 
 print(f"\n{ok} verificações OK (com Mercado Pago de teste)")
 

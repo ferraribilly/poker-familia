@@ -166,8 +166,35 @@ document.addEventListener("submit", () => mostrarLoadingGlobal(0, true));
 window.addEventListener("beforeunload", () => mostrarLoadingGlobal(0, true));
 window.addEventListener("pageshow", () => esconderLoadingGlobal(true));
 
-/* Chama a API; se a sessão caiu (401), manda para o login. */
+/* Chama a API; se a sessão caiu (401), manda para o login.
+   Janela de deploy (31/12/2026): voltar pra mesa e criar outra
+   deram "Algo deu errado" porque o servidor estava reiniciando
+   (502/503/rede). Consulta e entrar/criar/jogar tentam de novo
+   sozinhos por alguns segundos; ação de aposta NÃO repete. */
 async function api(caminho, opcoes = {}) {
+  const metodo = (opcoes.method || "GET").toUpperCase();
+  const podeRepetir = metodo === "GET"
+    || ["/api/criar-sala", "/api/jogar", "/api/entrar"]
+      .some((rota) => caminho.startsWith(rota));
+  let ultimoErro = null;
+  const maxTentativas = !podeRepetir ? 1
+    : caminho.startsWith("/api/estado") ? 3 : 6;
+  for (let tentativa = 0; tentativa < maxTentativas; tentativa++) {
+    if (tentativa) {
+      await new Promise((r) => setTimeout(r, 700 * tentativa));
+    }
+    try {
+      return await apiUmaVez(caminho, opcoes);
+    } catch (err) {
+      ultimoErro = err;
+      const transitorio = err?.transitorio === true;
+      if (!podeRepetir || !transitorio) throw err;
+    }
+  }
+  throw ultimoErro;
+}
+
+async function apiUmaVez(caminho, opcoes = {}) {
   /* GET de consulta (estado da mesa, saldo) tem timeout: pedido
      travado não pode segurar o polling e congelar a tela. */
   const { timeoutMs, ...resto } = opcoes;
@@ -193,6 +220,12 @@ async function api(caminho, opcoes = {}) {
       cache: "no-store",
       ...resto,
     });
+  } catch (err) {
+    // Rede caiu/servidor reiniciando no deploy: transitório.
+    const erro = new Error(
+      "Servidor atualizando. Tentando de novo…");
+    erro.transitorio = true;
+    throw erro;
   } finally {
     if (limite) clearTimeout(limite);
     if (comLoading) esconderLoadingGlobal();
@@ -209,7 +242,11 @@ async function api(caminho, opcoes = {}) {
   }
   if (dados.backup_local) salvarBackupLocal(dados.backup_local);
   if (!resp.ok) {
-    const erro = new Error(dados.error || "Algo deu errado. Tente de novo.");
+    const erro = new Error(dados.error
+      || (resp.status >= 502
+        ? "Servidor atualizando. Tentando de novo…"
+        : "Algo deu errado. Tente de novo."));
+    if (resp.status >= 502) erro.transitorio = true;
     if (dados.campo) erro.campo = dados.campo;   // erro no campo certo
     throw erro;
   }

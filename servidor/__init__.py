@@ -246,6 +246,37 @@ def criar_app():
     # cada mudança: deploy/reinício não apaga mais as salas.
     salas_salvas.registrar(app)
 
+    @app.errorhandler(Exception)
+    def erro_inesperado(exc):
+        # API nunca devolve HTML de erro (era o "Algo deu errado.
+        # Tente de novo." genérico na tela, sem dizer nada, ao
+        # voltar pra mesa e ao criar outra — 31/12/2026). Erro
+        # HTTP conhecido mantém o código; o resto vira 500 JSON
+        # com mensagem clara e o detalhe vai pro log do servidor.
+        from werkzeug.exceptions import HTTPException
+        if isinstance(exc, banco.ErroBancoIndisponivel):
+            return banco_indisponivel(exc)
+        if isinstance(exc, HTTPException):
+            if request.path.startswith("/api/"):
+                return jsonify({
+                    "error": exc.description or "Pedido não aceito."}), \
+                    exc.code or 500
+            return exc
+        import traceback
+        traceback.print_exc()
+        if request.path.startswith("/api/"):
+            return jsonify({
+                "error": "O servidor tropeçou nesta chamada. "
+                         "Tente de novo — sua mesa e seu saldo "
+                         "continuam guardados."}), 500
+        return ("<!doctype html><html lang=\"pt-BR\">"
+                "<meta charset=\"utf-8\"><title>Poker</title>"
+                "<body style=\"font-family:system-ui;background:#07111f;"
+                "color:#fff;padding:24px\"><h1>Poker</h1>"
+                "<p>O servidor tropeçou. Recarregue a página — "
+                "sua mesa e seu saldo continuam guardados.</p>"
+                "</body></html>"), 500
+
     @app.errorhandler(banco.ErroBancoIndisponivel)
     def banco_indisponivel(exc):
         # Produção sem Mongo (ou Mongo fora): erro claro na tela,

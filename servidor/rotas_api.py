@@ -142,21 +142,37 @@ def _persistir_fim_da_mao(room):
     # aqui, a próxima consulta tenta de novo sem duplicar saldo.
     rake = int(room.get("rake_mao", 0) or 0)
     if rake > 0 and room.get("rake_persistido_hand") != room["hand_no"]:
-        db.registrar_rake_casa(rake, {
-            "quando": time.time(), "mesa": room.get("code", ""),
-            "mao": room["hand_no"], "rake_centavos": rake,
-            "pote_bruto_centavos": int(room.get("pote_bruto_mao", 0) or 0),
-            "vencedores": [w.get("name", "") for w in room.get("winners", [])],
-        })
-        room["rake_persistido_hand"] = room["hand_no"]
+        try:
+            db.registrar_rake_casa(rake, {
+                "quando": time.time(), "mesa": room.get("code", ""),
+                "mao": room["hand_no"], "rake_centavos": rake,
+                "pote_bruto_centavos": int(room.get("pote_bruto_mao", 0) or 0),
+                "vencedores": [w.get("name", "")
+                               for w in room.get("winners", [])
+                               if isinstance(w, dict)],
+            })
+            room["rake_persistido_hand"] = room["hand_no"]
+        except Exception as exc:
+            # Total da casa falhar NÃO trava a mesa: voltar pra
+            # mesa e criar outra têm que funcionar; a próxima
+            # consulta tenta registrar o rake de novo.
+            print("[Poker] Rake da casa não registrou (tenta de novo):",
+                  exc)
     room["persistido_hand"] = room["hand_no"]
     for p in room["players"]:
-        if p["is_bot"] or not p.get("usuario") or not p.get("participou"):
+        if p.get("is_bot") or not p.get("usuario") \
+                or not p.get("participou"):
             continue
         conta = db.buscar_conta(p["usuario"])
         if not conta:
             continue
         perfil = conta["perfil"]
+        perfil.setdefault("stats", {})
+        for _chave in ("maos", "vitorias", "maiorPremio"):
+            perfil["stats"].setdefault(_chave, 0)
+        perfil.setdefault("xp", 0)
+        p.setdefault("won", 0)
+        p.setdefault("chips", 0)
         # recompra comprada no meio da mão já está no saldo da conta e
         # só entra na pilha na próxima mão: não pode sumir aqui
         # saldo é o TOTAL: guardado fora da pilha + pilha
