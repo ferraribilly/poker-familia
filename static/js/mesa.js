@@ -1199,7 +1199,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       `[data-audio-id="${CSS.escape(alvo.id || "")}"]`));
   }
 
-  // Áudio FIXO ao lado do Live, igual WhatsApp: SEGURAR grava,
+  // Áudio DENTRO do chat/mensagens, igual WhatsApp: SEGURAR grava,
   // SOLTAR envia. Botão nunca move: mover o dedo não move
   // nem cancela. Timer visível 0:00/0:10. Máx. 10s: atingiu,
   // envia sozinho mesmo com o dedo ainda no botão. Sobe pro
@@ -1210,7 +1210,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   let gravador = null, pedacos = [], inicioGravacao = 0, timerAudio = null, relogioAudio = null;
   let dedoAudio = null, cancelandoAudio = false;
   let enviandoAudio = false;
-  // Botão de áudio FIXO ao lado do Live (29/12/2026): nunca move,
+  // Botão de áudio dentro do chat (31/12/2026): nunca move,
   // nem gravando nem arrastando. Apaga a posição guardada antiga pra
   // ele voltar pro lugar certo no aparelho.
   try { localStorage.removeItem("poker-audio-posicao"); } catch {}
