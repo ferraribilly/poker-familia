@@ -50,21 +50,11 @@
   </section>
   <p id="aguardando-continuar" class="aguardando-continuar oculto" role="status"></p>
 
-  {# Painel Meu saldo: um saldo só em R$ — na mesa, apostado,
-     pote e total, mexendo na hora a cada aposta. #}
-  <section id="painel-fichas" class="painel-fichas" aria-label="Meu saldo">
-    <div class="fichas-titulo"><svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg>
-      <strong>Meu saldo</strong>
-      <span id="fichas-variacao" class="fichas-variacao" role="status"></span></div>
-    <div class="fichas-grade">
-      <div><small>Na mesa</small><strong id="fichas-pilha">–</strong></div>
-      <div><small>Apostado</small><strong id="fichas-apostado">–</strong></div>
-      <div><small>Pote</small><strong id="fichas-pote">–</strong></div>
-      <div class="fichas-total"><small>Total</small><strong id="fichas-total">–</strong></div>
-    </div>
-    <div id="pilha-denominacoes" class="pilha-denominacoes" aria-label="Meu saldo na mesa em valores"></div>
-    <p id="fichas-resultado" class="fichas-resultado oculto" role="status"></p>
-  </section>
+  {# Iniciar e ações LOGO ABAIXO da mesa (31/12/2026, ordem do
+     Ferrari): nada de rolar pra baixo pra iniciar/apostar e
+     rolar pra cima pra ver a mesa. O painel Meu saldo vem
+     depois das ações. #}
+  <button id="btn-iniciar" class="btn-grande verde oculto" type="button"><svg class="icone" aria-hidden="true"><use href="#i-play"></use></svg> <span id="btn-iniciar-texto">Iniciar mão</span></button>
 
   <div id="controles" class="controles oculto">
     <div class="timer-barra"><div id="timer-preenchimento"></div></div>
@@ -91,6 +81,22 @@
     <p class="texto centro">Aposta mínima: R$ 1,00</p>
   </div>
 
+  {# Painel Meu saldo: um saldo só em R$ — na mesa, apostado,
+     pote e total, mexendo na hora a cada aposta. #}
+  <section id="painel-fichas" class="painel-fichas" aria-label="Meu saldo">
+    <div class="fichas-titulo"><svg class="icone" aria-hidden="true"><use href="#i-coin"></use></svg>
+      <strong>Meu saldo</strong>
+      <span id="fichas-variacao" class="fichas-variacao" role="status"></span></div>
+    <div class="fichas-grade">
+      <div><small>Na mesa</small><strong id="fichas-pilha">–</strong></div>
+      <div><small>Apostado</small><strong id="fichas-apostado">–</strong></div>
+      <div><small>Pote</small><strong id="fichas-pote">–</strong></div>
+      <div class="fichas-total"><small>Total</small><strong id="fichas-total">–</strong></div>
+    </div>
+    <div id="pilha-denominacoes" class="pilha-denominacoes" aria-label="Meu saldo na mesa em valores"></div>
+    <p id="fichas-resultado" class="fichas-resultado oculto" role="status"></p>
+  </section>
+
   {# Bloqueio sem saldo: card por cima da mesa até comprar saldo. #}
   <div id="aviso-sem-fichas" class="bloqueio-sem-fichas oculto" role="dialog"
        aria-modal="true" aria-labelledby="sem-fichas-titulo">
@@ -107,7 +113,6 @@
       <a class="bloqueio-sem-fichas-voltar" href="/lobby">Voltar ao início</a>
     </div>
   </div>
-  <button id="btn-iniciar" class="btn-grande verde oculto" type="button"><svg class="icone" aria-hidden="true"><use href="#i-play"></use></svg> <span id="btn-iniciar-texto">Iniciar mão</span></button>
   {# Só jogadores aguardando gente: card de convite com WhatsApp
      e copiar link (nada de texto solto de erro na tela). #}
   <section id="card-convite" class="card-convite oculto" aria-label="Convidar jogadores">

@@ -1726,7 +1726,7 @@ body.sem-rolagem{overflow:hidden}
     display:grid;column-gap:10px;align-items:start;
     grid-template-columns:minmax(0,1.5fr) minmax(300px,.95fr);
     grid-template-areas:"sala mensagem" "faixa faixa"
-      "mesa painel" "mesa controles" "iniciar iniciar"
+      "mesa iniciar" "mesa controles" "mesa painel"
       "erro erro" "historico historico"}
   html:not(.modo-computador) #mesa-wrap .sala-info{
     grid-area:sala;display:flex;flex-wrap:wrap;align-items:center;
@@ -3224,12 +3224,13 @@ html,body{height:auto;min-height:0;max-height:none}
   html:not(.modo-computador) #mesa-wrap{
     display:grid;align-items:stretch;column-gap:14px;row-gap:8px;
     grid-template-columns:minmax(0,1fr) 336px;
+    /* iniciar/ações logo abaixo da mesa; saldo depois (31/12) */
     grid-template-areas:
       "sala mensagem"
       "mesa historico"
-      "painel historico"
+      "iniciar historico"
       "controles chat"
-      "iniciar chat"
+      "painel chat"
       "erro erro"}
   html:not(.modo-computador) #mesa-wrap .sala-info{
     grid-area:sala;margin-bottom:0;padding:8px 14px}
@@ -3370,4 +3371,22 @@ html,body{height:auto;min-height:0;max-height:none}
   html:not(.modo-computador) #mesa-wrap .atalhos-aposta button{min-height:28px}
   html:not(.modo-computador) #mesa-wrap .terminal-anteriores{max-height:84px}
   html:not(.modo-computador) #mesa-wrap .terminal-corpo{min-height:80px}
+}
+
+/* Iniciar/ações logo abaixo da mesa (31/12/2026, ordem do
+   Ferrari): o botão ficava lá embaixo, depois do painel de
+   saldo — rolar pra baixo pra iniciar/jogar e pra cima pra
+   ver a mesa. Agora mesa -> iniciar/ações -> painel Meu
+   saldo, no celular e no notebook. */
+#mesa-wrap #btn-iniciar{margin:0 0 10px}
+#mesa-wrap .controles{margin-bottom:10px}
+@media(orientation:landscape) and (max-height:520px) and (max-width:1024px){
+  html:not(.modo-computador) #mesa-wrap #card-continuar,
+  html:not(.modo-computador) #mesa-wrap #aguardando-continuar,
+  html:not(.modo-computador) #mesa-wrap .card-convite{
+    grid-area:controles;margin:0}
+  html:not(.modo-computador) #mesa-wrap #btn-iniciar{margin:0}
+}
+@media(min-width:1024px){
+  html:not(.modo-computador) #mesa-wrap #btn-iniciar{margin:0}
 }
