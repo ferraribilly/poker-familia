@@ -114,6 +114,58 @@ function toast(texto) {
   toast._t = setTimeout(() => el.classList.add("oculto"), 3600);
 }
 
+/* ---------- loading ao clicar (logo + barra, sem travar) ----------
+   Aparece ao clicar em link/botão que navega (Mesas, menu etc.)
+   e em ação que demora (entrar na mesa, iniciar, comprar...).
+   Nunca trava: o overlay não pega toque (CSS), some quando a
+   ação termina, ao voltar pra tela (pageshow) e, por segurança,
+   sozinho depois de 15s mesmo se algo der errado. Consulta de
+   polling (GET), Live, chat e backup local não mostram nada. */
+let loadingContador = 0;
+let loadingNavegacao = false;
+let loadingTimer = null;
+let loadingSeguranca = null;
+function mostrarLoadingGlobal(atrasoMs = 0, navegacao = false) {
+  loadingContador += 1;
+  if (navegacao) loadingNavegacao = true;
+  const mostrar = () => {
+    if (loadingContador > 0)
+      document.getElementById("loading-global")?.classList.remove("oculto");
+  };
+  clearTimeout(loadingTimer);
+  if (atrasoMs > 0) loadingTimer = setTimeout(mostrar, atrasoMs);
+  else mostrar();
+  clearTimeout(loadingSeguranca);
+  loadingSeguranca = setTimeout(esconderLoadingGlobal, 15000, true);
+}
+function esconderLoadingGlobal(forcar = false) {
+  if (forcar) { loadingContador = 0; loadingNavegacao = false; }
+  else loadingContador = Math.max(0, loadingContador - 1);
+  /* Ação que terminou não apaga o loading de uma navegação em
+     andamento (clicou em Mesas, outra consulta acabou no meio). */
+  if (loadingContador > 0 || loadingNavegacao) return;
+  clearTimeout(loadingTimer);
+  clearTimeout(loadingSeguranca);
+  document.getElementById("loading-global")?.classList.add("oculto");
+}
+window.mostrarLoadingGlobal = mostrarLoadingGlobal;
+window.esconderLoadingGlobal = esconderLoadingGlobal;
+document.addEventListener("click", (e) => {
+  if (e.defaultPrevented || e.button !== 0
+      || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const link = e.target.closest?.("a[href]");
+  if (!link || link.target === "_blank" || link.hasAttribute("download")) return;
+  let destino;
+  try { destino = new URL(link.href, location.href); } catch { return; }
+  if (destino.origin !== location.origin) return;
+  if (destino.pathname === location.pathname
+      && destino.search === location.search && destino.hash) return;
+  mostrarLoadingGlobal(0, true);
+});
+document.addEventListener("submit", () => mostrarLoadingGlobal(0, true));
+window.addEventListener("beforeunload", () => mostrarLoadingGlobal(0, true));
+window.addEventListener("pageshow", () => esconderLoadingGlobal(true));
+
 /* Chama a API; se a sessão caiu (401), manda para o login. */
 async function api(caminho, opcoes = {}) {
   /* GET de consulta (estado da mesa, saldo) tem timeout: pedido
@@ -127,6 +179,13 @@ async function api(caminho, opcoes = {}) {
     limite = setTimeout(() => controle.abort(), limiteMs);
     resto.signal = controle.signal;
   }
+  /* Ação (POST) que demora mostra o loading logo+barra; ação
+     rápida nem pisca (atraso de 250ms). Live/chat/backup não. */
+  const comLoading = (resto.method || "GET") !== "GET"
+    && !caminho.includes("/api/live")
+    && !caminho.includes("/api/chat")
+    && !caminho.includes("/api/conta/backup-local");
+  if (comLoading) mostrarLoadingGlobal(250);
   let resp;
   try {
     resp = await fetch(caminho, {
@@ -134,7 +193,10 @@ async function api(caminho, opcoes = {}) {
       cache: "no-store",
       ...resto,
     });
-  } finally { if (limite) clearTimeout(limite); }
+  } finally {
+    if (limite) clearTimeout(limite);
+    if (comLoading) esconderLoadingGlobal();
+  }
   const dados = await resp.json().catch(() => ({}));
   if (dados.redirect) {   // conta bloqueada: página de bloqueio c/ motivo
     location.href = dados.redirect;

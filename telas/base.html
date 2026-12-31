@@ -57,7 +57,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Poker">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="/static/css/base.css?v=20261231-regras-tabela">
+<link rel="stylesheet" href="/static/css/base.css?v=20261231-loading-botoes">
 {% block css_extra %}{% endblock %}
 </head>
 <body>
@@ -178,11 +178,21 @@
 <button class="btn-modo-tela btn-voltar-celular-flutuante" type="button" data-modo-tela
         aria-pressed="true" title="Voltar para a versão celular">Voltar para Versão Celular</button>
 <div id="toast" class="toast oculto" role="status"></div>
+{# Loading ao clicar (Mesas, menu, botões de ação): só logo e
+   barra, igual à abertura. pointer-events none no CSS: mostra
+   que está carregando sem travar o toque na tela. #}
+<div id="loading-global" class="loading-global oculto" role="status"
+     aria-label="Carregando">
+  <img class="loading-global-logo" src="/static/icons/icon-512.png" alt="Poker">
+  <div class="loading-global-barra" role="progressbar" aria-label="Carregando">
+    <div></div>
+  </div>
+</div>
 <script>
   window.CONTA = {{ conta | tojson if conta else 'null' }};
   window.AVATARES = {{ avatares | tojson }};
 </script>
-<script src="/static/js/comum.js?v=20261231-saldo-tempo-real"></script>
+<script src="/static/js/comum.js?v=20261231-loading-botoes"></script>
 {% block js_extra %}{% endblock %}
 </body>
 </html>

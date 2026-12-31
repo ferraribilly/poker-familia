@@ -288,6 +288,15 @@ body.sem-animacao::before,body.sem-animacao::after{display:none}
 .abertura-logo{display:block;width:min(220px,58vw);height:auto;border-radius:50%;box-shadow:0 0 44px #f2c14e55}
 .abertura-barra{width:min(320px,78vw);height:10px;border-radius:999px;background:#ffffff1f;border:1px solid #f2c14e88;overflow:hidden}
 .abertura-barra>div{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#d99a16,#ffe08a);transition:width .12s linear}
+/* Loading ao clicar em botão/link (Mesas, menu, ações): logo e
+   barra igual à abertura, por cima de tudo, mas SEM pegar toque
+   (pointer-events:none) pra nunca travar a tela do jogador. */
+.loading-global{position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:24px;background:#05070dd9;pointer-events:none}
+.loading-global-logo{display:block;width:min(160px,44vw);height:auto;border-radius:50%;box-shadow:0 0 44px #f2c14e55;animation:loadingPulso 1s ease-in-out infinite alternate}
+@keyframes loadingPulso{from{transform:scale(1)}to{transform:scale(1.05)}}
+.loading-global-barra{width:min(300px,76vw);height:10px;border-radius:999px;background:#ffffff1f;border:1px solid #f2c14e88;overflow:hidden}
+.loading-global-barra>div{height:100%;width:40%;border-radius:999px;background:linear-gradient(90deg,#d99a16,#ffe08a);animation:loadingBarra 1s ease-in-out infinite}
+@keyframes loadingBarra{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
 .view-conta{position:relative;z-index:1;max-width:560px;margin:8px auto 24px;padding:0 14px;animation:viewEntra .4s ease both}
 .conta-caixa{background:linear-gradient(165deg,#101a30,#070b16 72%);border:2px solid #f2c14e88;border-radius:26px;padding:24px 22px;box-shadow:0 0 34px #f2c14e33,0 28px 56px #000a}
 .conta-marca{display:flex;gap:13px;align-items:center;margin-bottom:18px}

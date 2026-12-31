@@ -1002,7 +1002,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v108-regras-tabela" in sw.data
+      sw.status_code == 200 and b"poker-v109-loading-botoes" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1061,6 +1061,14 @@ check("destaque visual SUA VEZ presente", "SUA VEZ" in html_mesa
       and "faixa-sua-vez" in html_mesa and "minha-vez" in js_mesa
       and "assentoMinhaVez" in css)
 check("nenhum código de voz falada", "speechSynthesis" not in js_mesa + js_comum)
+check("loading logo+barra ao clicar em link/ação, sem travar o toque",
+      'id="loading-global"' in html_mesa
+      and "loading-global-logo" in html_mesa
+      and "mostrarLoadingGlobal" in js_comum
+      and "esconderLoadingGlobal" in js_comum
+      and "pointer-events:none" in css.replace(" ", "")
+      and ".loading-global{" in css
+      and '"/api/live"' in js_comum and '"/api/chat"' in js_comum)
 check("som ambiente inicia desligado; botão flutuante arrastável na mesa",
       "musica: false" in js_comum and "musicaLigadaSessao = false" in js_comum
       and 'id="btn-som-flutuante"' in html_mesa
@@ -1159,7 +1167,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v108-regras-tabela" in sw.get_data(as_text=True))
+      and "poker-v109-loading-botoes" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
