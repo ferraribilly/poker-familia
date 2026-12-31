@@ -419,14 +419,26 @@ def start_hand(room):
     # com aviso de saldo insuficiente até comprar saldo.
     com_saldo = lambda p: p["chips"] >= BIG_BLIND
     ativo = lambda p: p["chips"] >= BIG_BLIND and not p.get("esperando_blind")
+    # Quem saiu e voltou pelo código entre mãos NÃO trava a mesa:
+    # ele conta como jogador com saldo e entra postando o big
+    # blind (lógica abaixo). Contar só "ativo" aqui fazia a mesa
+    # só de jogadores com 2 pessoas recusar a nova mão pra sempre
+    # — o convidado esperando o blind nunca recebia o blind
+    # porque a mão nunca começava (bug 31/12/2026).
     if not room.get("com_casa", True) and \
-            sum(1 for p in players if ativo(p) and not p["is_bot"]) < 2:
+            sum(1 for p in players if com_saldo(p) and not p["is_bot"]) < 2:
         return ("Mesa só de jogadores: precisa de pelo menos 2 "
                 "jogadores com saldo. Compartilhe o código/link da "
                 "mesa ou troque para jogar com a casa.")
     if sum(1 for p in players if ativo(p)) < 1:
-        return ("Você está sem saldo. Compre saldo na Carteira "
-                "e tente de novo.")
+        if sum(1 for p in players if com_saldo(p)) < 2:
+            return ("Você está sem saldo. Compre saldo na Carteira "
+                    "e tente de novo.")
+        # Todos esperando o blind (ex.: os dois saíram e voltaram
+        # pelo código): a mesa recomeça, ninguém fica de fora.
+        for p in players:
+            if com_saldo(p):
+                p["esperando_blind"] = False
     # dealer: próximo jogador ativo depois do dealer anterior
     dealer = _proximo_lugar(room, room["dealer"], ativo)
     # small blind: próximo ativo; big blind: próximo com saldo depois

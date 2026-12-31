@@ -606,6 +606,59 @@ room["continuar_pendente"] = []   # convidado aceitou (endpoint)
 check("depois do aceite a próxima mão começa",
       jogo.start_hand(room) is None and room["street"] == "preflop")
 
+# saiu da mesa e voltou pelo código: reentrada NÃO trava a mesa
+# (bug 31/12/2026: convidado voltava "esperando o big blind" e a
+# mesa só de jogadores recusava a nova mão pra sempre)
+_re_host = app.test_client()
+_re_guest = app.test_client()
+_re_host.post("/api/conta/registrar", json={
+    "nome": "Re Host", "usuario": "rehost@familia.com",
+    "senha": "segredo123", "avatar": "avatar-01"})
+_re_guest.post("/api/conta/registrar", json={
+    "nome": "Re Guest", "usuario": "reguest@familia.com",
+    "senha": "segredo123", "avatar": "avatar-02"})
+_re_sala = _re_host.post("/api/criar-sala",
+                         json={"com_casa": False}).get_json()
+_re_code, _re_host_id = _re_sala["code"], _re_sala["player_id"]
+_re_entra = _re_guest.post("/api/entrar", json={"code": _re_code}).get_json()
+_re_guest_id = _re_entra["player_id"]
+_re_ini = _re_host.post("/api/iniciar", json={
+    "code": _re_code, "player_id": _re_host_id})
+check("reentrada: mão inicial começa com os dois",
+      _re_ini.status_code == 200
+      and _re_ini.get_json()["street"] == "preflop")
+_re_room = jogo.ROOMS[_re_code]
+_re_room["street"] = "showdown"          # mão acabou
+jogo._pedir_continuar(_re_room)
+_re_saiu = _re_guest.post("/api/continuar", json={
+    "code": _re_code, "player_id": _re_guest_id, "continuar": False})
+check("reentrada: convidado sai da mesa pelo botão",
+      _re_saiu.status_code == 200 and _re_saiu.get_json()["saiu"] is True
+      and len(_re_room["players"]) == 1)
+_re_volta = _re_guest.post("/api/entrar", json={"code": _re_code})
+_re_volta_json = _re_volta.get_json()
+_re_eu = next(p for p in _re_volta_json["state"]["players"] if p["mine"])
+check("reentrada: voltou pelo código entre mãos sem esperar blind",
+      _re_volta.status_code == 200 and _re_eu["esperando_blind"] is False
+      and len(_re_room["players"]) == 2)
+_re_ini2 = _re_host.post("/api/iniciar", json={
+    "code": _re_code, "player_id": _re_host_id})
+check("reentrada: nova mão começa com quem voltou pelo código",
+      _re_ini2.status_code == 200
+      and _re_ini2.get_json()["street"] == "preflop"
+      and all(len(p["cards"]) == 2 for p in _re_room["players"]))
+# mesa já travada do jeito antigo (esperando blind entre mãos)
+# também destrava no iniciar, sem precisar sair/entrar de novo
+room = nova_mesa([1000, 1000])
+room["com_casa"] = False
+room["hand_no"] = 3
+room["street"] = "showdown"
+room["players"][1]["esperando_blind"] = True
+check("reentrada: mesa travada esperando blind destrava no iniciar",
+      jogo.start_hand(room) is None and room["street"] == "preflop"
+      and all(p["participou"] for p in room["players"])
+      and room["players"][1]["esperando_blind"] is False)
+
 # showdown sem all-in: último agressor mostra, perdedor pode esconder
 room = nova_mesa([1000, 1000, 1000])
 room["dealer"] = 2
@@ -1130,7 +1183,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v116-overlay-potes-continuar" in sw.data
+      sw.status_code == 200 and b"poker-v117-reentrada-codigo" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1305,7 +1358,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v116-overlay-potes-continuar" in sw.get_data(as_text=True))
+      and "poker-v117-reentrada-codigo" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]

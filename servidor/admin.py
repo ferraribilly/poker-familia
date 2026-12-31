@@ -1344,7 +1344,11 @@ def api_admin_entrar_mesa():
                 nome, chips=saldo, usuario=USUARIO_ADMIN_JOGADOR,
                 avatar=avatar)
             player["admin_jogador"] = True
-            player["esperando_blind"] = room["hand_no"] > 0
+            # Igual ao convidado: só espera o blind se entrou no
+            # meio da mão; entre mãos entra na próxima.
+            player["esperando_blind"] = (
+                room["hand_no"] > 0
+                and room["street"] not in ("aguardando", "showdown"))
             room["players"].append(player)
             jogo.log(room, f"{nome} entrou na "
                            f"{room.get('nome', 'mesa')}.")

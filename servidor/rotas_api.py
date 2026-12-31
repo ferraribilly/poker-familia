@@ -1585,9 +1585,14 @@ def _sentar(conta, room):
         chips=max(0, int(perfil["saldo"])),
         usuario=conta["usuario"], avatar=perfil["avatar"],
         foto=perfil["foto"])
-    # mesa já começada (só por convite, com lugar livre):
-    # entra esperando a vez do big blind
-    player["esperando_blind"] = room["hand_no"] > 0
+    # Entrou no MEIO de uma mão (só por convite, com lugar livre):
+    # espera a vez do big blind. Entre mãos (aguardando/showdown)
+    # entra já na próxima mão — quem saiu da mesa e voltou pelo
+    # código não pode ficar de fora esperando um blind que nunca
+    # chega porque a mão não começa (bug 31/12/2026).
+    player["esperando_blind"] = (
+        room["hand_no"] > 0
+        and room["street"] not in ("aguardando", "showdown"))
     room["players"].append(player)
     jogo.log(room, f"{player['name']} entrou na {room.get('nome', 'mesa')}.")
     if player["esperando_blind"]:
