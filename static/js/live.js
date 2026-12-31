@@ -2,9 +2,12 @@
    live.js — Câmera ao vivo (Live) na mesa do Poker.
    - Botão Live flutuante igual ao de mensagem: ligou, pede
      permissão e a câmera entra no lugar da minha foto.
-   - Quem está na mesa e também ligou o Live vê e é visto
-     (WebRTC direto aparelho a aparelho; o servidor só passa
-     a sinalização em /api/live). Só vídeo, sem microfone.
+   - Quem está na mesa e também ligou o Live vê, ouve e é
+     visto/ouvido (WebRTC direto aparelho a aparelho; o
+     servidor só passa a sinalização em /api/live).
+   - Câmera leve 320x240 a 15fps + microfone com cancelamento
+     de eco, ruído e ganho automático. Botão de mudo silencia
+     só o meu microfone; meu retorno fica mudo pra não dar eco.
    - Clicar num vídeo aumenta o rosto; clicar de novo volta.
    - Desligar volta a foto e fecha as conexões.
    Câmera só funciona em https (ou localhost).
@@ -14,6 +17,7 @@
 (() => {
   const wrap = document.getElementById("mesa-wrap");
   const botao = document.getElementById("btn-live-flutuante");
+  const botaoMudo = document.getElementById("btn-live-mudo");
   if (!wrap || !botao) return;
   const codigo = wrap.dataset.codigo;
   let ICE = { iceServers: [
@@ -29,6 +33,7 @@
   let timerSinais = null;
   let timerPresenca = null;
   let ligando = false;
+  let microfoneMutado = false;
 
   const erroMesa = (msg) => {
     const el = document.getElementById("erro-mesa");
@@ -47,7 +52,9 @@
       if (stream) {
         if (video.srcObject !== stream) video.srcObject = stream;
         video.classList.remove("oculto");
-        video.muted = true;
+        // Meu retorno mudo (sem eco); adversário com som ligado.
+        video.muted = video.dataset.liveVideo === String(meuId);
+        video.volume = 1;
         video.play().catch(() => {});
         selo?.classList.remove("oculto");
       } else {
@@ -70,6 +77,7 @@
     const stream = streams.get(video.dataset.liveVideo);
     if (!stream) return;
     videoAmpliado.srcObject = stream;
+    videoAmpliado.muted = true;  // som fica no assento, sem duplicar
     document.getElementById("live-ampliado-nome").textContent =
       video.dataset.liveNome || "";
     // Mesmo modelinho do assento: saldo da placa e cor neon do lugar.
@@ -208,33 +216,74 @@
     const ativo = !!meuStream;
     botao.classList.toggle("ativo", ativo);
     botao.setAttribute("aria-pressed", String(ativo));
-    botao.setAttribute("aria-label",
-      ativo ? "Desligar câmera ao vivo" : "Ligar câmera ao vivo");
+    botao.setAttribute("aria-label", ativo
+      ? "Desligar câmera e microfone ao vivo"
+      : "Ligar câmera e microfone ao vivo");
     botao.innerHTML =
       `<span class="live-ponto" aria-hidden="true"></span> `
       + (ativo ? "Live ligado" : "Live");
+    const temMicrofone = !!meuStream?.getAudioTracks().length;
+    botaoMudo?.classList.toggle("oculto", !(ativo && temMicrofone));
+    botaoMudo?.classList.toggle("mutado", microfoneMutado);
+    botaoMudo?.setAttribute("aria-pressed", String(microfoneMutado));
+    botaoMudo?.setAttribute("aria-label", microfoneMutado
+      ? "Ativar meu microfone" : "Silenciar meu microfone");
+    if (botaoMudo) {
+      botaoMudo.title = microfoneMutado
+        ? "Microfone silenciado — toque para ativar"
+        : "Silenciar meu microfone";
+      botaoMudo.innerHTML = `<svg class="icone" aria-hidden="true">`
+        + `<use href="#${microfoneMutado ? "i-mic-off" : "i-mic"}"></use></svg>`;
+    }
   }
+
+  botaoMudo?.addEventListener("click", () => {
+    const trilhas = meuStream?.getAudioTracks() || [];
+    if (!trilhas.length) return;
+    microfoneMutado = !microfoneMutado;
+    trilhas.forEach((t) => { t.enabled = !microfoneMutado; });
+    atualizarBotao();
+  });
 
   async function ligar() {
     if (ligando || meuStream) return;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      erroMesa("A câmera só funciona no link https do Poker.");
+      erroMesa("Câmera e microfone só funcionam no link https do Poker.");
       return;
     }
     ligando = true;
+    let avisoMicrofone = "";
     try {
       meuStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user",
-                 width: { ideal: 320 }, height: { ideal: 320 } },
-        audio: false,
+        video: { facingMode: "user", width: 320, height: 240,
+                 frameRate: 15 },  // leve para 6 telas
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
       });
     } catch {
-      erroMesa("Permissão da câmera negada. Libere a câmera "
-        + "nas permissões do navegador e toque em Live de novo.");
-      ligando = false;
-      return;
+      // Microfone negado não derruba o Live: entra só com câmera
+      // (ouve os outros, mas não fala) e avisa na tela.
+      try {
+        meuStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: 320, height: 240,
+                   frameRate: 15 },
+          audio: false,
+        });
+        avisoMicrofone = "Microfone negado: Live só com câmera. "
+          + "Libere o microfone nas permissões para falar.";
+      } catch {
+        erroMesa("Permissão da câmera negada. Libere câmera e "
+          + "microfone nas permissões do navegador e toque em Live de novo.");
+        ligando = false;
+        return;
+      }
     }
     ligando = false;
+    microfoneMutado = false;
+    if (avisoMicrofone) erroMesa(avisoMicrofone);
     try {
       const cfg = await api("/api/live/config");
       if (cfg.iceServers?.length) ICE = { iceServers: cfg.iceServers };
@@ -252,6 +301,7 @@
     if (!meuStream) return;
     meuStream.getTracks().forEach((t) => t.stop());
     meuStream = null;
+    microfoneMutado = false;
     streams.delete(meuId);
     for (const playerId of [...conexoes.keys()]) fecharConexao(playerId);
     clearInterval(timerPresenca);

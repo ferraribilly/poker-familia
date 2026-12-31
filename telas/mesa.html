@@ -130,8 +130,9 @@
      cima da mesa. Sem mensagens genéricas/modelo prontas: só o
      que a família escrever. #}
   {# Live: botão flutuante igual ao de mensagem, acima dele.
-     Liga a câmera no lugar da minha foto; quem está na mesa vê.
-     Clicar num vídeo aumenta o rosto, clicar de novo volta. #}
+     Liga câmera + microfone; quem está na mesa vê e ouve.
+     Botão de mudo só aparece com o Live ligado. Clicar num
+     vídeo aumenta o rosto, clicar de novo volta. #}
   <button type="button" id="btn-som-flutuante" class="som-flutuante"
           aria-label="Ligar som ambiente" aria-pressed="false"
           title="Som ambiente desligado — toque para ligar, arraste para mover">
@@ -142,8 +143,13 @@
             aria-label="Segurar para gravar áudio" aria-pressed="false" title="Segurar para gravar, soltar para enviar (máx. 10s)">
       <svg class="icone" aria-hidden="true"><use href="#i-mic"></use></svg>
     </button>
+    <button type="button" id="btn-live-mudo" class="live-mudo-flutuante oculto"
+            aria-label="Silenciar meu microfone" aria-pressed="false"
+            title="Silenciar meu microfone">
+      <svg class="icone" aria-hidden="true"><use href="#i-mic"></use></svg>
+    </button>
     <button id="btn-live-flutuante" class="live-flutuante" type="button"
-            aria-label="Ligar câmera ao vivo" aria-pressed="false" title="Toque para ligar/desligar · arraste para mover">
+            aria-label="Ligar câmera e microfone ao vivo" aria-pressed="false" title="Toque para ligar/desligar câmera e microfone · arraste para mover">
       <span class="live-ponto" aria-hidden="true"></span> Live
     </button>
   </div>
@@ -184,4 +190,4 @@
   </section>
 </section>
 {% endblock %}
-{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/mesa.js?v=20261231-saldo-tempo-real"></script><script src="/static/js/live.js?v=20261229-sem-zoom-mobile"></script>{% endblock %}
+{% block js_extra %}<script src="/static/js/cardmeister.min.js?v=20261230-baralho"></script><script src="/static/js/mesa.js?v=20261231-saldo-tempo-real"></script><script src="/static/js/live.js?v=20261231-live-audio"></script>{% endblock %}
