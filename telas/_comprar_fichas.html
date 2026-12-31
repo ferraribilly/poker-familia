@@ -57,6 +57,11 @@
       </div>
     </section>
     {% endif %}
+    <section class="checkout-secao" aria-labelledby="checkout-afiliado">
+      <h3 id="checkout-afiliado">Código de afiliado <small>(opcional)</small></h3>
+      <label>Código<input id="pag-afiliado" type="text" autocomplete="off" placeholder="Ex.: ABC12345" maxlength="12" style="text-transform:uppercase"></label>
+      <p class="texto">Com código válido e pagamento aprovado, você e o dono do código ganham 50% do valor depositado cada um.</p>
+    </section>
     <section class="checkout-secao" aria-labelledby="checkout-metodo">
       <h3 id="checkout-metodo">Forma de pagamento</h3>
       {% if mp_ativo %}

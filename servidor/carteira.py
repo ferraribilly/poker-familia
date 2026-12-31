@@ -488,7 +488,7 @@ def carteira_publica(conta):
             desc=limpo["descricao"].lower()
             limpo["metodo"]=("pix" if limpo.get("tipo")=="saque_pix" or "pix" in desc
                              else "cartao" if "cartão" in desc or "cartao" in desc
-                             else "bonus" if limpo.get("tipo")=="bonus_dia" else "")
+                             else "bonus" if limpo.get("tipo") in ("bonus_dia","bonus_afiliado") else "")
         classe,rotulo=_status_historico(limpo)
         limpo["status_classe"]=classe; limpo["status_rotulo"]=rotulo
         if limpo.get("pagamento_id"): ids_aprovados.add(str(limpo["pagamento_id"]))
@@ -559,6 +559,30 @@ def creditar_bonus_carteira(conta, centavos):
             "quando_br": _data_hora_br(agora),
         }])[-100:]
         return _salvar(carteira, conta)
+
+
+def creditar_bonus_afiliado(conta, centavos, chave, descricao):
+    """Bônus afiliado idempotente por pagamento (chave única)."""
+    with _LOCK:
+        carteira = garantir_carteira(conta)
+        if chave and any(i.get("chave")==chave for i in carteira.get("historico",[])):
+            return carteira, False
+        perfil=conta.setdefault("perfil",{})
+        perfil["saldo"]=max(0,_inteiro(perfil.get("saldo")))+int(centavos)
+        perfil["guardado"]=max(0,_inteiro(perfil.get("guardado")))+int(centavos)
+        banco.get_banco().salvar_conta(conta)
+        carteira["saldo_carteira_centavos"]=perfil["saldo"]
+        agora=int(time.time())
+        carteira["historico"]=(carteira.get("historico",[])+[{
+            "tipo":"bonus_afiliado","status":"approved","metodo":"bonus",
+            "descricao":descricao,"valor_carteira_centavos":int(centavos),
+            "fichas":int(centavos),"pacote":"","itens":[],"sala":"",
+            "chave":str(chave)[:80],
+            "saldo_carteira_centavos_depois":perfil["saldo"],
+            "saldo_fichas_depois":perfil["saldo"],
+            "guardado_depois":perfil["guardado"],
+            "quando":agora,"quando_br":_data_hora_br(agora)}])[-100:]
+        return _salvar(carteira,conta), True
 
 
 def ajustar_saldo_carteira(conta, delta_centavos, descricao):
@@ -837,7 +861,7 @@ def validar_dados_compra(conta, nome, cpf, telefone):
 def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
                         dados, device_id="", expira_em=0, metodo="",
                         conta_mp_id="", conta_mp_nome="",
-                        split_centavos=0):
+                        split_centavos=0, afiliado_codigo="", afiliado_usuario=""):
     """Guarda o pedido MP pendente (sem creditar nada)."""
     with _LOCK:
         carteira = garantir_carteira(conta)
@@ -863,6 +887,9 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
             "conta_mp_id": str(conta_mp_id or "")[:40],
             "conta_mp_nome": str(conta_mp_nome or "")[:40],
             "split_centavos": int(split_centavos or 0),
+            "afiliado_codigo": str(afiliado_codigo or "")[:12],
+            "afiliado_usuario": str(afiliado_usuario or "")[:120],
+            "afiliado_creditado": False,
             "quando": int(time.time()),
             "expira_em": int(expira_em or 0)}
         carteira["pagamentos_mp"] = (
@@ -875,7 +902,7 @@ def registrar_pedido_mp(conta, referencia, itens, preco, saldo,
 
 def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
                         creditado=None, expira_em=None, metodo=None,
-                        estornado=None, estorno_id=None):
+                        estornado=None, estorno_id=None, afiliado_creditado=None):
     """Atualiza status/id do pedido MP; devolve o pedido ou None."""
     with _LOCK:
         carteira = garantir_carteira(conta)
@@ -894,6 +921,8 @@ def atualizar_pedido_mp(conta, referencia, pagamento_id="", status="",
                     pedido["metodo"] = _metodo_limpo(metodo)
                 if estornado is not None:
                     pedido["estornado"] = bool(estornado)
+                if afiliado_creditado is not None:
+                    pedido["afiliado_creditado"] = bool(afiliado_creditado)
                 if estorno_id is not None:
                     pedido["estorno_id"] = str(estorno_id)[:30]
                 achado = pedido

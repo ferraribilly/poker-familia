@@ -443,6 +443,81 @@ def api_ranking():
     return jsonify({"ranking": linhas[:20]})
 
 
+
+# ------------------------------------------------------------------ afiliado
+def _codigo_afiliado_limpo(codigo):
+    return "".join(c for c in str(codigo or "").upper()
+                   if c.isalnum())[:12]
+
+
+def _dono_codigo_afiliado(codigo):
+    codigo = _codigo_afiliado_limpo(codigo)
+    if not codigo:
+        return None
+    for conta in banco.get_banco().listar_contas():
+        if _codigo_afiliado_limpo(
+                conta.get("perfil", {}).get("codigo_afiliado")) == codigo:
+            return conta
+    return None
+
+
+def _validar_afiliado(conta, codigo):
+    """(dono, erro): vazio = sem afiliado; próprio/inválido barra."""
+    codigo = _codigo_afiliado_limpo(codigo)
+    if not codigo:
+        return None, None
+    dono = _dono_codigo_afiliado(codigo)
+    if not dono:
+        return None, "Código de afiliado não encontrado. Confira o código."
+    if dono["usuario"] == conta["usuario"]:
+        return None, "Você não pode usar seu próprio código de afiliado."
+    return dono, None
+
+
+def _aplicar_bonus_afiliado(pagador, dono_usuario, preco, chave):
+    """Approved: pagador e dono do código ganham 50% cada, 1x."""
+    bonus = round(int(preco) / 2)
+    if bonus <= 0 or not dono_usuario:
+        return 0
+    dono = banco.get_banco().buscar_conta(dono_usuario)
+    if not dono or dono["usuario"] == pagador["usuario"]:
+        return 0
+    carteira.creditar_bonus_afiliado(
+        pagador, bonus, chave + "-pagador",
+        f"Bônus afiliado: +{carteira.fmt_brl(bonus)} (50% do depósito).")
+    carteira.creditar_bonus_afiliado(
+        dono, bonus, chave + "-dono",
+        f"Bônus afiliado: +{carteira.fmt_brl(bonus)} "
+        f"(50% do depósito do seu indicado).")
+    return bonus
+
+
+@api.route("/api/conta/afiliado", methods=["POST"])
+def api_afiliado():
+    """Botão Afiliado: gera (1x) e devolve código + link."""
+    conta = _exigir_login()
+    if not conta:
+        return _erro("Entre na sua conta.", 401)
+    codigo = _codigo_afiliado_limpo(
+        conta["perfil"].get("codigo_afiliado"))
+    if not codigo:
+        for _ in range(50):
+            candidato = "".join(secrets.choice(
+                "ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(8))
+            if not _dono_codigo_afiliado(candidato):
+                codigo = candidato
+                break
+        conta["perfil"]["codigo_afiliado"] = codigo
+        banco.get_banco().salvar_conta(conta)
+    link = _base_url() + "/carteira?afiliado=" + codigo + "#comprar"
+    curto, encurtado = bitly.encurtar(link)
+    return jsonify({"ok": True, "codigo": codigo, "link": curto,
+                    "encurtado": encurtado,
+                    "mensagem": ("Quem depositar com seu código: "
+                                 "vocês dois ganham 50% do valor, "
+                                 "só com pagamento aprovado.")})
+
+
 # ------------------------------------------------------------------ compra de saldo
 def _pacote_publico(pacote, saldo_centavos):
     """Card de um pacote de saldo: valor em R$ e pronto."""
@@ -719,10 +794,18 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
                 conta_mp_nome=pedido.get("conta_mp_nome", ""))
         if erro:
             return jsonify({"error": erro, "campo": campo}), http, False
+        bonus_afiliado = 0
+        if not repetida and not pedido.get("afiliado_creditado"):
+            bonus_afiliado = _aplicar_bonus_afiliado(
+                conta, pedido.get("afiliado_usuario"),
+                int(pedido["preco_centavos"]),
+                "afiliado-mp-" + str(pedido["pagamento_id"]))
         player, pendente = _creditar_na_mesa(
-            conta, dados_req, int(pedido["saldo_centavos"]), repetida)
+            conta, dados_req,
+            int(pedido["saldo_centavos"]) + bonus_afiliado, repetida)
     carteira.atualizar_pedido_mp(
-        conta, pedido["referencia"], status="approved", creditado=True)
+        conta, pedido["referencia"], status="approved", creditado=True,
+        afiliado_creditado=True if bonus_afiliado else None)
     return _resposta_compra(
         conta, pedido["itens"], int(pedido["preco_centavos"]),
         int(pedido["saldo_centavos"]), repetida, player, pendente,
@@ -730,6 +813,7 @@ def _confirmar_pedido_mp(conta, pedido, dados_req):
         extra={"status_pagamento": "approved",
                "ja_processado": bool(repetida),
                "pagamento_id": pedido["pagamento_id"],
+               "bonus_afiliado_centavos": bonus_afiliado,
                "metodo": pedido.get("metodo") or "pix"}), 200, True
 
 
@@ -739,6 +823,11 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
     if not isinstance(form, dict) or not form.get("payment_method_id"):
         return _erro("Escolha Pix ou cartão no Mercado Pago "
                      "para gerar o pagamento.", 400)
+    dono_afiliado, erro_afiliado = _validar_afiliado(
+        conta, dados.get("codigo_afiliado"))
+    if erro_afiliado:
+        return jsonify({"error": erro_afiliado,
+                        "campo": "codigo_afiliado"}), 400
     comprador, erro, campo = carteira.validar_dados_compra(
         conta, dados.get("nome"), dados.get("cpf"),
         dados.get("telefone"))
@@ -773,7 +862,9 @@ def _comprar_mercadopago(conta, dados, itens, preco, total):
         device_id=dados.get("device_id", ""), expira_em=expira_em,
         metodo=metodo, conta_mp_id=conta_mp["id"],
         conta_mp_nome=conta_mp["nome"],
-        split_centavos=split_centavos)
+        split_centavos=split_centavos,
+        afiliado_codigo=_codigo_afiliado_limpo(dados.get("codigo_afiliado")),
+        afiliado_usuario=dono_afiliado["usuario"] if dono_afiliado else "")
     nome_partes = comprador["nome"].split()
     payer_form = form.get("payer") if isinstance(
         form.get("payer"), dict) else {}
@@ -944,6 +1035,11 @@ def api_comprar_saldo():
     if metodo_sim != "pix" and preco <= 1000:
         return _erro("Cartão de crédito só acima de R$ 10,00. "
                      "Até R$ 10,00, pague no Pix.", 400)
+    dono_afiliado, erro_afiliado = _validar_afiliado(
+        conta, dados.get("codigo_afiliado"))
+    if erro_afiliado:
+        return jsonify({"error": erro_afiliado,
+                        "campo": "codigo_afiliado"}), 400
     with jogo.LOCK:
         atual, erro, status, campo, repetida = carteira.comprar_saldo_direto(
             conta, itens, preco, total, dados.get("nome"),
@@ -953,10 +1049,18 @@ def api_comprar_saldo():
             metodo=dados.get("metodo_pagamento") or dados.get("metodo") or "pix")
         if erro:
             return jsonify({"error": erro, "campo": campo}), status
-        player, pendente = _creditar_na_mesa(conta, dados, total, repetida)
+        bonus_afiliado = 0
+        if not repetida and dono_afiliado:
+            bonus_afiliado = _aplicar_bonus_afiliado(
+                conta, dono_afiliado["usuario"], preco,
+                "afiliado-sim-" + str(dados.get("chave_idempotencia")
+                                      or uuid.uuid4().hex))
+        player, pendente = _creditar_na_mesa(
+            conta, dados, total + bonus_afiliado, repetida)
     return _resposta_compra(conta, itens, preco, total, repetida,
                             player, pendente,
                             extra={"status_pagamento": "approved",
+                                   "bonus_afiliado_centavos": bonus_afiliado,
                                    "metodo": dados.get("metodo_pagamento") or "pix"})
 
 

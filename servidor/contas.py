@@ -112,6 +112,7 @@ def perfil_limpo(dados=None, base=None):
         "avatar": avatar_valido(dados.get("avatar", base.get("avatar"))),
         "foto": foto,
         "bonus_dia": str(dados.get("bonus_dia", base.get("bonus_dia", "")))[:40],
+        "codigo_afiliado": "".join(c for c in str(dados.get("codigo_afiliado", base.get("codigo_afiliado", ""))).upper() if c.isalnum())[:12],
         "guardado": inteiro("guardado", 0),
         "saques": saques,
     }

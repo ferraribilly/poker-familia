@@ -12,6 +12,21 @@
 
 {% include "_comprar_fichas.html" %}
 
+<section class="painel pequeno" aria-labelledby="titulo-afiliado">
+  <h2 id="titulo-afiliado">🤝 Afiliado</h2>
+  <p class="texto">Compartilhe seu código/link: quem depositar com ele, vocês dois ganham <strong>50% do valor depositado</strong> cada um — só com pagamento aprovado.</p>
+  <button id="btn-afiliado" class="btn-acao azul" type="button" style="width:100%">Afiliado — meu código e link</button>
+  <div id="afiliado-area" class="oculto" style="margin-top:12px">
+    <p class="texto">Seu código: <strong id="afiliado-codigo"></strong></p>
+    <label>Seu link<input id="afiliado-link" type="text" readonly></label>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <a id="afiliado-whatsapp" class="btn-acao verde" href="#" target="_blank" rel="noopener" style="flex:1;text-align:center;text-decoration:none">Enviar pelo WhatsApp</a>
+      <button id="afiliado-copiar" class="btn-acao cinza" type="button" style="flex:1">Copiar link</button>
+    </div>
+    <p id="afiliado-feedback" class="texto" role="status"></p>
+  </div>
+</section>
+
 <button id="btn-solicitacao-saque" class="btn-solicitacao-saque" type="button"
         aria-expanded="false" aria-controls="area-saque">
   <svg class="icone" aria-hidden="true"><use href="#i-saque"></use></svg>
@@ -55,5 +70,5 @@
 {% if mp_ativo %}<script src="https://sdk.mercadopago.com/js/v2"></script>{% endif %}
 <script src="/static/js/carteira.js?v=20261230-historico-push"></script>
 <script src="/static/js/saque.js?v=20261230-historico-push"></script>
-<script src="/static/js/loja.js?v=20261230-cartao-acima-10"></script>
+<script src="/static/js/loja.js?v=20261230-afiliado"></script>
 {% endblock %}

@@ -750,6 +750,7 @@ async function confirmarCompra(formDataMP = null) {
         ? { valor_centavos: compraPendente.valorCentavos } : { itens }),
       ...(formDataMP ? { pagamento_mp: formDataMP } : {}),
       nome, cpf, telefone, metodo_pagamento: metodoMP,
+      codigo_afiliado: document.getElementById("pag-afiliado")?.value.trim().toUpperCase() || "",
       conta_mp: contaMP,
       // deviceId do Mercado Pago (security.js v2 na página):
       // vai junto na criação do pagamento, antifraude MP.
@@ -850,3 +851,37 @@ document.addEventListener("DOMContentLoaded", () => {
     if (e.target.id === "modal-compra") fecharModal();
   });
 });
+
+/* Afiliado: link ?afiliado=CODIGO preenche o checkout; botão gera código/link. */
+(() => {
+  const params = new URLSearchParams(location.search);
+  const doLink = (params.get("afiliado") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+  if (doLink) localStorage.setItem("poker-afiliado", doLink);
+  const salvo = doLink || localStorage.getItem("poker-afiliado") || "";
+  const campo = document.getElementById("pag-afiliado");
+  if (campo && salvo) campo.value = salvo;
+  const btn = document.getElementById("btn-afiliado");
+  if (!btn) return;
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      const dados = await apiPost("/api/conta/afiliado", {});
+      document.getElementById("afiliado-codigo").textContent = dados.codigo;
+      document.getElementById("afiliado-link").value = dados.link;
+      document.getElementById("afiliado-whatsapp").href =
+        "https://wa.me/?text=" + encodeURIComponent(
+          "Joga Poker comigo! Deposita com meu código de afiliado " +
+          dados.codigo + " que nós dois ganhamos 50% do valor: " + dados.link);
+      document.getElementById("afiliado-area").classList.remove("oculto");
+    } catch (err) {
+      document.getElementById("afiliado-feedback").textContent = err.message;
+      document.getElementById("afiliado-area").classList.remove("oculto");
+    } finally { btn.disabled = false; }
+  });
+  document.getElementById("afiliado-copiar")?.addEventListener("click", async () => {
+    const link = document.getElementById("afiliado-link").value;
+    try { await navigator.clipboard.writeText(link); }
+    catch { document.getElementById("afiliado-link").select(); document.execCommand("copy"); }
+    document.getElementById("afiliado-feedback").textContent = "Link copiado ✓";
+  });
+})();

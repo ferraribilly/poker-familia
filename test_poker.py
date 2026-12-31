@@ -934,7 +934,7 @@ check("manifest.webmanifest antigo continua respondendo igual",
       anon.get("/manifest.webmanifest").get_json() == manifest_json)
 sw = anon.get("/sw.js")
 check("service worker responde e guarda manifest.json/ícones",
-      sw.status_code == 200 and b"poker-v99-baralhos-3colunas" in sw.data
+      sw.status_code == 200 and b"poker-v100-afiliado" in sw.data
       and b"/manifest.json" in sw.data
       and b"icon-maskable-512.png" in sw.data)
 _mesa_js = pathlib.Path("static/js/mesa.js").read_text(encoding="utf-8")
@@ -1091,7 +1091,7 @@ check("app standalone sem 100vh nos pais e sem pintura decorativa",
       and "SKIP_WAITING" in sw.get_data(as_text=True))
 check("arquivos da correção com versão p/ o celular não usar cache velho",
       "base.css?v=" in html_lobby and "loja.js?v=" in html_loja
-      and "poker-v99-baralhos-3colunas" in sw.get_data(as_text=True))
+      and "poker-v100-afiliado" in sw.get_data(as_text=True))
 # navegação enxuta: compra e saque dentro da carteira, sem abas
 menu_topo = html_lobby.split('class="menu-topo"')[1].split("</nav>")[0]
 menu_cel = html_lobby.split('class="menu-celular"')[1].split("</nav>")[0]
@@ -1934,6 +1934,57 @@ check("baralho: mesa monta URL SVG do Webisso",
       "/static/cartas-webisso/" in _mesa_js_bar
       and 'baralhoAtual === "webisso"' in _mesa_js_bar)
 _adm_bar.post("/api/admin/configuracao/baralho", json={"baralho": "atual"})
+
+
+# ---------------------------------------------------------- afiliado 50%
+_dono_af = app.test_client()
+_dono_af.post("/api/conta/registrar", json={
+    "nome": "Dono Afiliado", "usuario": "donoaf@familia.com",
+    "senha": "senha123"})
+_r_af = _dono_af.post("/api/conta/afiliado", json={})
+_cod_af = _r_af.get_json()["codigo"]
+_r_af2 = _dono_af.post("/api/conta/afiliado", json={})
+check("afiliado: botão gera código único e link com código",
+      _r_af.status_code == 200 and len(_cod_af) == 8
+      and _cod_af in _r_af.get_json()["link"]
+      and _r_af2.get_json()["codigo"] == _cod_af)
+_saldo_dono_af = banco.get_banco().buscar_conta(
+    "donoaf@familia.com")["perfil"]["saldo"]
+_pag_af = app.test_client()
+_pag_af.post("/api/conta/registrar", json={
+    "nome": "Pagador Afiliado", "usuario": "pagaf@familia.com",
+    "senha": "senha123"})
+_saldo_pag_af = banco.get_banco().buscar_conta(
+    "pagaf@familia.com")["perfil"]["saldo"]
+check("afiliado: código inválido e próprio são barrados",
+      _pag_af.post("/api/loja/comprar", json={
+          **DADOS_COMPRA, "valor_centavos": 1000,
+          "codigo_afiliado": "XXXX9999"}).status_code == 400
+      and _dono_af.post("/api/loja/comprar", json={
+          **DADOS_COMPRA, "valor_centavos": 1000,
+          "codigo_afiliado": _cod_af}).status_code == 400)
+_compra_af = _pag_af.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "valor_centavos": 1000,
+    "codigo_afiliado": _cod_af, "chave_idempotencia": "af-teste-1"})
+_compra_af_rep = _pag_af.post("/api/loja/comprar", json={
+    **DADOS_COMPRA, "valor_centavos": 1000,
+    "codigo_afiliado": _cod_af, "chave_idempotencia": "af-teste-1"})
+check("afiliado: approved paga 50% pros dois, uma vez só",
+      _compra_af.get_json().get("bonus_afiliado_centavos") == 500
+      and banco.get_banco().buscar_conta(
+          "pagaf@familia.com")["perfil"]["saldo"]
+      == _saldo_pag_af + 1000 + 500
+      and banco.get_banco().buscar_conta(
+          "donoaf@familia.com")["perfil"]["saldo"]
+      == _saldo_dono_af + 500
+      and _compra_af_rep.get_json().get("repetida") is True
+      and banco.get_banco().buscar_conta(
+          "donoaf@familia.com")["perfil"]["saldo"]
+      == _saldo_dono_af + 500)
+_html_af = _pag_af.get("/carteira").get_data(as_text=True)
+check("afiliado: botão e campo do código na carteira/checkout",
+      "btn-afiliado" in _html_af and "pag-afiliado" in _html_af
+      and "50% do valor" in _html_af)
 
 
 print(f"\n{ok} verificações OK")
@@ -3071,7 +3122,7 @@ check("contas MP: checkout mostra contas pra escolher depositar",
       "Depositar em qual conta?" in _pag
       and "Conta principal" in _pag and "Conta 1" in _pag
       and "Conta 2" in _pag and "data-conta-mp=" in _pag
-      and "Split de 50%" not in _pag and "50%" not in _pag)
+      and "Split de 50%" not in _pag)
 _id_conta1 = _cfg_contas["contas"][1]["id"]
 _capturado = {}
 _criar_orig = _mp_met.criar_pagamento
